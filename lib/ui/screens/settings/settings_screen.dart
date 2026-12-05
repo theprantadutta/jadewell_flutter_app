@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../data/models/settings.dart';
 import '../../../platform/analytics/analytics_service.dart';
@@ -274,6 +276,16 @@ class SettingsScreen extends ConsumerWidget {
                     if (!ok && context.mounted) showJwToast(context, l.settingsRateAppFailed);
                   },
                 ),
+              if (store.shareLink case final link?)
+                JwListRow(
+                  key: const ValueKey('settings-share-app'),
+                  icon: JwIcons.share,
+                  badgeFill: JwFill.purple,
+                  title: l.settingsShareApp,
+                  chevron: true,
+                  onHaptic: haptic,
+                  onTap: () => _shareApp(context, ref, link),
+                ),
               if (store.supportsUpdates)
                 JwListRow(
                   icon: JwIcons.download,
@@ -390,6 +402,23 @@ class SettingsScreen extends ConsumerWidget {
         );
       },
     );
+  }
+
+  /// System share sheet with the store link. Falls back to the clipboard when
+  /// the platform has no share sheet.
+  Future<void> _shareApp(BuildContext context, WidgetRef ref, Uri link) async {
+    final l = AppLocalizations.of(context);
+    final text = l.settingsShareAppText(link.toString());
+    unawaited(ref.read(analyticsProvider).log(AnalyticsEvents.appShared, {'source': 'settings'}));
+    // iPad anchors the share popover to a rect; the screen centre will do.
+    final box = context.findRenderObject() as RenderBox?;
+    final origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+    try {
+      await SharePlus.instance.share(ShareParams(text: text, sharePositionOrigin: origin));
+    } on Object {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (context.mounted) showJwToast(context, l.settingsShareAppCopied);
+    }
   }
 
   Future<void> _confirmReset(BuildContext context, WidgetRef ref) async {

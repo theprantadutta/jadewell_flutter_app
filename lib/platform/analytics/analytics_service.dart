@@ -38,6 +38,7 @@ abstract final class AnalyticsEvents {
   static const starsEarned = 'stars_earned';
   static const layoutUnlockAd = 'layout_unlock_ad';
   static const friendAdded = 'friend_added';
+  static const appShared = 'app_shared'; // source
   static const streakRepaired = 'streak_repaired';
   static const settingsChanged = 'settings_changed';
   static const accountLinked = 'account_linked';

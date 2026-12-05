@@ -69,6 +69,10 @@ abstract interface class StoreListingService {
   /// Opens the store page, where the player can rate and review. False when
   /// nothing could be opened.
   Future<bool> openStoreListing();
+
+  /// Public store link to share with friends; null when there is no listing
+  /// on this platform yet.
+  Uri? get shareLink;
 }
 
 class NoOpStoreListing implements StoreListingService {
@@ -89,4 +93,6 @@ class NoOpStoreListing implements StoreListingService {
   bool get canOpenStoreListing => false;
   @override
   Future<bool> openStoreListing() async => false;
+  @override
+  Uri? get shareLink => null;
 }

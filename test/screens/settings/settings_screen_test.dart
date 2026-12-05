@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jadewell_flutter_app/data/models/settings.dart';
 import 'package:jadewell_flutter_app/data/repositories/memory_repositories.dart';
@@ -15,7 +16,6 @@ import 'package:jadewell_flutter_app/state/session_controller.dart';
 import 'package:jadewell_flutter_app/state/social_providers.dart';
 import 'package:jadewell_flutter_app/ui/screens/settings/settings_screen.dart';
 import 'package:jadewell_flutter_app/ui/widgets/widgets.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../iap/fakes.dart' show FakePurchaseService;
@@ -223,6 +223,56 @@ void main() {
     await pump(tester, size: const Size(390, 1600));
     expect(find.text('Rate Jadewell'), findsNothing);
     expect(find.text('App updates'), findsNothing);
+  });
+
+  group('support: Share Jadewell', () {
+    const shareChannel = MethodChannel('dev.fluttercommunity.plus/share');
+    final link = Uri.https('play.google.com', '/store/apps/details', {'id': 'com.pranta.jadewell'});
+
+    Future<void> tapShare(WidgetTester tester) async {
+      await pump(tester, store: FakeStore(const UpdateCheck(state: UpdateState.upToDate), shareLink: link), size: const Size(390, 1600));
+      await tester.scrollUntilVisible(find.text('Share Jadewell'), 200);
+      await tester.tap(find.text('Share Jadewell'));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('opens the share sheet with the store link', (tester) async {
+      String? shared;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(shareChannel, (call) async {
+        shared = (call.arguments as Map)['text'] as String?;
+        return 'dev.fluttercommunity.plus/share/unavailable';
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(shareChannel, null));
+      await tapShare(tester);
+      expect(shared, contains(link.toString()));
+      expect(analytics.events.where((e) => e.$1 == 'app_shared').single.$2, {'source': 'settings'});
+      expect(find.text('Link copied'), findsNothing);
+    });
+
+    testWidgets('copies the link when there is no share sheet', (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(shareChannel, (call) async {
+        throw PlatformException(code: 'unavailable');
+      });
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+        return null;
+      });
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(shareChannel, null);
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+      await tapShare(tester);
+      expect(copied, contains(link.toString()));
+      expect(find.text('Link copied'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
+  testWidgets('support: no Share row without a store link', (tester) async {
+    await pump(tester, store: FakeStore(const UpdateCheck(state: UpdateState.upToDate)), size: const Size(390, 1600));
+    expect(find.text('Share Jadewell'), findsNothing);
   });
 
   testWidgets('support: How to play opens the old onboarding pages', (tester) async {

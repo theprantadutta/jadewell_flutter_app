@@ -93,6 +93,14 @@ class PlayStoreListingService implements StoreListingService {
   bool get canOpenStoreListing => _android || appStoreId != null;
 
   @override
+  Uri? get shareLink {
+    // The web listing: it opens the store app on phones that have one.
+    if (_android) return Uri.https('play.google.com', '/store/apps/details', {'id': packageName});
+    if (appStoreId != null) return Uri.https('apps.apple.com', '/app/id$appStoreId');
+    return null;
+  }
+
+  @override
   Future<bool> openStoreListing() async {
     if (canOpenStoreListing) {
       try {

@@ -12,7 +12,7 @@ abstract final class JwIcons {
   static const gauge = 'gauge', gear = 'gear', grid = 'grid', heart = 'heart', hint = 'hint';
   static const info = 'info', lock = 'lock', mail = 'mail', moon = 'moon', motion = 'motion';
   static const pairs = 'pairs', pause = 'pause', play = 'play', replay = 'replay';
-  static const restore = 'restore', shield = 'shield', shuffle = 'shuffle';
+  static const restore = 'restore', share = 'share', shield = 'shield', shuffle = 'shuffle';
   static const sound = 'sound', sparkle = 'sparkle', star = 'star', sun = 'sun';
   static const text = 'text', tile = 'tile', trash = 'trash', trophy = 'trophy';
   static const undo = 'undo', user = 'user', vib = 'vib', video = 'video', x = 'x';
@@ -20,7 +20,7 @@ abstract final class JwIcons {
   static const all = [
     arrow, back, bag, bell, cal, chart, check, chev, clock, door, download, eye, fire, //
     flame, gauge, gear, grid, heart, hint, info, lock, mail, moon, motion, pairs, pause, play,
-    replay, restore, shield, shuffle, sound, sparkle, star, sun, text, tile,
+    replay, restore, share, shield, shuffle, sound, sparkle, star, sun, text, tile,
     trash, trophy, undo, user, vib, video, x,
   ];
 }

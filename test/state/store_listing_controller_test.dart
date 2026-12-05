@@ -7,7 +7,7 @@ import 'package:jadewell_flutter_app/state/store_listing_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeStore implements StoreListingService {
-  FakeStore(this.check, {this.flow = UpdateFlowResult.accepted});
+  FakeStore(this.check, {this.flow = UpdateFlowResult.accepted, this.shareLink});
 
   UpdateCheck check;
   UpdateFlowResult flow;
@@ -44,6 +44,9 @@ class FakeStore implements StoreListingService {
     calls.add('listing');
     return true;
   }
+
+  @override
+  final Uri? shareLink;
 }
 
 const _available = UpdateCheck(state: UpdateState.available, immediateAllowed: true, flexibleAllowed: true);

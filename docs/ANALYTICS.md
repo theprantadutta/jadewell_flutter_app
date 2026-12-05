@@ -24,6 +24,7 @@ Debug/profile builds print what release would send (`analytics: ...` in logcat).
 | `stars_earned` | `layout_id`, `stars` | |
 | `streak_repaired` | `restored_streak` | |
 | `friend_added` | `via` | |
+| `app_shared` | `source` (settings) | Share sheet opened; not proof it was sent |
 | `account_linked` | `provider` | |
 | `settings_changed` | `setting` (name only, never the value) | |
 | `iap_view` … `iap_error` | `code`, `verified`, `result` | Remove ads (docs/IAP.md) |
