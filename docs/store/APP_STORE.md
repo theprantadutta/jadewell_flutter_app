@@ -41,8 +41,25 @@ needed in Firebase for deletion to work.
 - Version 1.0.6: description, keywords, promo text, copyright "2026 Pranta Dutta", review contact and notes,
   sign-in not required. Screenshots: 8 × iPhone 6.3" (1206×2622) and 8 × iPad 13" (2064×2752) from
   `app-store-screenshots/marketing/`.
-- In-app purchase "Remove ads": `com.pranta.jadewell.remove_ads`, non-consumable, $1.99, Apple ID 6837640005.
-  It must go in with the 1.0.6 submission (first IAP ships with a new version).
+- In-app purchase "Remove ads": `com.pranta.jadewell.remove_ads`, non-consumable, Apple ID 6837640005.
+  Shipped with 1.0.6 at $1.99; lowered to $0.99 on 2026-12-16 (all regions, effective immediately).
+
+1.0.6 was approved and is live.
+
+## Version 1.1.0 (build 11, prepared 2026-12-16, not yet submitted)
+
+- New in-app purchases, both non-consumable, all 175 regions, review screenshot of the purchase screen:
+  - "Jadewell Plus": `com.pranta.jadewell.plus`, $2.99, Apple ID 6847768077.
+  - "Jadewell Plus 3-day Trial": `com.pranta.jadewell.plus_trial`, $0.00, Apple ID 6847769650. A free
+    product that starts the one-time, non-renewing trial (guideline 3.1.1; see `docs/IAP.md`).
+  Both go to review with the 1.1.0 submission.
+- Listing localized into Arabic, Portuguese (Brazil), Spanish (Mexico), Spanish (Spain) and Turkish:
+  name and subtitle on App Information; description, keywords, promo text and What's New on the version.
+  Texts reuse `docs/STORE_LISTING_TRANSLATIONS.md`; screenshots fall back to English.
+  Names: pt "Jadewell: Paciência Mahjong", es "Jadewell: Mahjong Solitario", ar "Jadewell: ماهجونغ سوليتير",
+  tr "Jadewell: Mahjong Solitaire".
+- Review notes extended with the two new products and where to find them (Settings › Remove ads & Plus).
+- The backend must serve `POST /api/v1/purchases/trial` before release (migration PlusTrial already applied).
 
 ## Firebase (iOS)
 
