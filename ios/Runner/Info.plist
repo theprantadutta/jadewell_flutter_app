@@ -6,6 +6,16 @@
 		<true/>
 		<key>CFBundleDevelopmentRegion</key>
 		<string>$(DEVELOPMENT_LANGUAGE)</string>
+		<!-- Languages the app ships (lib/ui/l10n/app_*.arb). iOS hands the app only
+		     the languages listed here; without them every device gets English. -->
+		<key>CFBundleLocalizations</key>
+		<array>
+			<string>en</string>
+			<string>pt</string>
+			<string>es</string>
+			<string>ar</string>
+			<string>tr</string>
+		</array>
 		<key>CFBundleDisplayName</key>
 		<string>Jadewell</string>
 		<key>CFBundleExecutable</key>
