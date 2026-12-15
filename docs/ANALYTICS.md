@@ -50,6 +50,7 @@ Debug/profile builds print what release would send (`analytics: ...` in logcat).
 | `jw_ad_reward` | `placement`, `format` | |
 | `ad_load_failed` | `format`, `code`, `message`, `attempt` | Each failed load, retries included |
 | `ad_revenue` | `format`, `value_micros`, `currency`, `precision` | AdMob paid event |
+| `more_games` | `stage`, `source` (`opened` only), `game` (all other stages) | Settings → More games; see "More games" below |
 
 `lifetime_clears` is the number of boards the player has cleared (counting this
 one on `board_cleared`), so `lifetime_clears = 0` on `layout_start` /
@@ -184,7 +185,7 @@ Android SDK's automatic Activity screen reporting is off
 (`google_analytics_automatic_screen_reporting_enabled = false` in the
 manifest), so there is no `MainActivity` screen. Screen names are the
 go_router route names; the legal route adds the document: `legal_privacy`,
-`legal_terms`, `legal_refund`.
+`legal_terms`, `legal_refund`. Settings → More games is `more_games`.
 
 ## Crashlytics
 
@@ -372,3 +373,27 @@ revenue; a manual `purchase` would double it. `iap_success` carries `value`
 - User-scoped dimension: `plus`.
 - `value` is GA4's standard monetary parameter; nothing to register.
 - Optional: mark `iap_success` as a key event (if not starred yet).
+
+## More games (cross-promotion)
+
+Settings → More games lists the owner's other games (docs/CROSS_PROMO.md). One
+event, `more_games`, by `stage`; the screen is `screen_view` `more_games`.
+
+| `stage` | Params | When |
+|---|---|---|
+| `opened` | `source` (`settings`; `direct` if the route is opened any other way) | The screen opened, once per visit |
+| `shown` | `game` | A card was first built (the list builds cards as they come near the screen), once per game per visit |
+| `tapped` | `game` | The card or its Get button was tapped |
+| `open_failed` | `game` | The store link could not be opened (a toast says so) |
+
+`game` ids: `snake_classic`, `cosmo_strike`, `sunstone`, `pourfect`,
+`screw_out`, `gridwell`, `featherwell`.
+
+**What to look at:** `opened` per active user (how many find it); tap rate per
+game = `tapped` ÷ `shown`; `open_failed` should stay near zero. Installs come
+from each game's own store console (Play referrer `utm_source = jadewell`,
+App Store campaign `jadewell_more_games`).
+
+**To register in GA4** (event-scoped custom dimensions; skip any already
+registered): `game`, and `stage` / `source` if they were not added yet with
+`app_update` and `how_to_play_open`.
