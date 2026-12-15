@@ -14,13 +14,17 @@ import 'package:jadewell_flutter_app/state/game/game_launch.dart';
 import 'package:jadewell_flutter_app/state/game/game_providers.dart';
 import 'package:jadewell_flutter_app/state/game/game_view_state.dart';
 import 'package:jadewell_flutter_app/ui/board/board_tile.dart';
+import 'package:jadewell_flutter_app/ui/components/components.dart';
 import 'package:jadewell_flutter_app/ui/l10n/generated/app_localizations.dart';
 import 'package:jadewell_flutter_app/ui/router.dart';
+import 'package:jadewell_flutter_app/ui/screens/game/game_modals.dart';
 import 'package:jadewell_flutter_app/ui/screens/game/game_screen.dart';
+import 'package:jadewell_flutter_app/ui/screens/game/game_widgets.dart';
 import 'package:jadewell_flutter_app/ui/theme/jw_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_ui/material_ui.dart' as material_ui show GlobalMaterialLocalizations;
 
+import '../screens/meta_checks.dart' show caseL10n, overflowCases, setTextScale;
 import '../ui/golden_helpers.dart';
 
 /// Serves `assets/` from disk so the real catalogue loads without the
@@ -37,9 +41,14 @@ Future<void> _wait(WidgetTester tester, int ms) async {
 }
 
 /// Pumps the turtle board in [locale] and returns its controller.
-Future<(GameController, GameViewState Function())> _pumpTurtle(WidgetTester tester, Locale locale) async {
+Future<(GameController, GameViewState Function())> _pumpTurtle(
+  WidgetTester tester,
+  Locale locale, {
+  Size size = const Size(390, 844),
+  Brightness brightness = Brightness.light,
+}) async {
   tester.view
-    ..physicalSize = const Size(390, 844) * 2
+    ..physicalSize = size * 2
     ..devicePixelRatio = 2;
   addTearDown(tester.view.reset);
   final router = GoRouter(
@@ -69,7 +78,7 @@ Future<(GameController, GameViewState Function())> _pumpTurtle(WidgetTester test
           ...material_ui.GlobalMaterialLocalizations.delegates,
         ],
         supportedLocales: AppLocalizations.supportedLocales,
-        theme: buildJwThemeData(Brightness.light, cursive: JwTheme.isCursive(locale)),
+        theme: buildJwThemeData(brightness, cursive: JwTheme.isCursive(locale)),
       ),
     ),
   );
@@ -85,10 +94,52 @@ Future<(GameController, GameViewState Function())> _pumpTurtle(WidgetTester test
 List<Offset> _tileCentres(WidgetTester tester) =>
     [for (final t in tester.widgetList<BoardTile>(find.byType(BoardTile))) tester.getCenter(find.byWidget(t))];
 
-/// Arabic lays the screen out right to left, but the board is geometry: the
-/// same tiles sit in the same places and real taps land on them.
+Finder _knob(int i) => find.descendant(of: find.byType(FillKnob).at(i), matching: find.byType(FillPressable));
+
 void main() {
   setUpAll(loadJwFonts);
+
+  // The game HUD, hint toast, shuffle dialog and pause card in every
+  // translation: no overflow at the narrow phone and the tablet.
+  for (final c in overflowCases(english: const {})) {
+    testWidgets('game HUD · ${c.tag}: no overflow', (tester) async {
+      setTextScale(tester, c.scale);
+      final l = caseL10n(c);
+      final (ctrl, state) = await _pumpTurtle(tester, c.locale, size: c.size, brightness: c.brightness!);
+      expect(state().phase, GamePhase.playing);
+      for (var i = 0; i < 4; i++) {
+        final (a, b) = findHint(state().game!)!;
+        ctrl
+          ..tap(a)
+          ..tap(b);
+        await _wait(tester, 300);
+      }
+      expect(tester.takeException(), isNull);
+      // Hint toast.
+      await tester.tap(_knob(0));
+      await _wait(tester, 900);
+      expect(state().hint, isNotNull);
+      expect(tester.takeException(), isNull);
+      await _wait(tester, 1400);
+      // Shuffle confirmation, cancelled.
+      await tester.tap(_knob(2));
+      await _wait(tester, 500);
+      expect(find.text(l.gameShuffleTitle), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text(l.commonCancel));
+      await _wait(tester, 400);
+      // Pause card.
+      await tester.tap(find.byType(GameTimerPill));
+      await _wait(tester, 600);
+      expect(find.byType(PausedCard), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
+
+  // Arabic lays the screen out right to left, but the board is geometry: the
+  // same tiles sit in the same places and real taps land on them.
 
   testWidgets('the board does not mirror in Arabic and taps still match tiles', (tester) async {
     final (_, enState) = await _pumpTurtle(tester, const Locale('en'));

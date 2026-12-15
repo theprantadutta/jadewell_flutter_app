@@ -283,20 +283,18 @@ void main() {
     'upgrade': (readyBoth, removeAdsOwned),
     'plus_owned': (readyBoth, Entitlement(plus: true, plusVerifiedAt: t0)),
   };
-  for (final size in layoutSizes.entries) {
-    for (final scale in textScales) {
-      testWidgets('store layout · ${size.key} · text ${scale}x: no overflow', (tester) async {
-        setTextScale(tester, scale);
-        for (final b in Brightness.values) {
-          for (final st in states.values) {
-            await resetApp(tester);
-            await pump(tester, st.$1, owned: st.$2, size: size.value, brightness: b);
-            await tester.pump(const Duration(milliseconds: 400));
-            await expectNoOverflow(tester);
-          }
+  for (final c in overflowCases(themes: false)) {
+    testWidgets('store layout · ${c.tag}: no overflow', (tester) async {
+      applyCase(tester, c);
+      for (final b in Brightness.values) {
+        for (final st in states.values) {
+          await resetApp(tester);
+          await pump(tester, st.$1, owned: st.$2, size: c.size, brightness: b);
+          await tester.pump(const Duration(milliseconds: 400));
+          await expectNoOverflow(tester);
         }
-      });
-    }
+      }
+    });
   }
   for (final b in Brightness.values) {
     testWidgets('store shots ${b.name}', skip: !shotsEnabled, (tester) async {

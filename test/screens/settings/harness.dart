@@ -17,6 +17,8 @@ import 'package:jadewell_flutter_app/ui/theme/jw_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_ui/material_ui.dart' as material_ui show GlobalMaterialLocalizations;
 
+import '../meta_checks.dart' show harnessBrightness, harnessLocale;
+
 /// Pumps [screen] inside the Jadewell theme, localizations and a GoRouter
 /// whose other routes render their path as text (so navigation is visible).
 Future<void> pumpScreen(
@@ -52,7 +54,8 @@ Future<void> pumpScreen(
       retry: (_, _) => null,
       child: MaterialApp.router(
         routerConfig: router,
-        theme: buildJwThemeData(brightness),
+        theme: buildJwThemeData(harnessBrightness ?? brightness, cursive: JwTheme.isCursive(harnessLocale)),
+        locale: harnessLocale,
         localizationsDelegates: [
           AppLocalizations.delegate,
           ...material_ui.GlobalMaterialLocalizations.delegates,

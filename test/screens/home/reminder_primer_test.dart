@@ -182,19 +182,18 @@ void main() {
     expect(find.text(title), findsNothing);
   });
 
-  for (final size in layoutSizes.entries) {
-    for (final scale in textScales) {
-      testWidgets('reminder primer · ${size.key} · text ${scale}x: no overflow', (tester) async {
-        setTextScale(tester, scale);
-        await pump(tester, size: size.value);
-        await settle(tester);
-        expect(find.text(title), findsOneWidget);
-        await expectNoOverflow(tester);
-        await tester.ensureVisible(find.text('Not now'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Not now'));
-        await tester.pumpAndSettle();
-      });
-    }
+  for (final c in overflowCases()) {
+    testWidgets('reminder primer · ${c.tag}: no overflow', (tester) async {
+      applyCase(tester, c);
+      final l = caseL10n(c);
+      await pump(tester, size: c.size);
+      await settle(tester);
+      expect(find.text(l.reminderPromptTitle), findsOneWidget);
+      await expectNoOverflow(tester);
+      await tester.ensureVisible(find.text(l.reminderPromptNotNow));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.reminderPromptNotNow));
+      await tester.pumpAndSettle();
+    });
   }
 }

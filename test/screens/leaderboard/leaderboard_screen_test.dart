@@ -143,17 +143,15 @@ void main() {
     ],
     me: LeaderboardMe(entry: _e(27, 'Jade Otter', 2, 462000, me: true), topPercent: 18),
   );
-  for (final size in layoutSizes.entries) {
-    for (final scale in textScales) {
-      testWidgets('leaderboard layout · ${size.key} · text ${scale}x: no overflow', (tester) async {
-        setTextScale(tester, scale);
-        await pump(tester, FakeSocialRepository(pages: {LeaderboardKind.daily: full}), size: size.value);
-        await expectNoOverflow(tester);
-        await resetApp(tester);
-        await pump(tester, FakeSocialRepository(), size: size.value);
-        await expectNoOverflow(tester);
-      });
-    }
+  for (final c in overflowCases()) {
+    testWidgets('leaderboard layout · ${c.tag}: no overflow', (tester) async {
+      applyCase(tester, c);
+      await pump(tester, FakeSocialRepository(pages: {LeaderboardKind.daily: full}), size: c.size);
+      await expectNoOverflow(tester);
+      await resetApp(tester);
+      await pump(tester, FakeSocialRepository(), size: c.size);
+      await expectNoOverflow(tester);
+    });
   }
   for (final b in Brightness.values) {
     testWidgets('leaderboard shots ${b.name}', skip: !shotsEnabled, (tester) async {

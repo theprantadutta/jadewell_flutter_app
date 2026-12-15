@@ -175,17 +175,16 @@ void main() {
     expect(stages(), ['auto_completed']);
   });
 
-  for (final size in layoutSizes.entries) {
-    for (final scale in textScales) {
-      testWidgets('update offer · ${size.key} · text ${scale}x: no overflow', (tester) async {
-        setTextScale(tester, scale);
-        await pump(tester, FakeStore(available), size: size.value);
-        await settle(tester);
-        expect(find.text(title), findsOneWidget);
-        await expectNoOverflow(tester);
-        await tester.tap(find.text('Later'));
-        await tester.pumpAndSettle();
-      });
-    }
+  for (final c in overflowCases()) {
+    testWidgets('update offer · ${c.tag}: no overflow', (tester) async {
+      applyCase(tester, c);
+      final l = caseL10n(c);
+      await pump(tester, FakeStore(available), size: c.size);
+      await settle(tester);
+      expect(find.text(l.updateOfferTitle), findsOneWidget);
+      await expectNoOverflow(tester);
+      await tester.tap(find.text(l.updateOfferLater));
+      await tester.pumpAndSettle();
+    });
   }
 }

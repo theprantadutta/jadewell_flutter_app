@@ -368,22 +368,20 @@ void main() {
     expect(find.textContaining('1.0.0 (1)', findRichText: true), findsOneWidget);
   });
 
-  for (final size in layoutSizes.entries) {
-    for (final scale in textScales) {
-      testWidgets('settings layout · ${size.key} · text ${scale}x: no overflow', (tester) async {
-        setTextScale(tester, scale);
-        // With the Daily reminder row and its caption (Android/iOS).
-        await pump(tester, size: size.value, notifications: FakeNotifications());
-        await tester.pumpAndSettle();
-        await expectNoOverflow(tester);
-        // The tile face size sheet (the overflow scan left the list scrolled).
-        await tester.ensureVisible(find.text('Tile face size', skipOffstage: false));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Tile face size'));
-        await tester.pumpAndSettle();
-        await expectNoOverflow(tester);
-      });
-    }
+  for (final c in overflowCases()) {
+    testWidgets('settings layout · ${c.tag}: no overflow', (tester) async {
+      applyCase(tester, c);
+      // With the Daily reminder row and its caption (Android/iOS).
+      await pump(tester, size: c.size, notifications: FakeNotifications());
+      await tester.pumpAndSettle();
+      await expectNoOverflow(tester);
+      // The tile face size sheet (the overflow scan left the list scrolled).
+      await tester.ensureVisible(find.text(caseL10n(c).settingsTileSize, skipOffstage: false));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(caseL10n(c).settingsTileSize));
+      await tester.pumpAndSettle();
+      await expectNoOverflow(tester);
+    });
   }
   for (final b in Brightness.values) {
     testWidgets('settings shots ${b.name}', skip: !shotsEnabled, (tester) async {

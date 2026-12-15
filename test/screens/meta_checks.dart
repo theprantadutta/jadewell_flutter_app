@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jadewell_flutter_app/ui/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Shared layout checks for the restyled screens.
@@ -11,6 +12,60 @@ const layoutSizes = {'narrow': Size(360, 780), 'phone': Size(390, 844), 'tablet'
 
 /// OS text scales every screen must survive without overflowing.
 const textScales = [1.0, 1.3];
+
+/// The translations every screen is also checked in, on top of English:
+/// at the narrow phone and the tablet, both text scales and both themes.
+const translatedLocales = [Locale('pt'), Locale('es'), Locale('ar'), Locale('tr')];
+const localeSizes = {'narrow': Size(360, 780), 'tablet': Size(600, 1005)};
+
+/// Read by both screen harnesses: the app's locale and, when set, the theme
+/// brightness that wins over the one a test passes. Set through [applyCase].
+Locale? harnessLocale;
+Brightness? harnessBrightness;
+
+/// One overflow check: English at [layoutSizes] (named as before), then
+/// every [translatedLocales] entry at [localeSizes].
+typedef OverflowCase = ({String tag, Locale locale, Size size, double scale, Brightness? brightness});
+
+/// English at [english] sizes, then the translations at [localeSizes] ×
+/// [textScales] × both themes ([themes] false: one run, for tests that
+/// loop the themes themselves).
+Iterable<OverflowCase> overflowCases({Map<String, Size> english = layoutSizes, bool themes = true}) sync* {
+  for (final size in english.entries) {
+    for (final scale in textScales) {
+      yield (tag: '${size.key} · text ${scale}x', locale: const Locale('en'), size: size.value, scale: scale, brightness: null);
+    }
+  }
+  for (final locale in translatedLocales) {
+    for (final size in localeSizes.entries) {
+      for (final scale in textScales) {
+        for (final b in themes ? Brightness.values : const <Brightness?>[null]) {
+          yield (
+            tag: '${locale.languageCode} · ${size.key} · text ${scale}x${b == null ? '' : ' · ${b.name}'}',
+            locale: locale,
+            size: size.value,
+            scale: scale,
+            brightness: b,
+          );
+        }
+      }
+    }
+  }
+}
+
+/// Applies [c]'s text scale, locale and theme for the rest of the test.
+void applyCase(WidgetTester tester, OverflowCase c) {
+  setTextScale(tester, c.scale);
+  harnessLocale = c.locale;
+  harnessBrightness = c.brightness;
+  addTearDown(() {
+    harnessLocale = null;
+    harnessBrightness = null;
+  });
+}
+
+/// The strings of [c]'s locale.
+AppLocalizations caseL10n(OverflowCase c) => lookupAppLocalizations(c.locale);
 
 /// Sets the OS text scale for the rest of the test.
 void setTextScale(WidgetTester tester, double scale) {

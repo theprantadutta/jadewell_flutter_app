@@ -96,17 +96,15 @@ void main() {
     'crab': LayoutProgress(layoutId: 'crab', bestTimeMs: 375000, clears: 1, bestStars: 2),
     'fortress': LayoutProgress(layoutId: 'fortress', bestTimeMs: 662000, clears: 1, bestStars: 1),
   };
-  for (final size in layoutSizes.entries) {
-    for (final scale in textScales) {
-      testWidgets('stats layout · ${size.key} · text ${scale}x: no overflow', (tester) async {
-        setTextScale(tester, scale);
-        await pumpStats(tester, full, times, size: size.value, catalogue: _real);
-        await expectNoOverflow(tester);
-        await resetApp(tester);
-        await pumpStats(tester, const PlayerStats(), const {}, size: size.value, catalogue: _real);
-        await expectNoOverflow(tester);
-      });
-    }
+  for (final c in overflowCases()) {
+    testWidgets('stats layout · ${c.tag}: no overflow', (tester) async {
+      applyCase(tester, c);
+      await pumpStats(tester, full, times, size: c.size, catalogue: _real);
+      await expectNoOverflow(tester);
+      await resetApp(tester);
+      await pumpStats(tester, const PlayerStats(), const {}, size: c.size, catalogue: _real);
+      await expectNoOverflow(tester);
+    });
   }
   for (final b in Brightness.values) {
     testWidgets('stats shots ${b.name}', skip: !shotsEnabled, (tester) async {

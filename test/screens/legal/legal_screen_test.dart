@@ -102,17 +102,15 @@ continues here.
     expect(LegalDoc.fromName('nope'), LegalDoc.privacy);
   });
 
-  for (final size in layoutSizes.entries) {
-    for (final scale in textScales) {
-      testWidgets('legal layout · ${size.key} · text ${scale}x: no overflow', (tester) async {
-        setTextScale(tester, scale);
-        for (final doc in LegalDoc.values) {
-          await resetApp(tester);
-          await pump(tester, doc, size: size.value);
-          await expectNoOverflow(tester);
-        }
-      });
-    }
+  for (final c in overflowCases()) {
+    testWidgets('legal layout · ${c.tag}: no overflow', (tester) async {
+      applyCase(tester, c);
+      for (final doc in LegalDoc.values) {
+        await resetApp(tester);
+        await pump(tester, doc, size: c.size);
+        await expectNoOverflow(tester);
+      }
+    });
   }
   testWidgets('tablet: the document keeps a reading width', (tester) async {
     await pump(tester, LegalDoc.privacy, size: const Size(900, 1200));

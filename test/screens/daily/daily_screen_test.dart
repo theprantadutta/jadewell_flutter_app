@@ -200,20 +200,18 @@ void main() {
     DailyTopEntry(rank: 2, name: 'tilewhisper', timeMs: 311000),
     DailyTopEntry(rank: 3, name: 'Kofi A.', timeMs: 326000),
   ];
-  for (final size in layoutSizes.entries) {
-    for (final scale in textScales) {
-      testWidgets('daily layout · ${size.key} · text ${scale}x: no overflow', (tester) async {
-        setTextScale(tester, scale);
-        await pumpDaily(tester, week, top: top3, size: size.value, catalogue: _real,
-            repo: _FakeDailyRepository(const StreakRepairOffer(restoredStreak: 12, missedDate: '2026-11-14')));
-        await expectNoOverflow(tester);
-        await resetApp(tester);
-        await pumpDaily(tester, const DailyStatus(date: '2026-11-15', layoutId: 'lotus', seed: 1, firstClearMs: 3725000, firstClearStars: 3, streak: 1),
-            size: size.value, catalogue: _real);
-        await expectNoOverflow(tester);
-        await tester.pumpAndSettle(const Duration(seconds: 3));
-      });
-    }
+  for (final c in overflowCases()) {
+    testWidgets('daily layout · ${c.tag}: no overflow', (tester) async {
+      applyCase(tester, c);
+      await pumpDaily(tester, week, top: top3, size: c.size, catalogue: _real,
+          repo: _FakeDailyRepository(const StreakRepairOffer(restoredStreak: 12, missedDate: '2026-11-14')));
+      await expectNoOverflow(tester);
+      await resetApp(tester);
+      await pumpDaily(tester, const DailyStatus(date: '2026-11-15', layoutId: 'lotus', seed: 1, firstClearMs: 3725000, firstClearStars: 3, streak: 1),
+          size: c.size, catalogue: _real);
+      await expectNoOverflow(tester);
+      await tester.pumpAndSettle(const Duration(seconds: 3));
+    });
   }
 
   for (final b in Brightness.values) {

@@ -9,6 +9,7 @@ import 'package:jadewell_flutter_app/state/game/game_providers.dart';
 import 'package:jadewell_flutter_app/state/game/game_view_state.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
 import 'package:jadewell_flutter_app/ui/board/tile/tile_face_spec.dart';
+import 'package:jadewell_flutter_app/ui/l10n/generated/app_localizations.dart';
 import 'package:jadewell_flutter_app/ui/screens/cleared/cleared_screen.dart';
 import 'package:jadewell_flutter_app/ui/screens/game/game_modals.dart';
 import 'package:jadewell_flutter_app/ui/screens/onboarding/onboarding_screen.dart';
@@ -18,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ui/golden_helpers.dart' show loadJwFonts;
 import 'home/screen_harness.dart';
+import 'meta_checks.dart' show harnessLocale, localeSizes, translatedLocales;
 
 /// The game-flow screens (splash, onboarding, game modals, cleared) must lay
 /// out without overflow on the phone frame (390 × 844) and the tablet
@@ -26,19 +28,33 @@ import 'home/screen_harness.dart';
 const _sizes = [Size(360, 780), Size(390, 844), Size(600, 1005)];
 const _scales = [1.0, 1.3];
 
-void _forEachConfig(void Function(String name, Size size, double scale, Brightness b) body) {
+void _forEachConfig(void Function(String name, Size size, double scale, Brightness b, Locale locale) body) {
   for (final size in _sizes) {
     for (final scale in _scales) {
       for (final b in Brightness.values) {
-        body('${size.width.toInt()}x${size.height.toInt()} @$scale ${b.name}', size, scale, b);
+        body('${size.width.toInt()}x${size.height.toInt()} @$scale ${b.name}', size, scale, b, const Locale('en'));
+      }
+    }
+  }
+  // Every translation at the narrow phone and the tablet.
+  for (final locale in translatedLocales) {
+    for (final size in localeSizes.values) {
+      for (final scale in _scales) {
+        for (final b in Brightness.values) {
+          body('${locale.languageCode} ${size.width.toInt()}x${size.height.toInt()} @$scale ${b.name}', size, scale, b, locale);
+        }
       }
     }
   }
 }
 
-void _textScale(WidgetTester tester, double scale) {
+/// Text scale and locale for the rest of the test; returns the locale's strings.
+AppLocalizations _configure(WidgetTester tester, double scale, Locale locale) {
   tester.platformDispatcher.textScaleFactorTestValue = scale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  harnessLocale = locale;
+  addTearDown(() => harnessLocale = null);
+  return lookupAppLocalizations(locale);
 }
 
 Future<void> _settle(WidgetTester tester, int ms) async {
@@ -54,8 +70,9 @@ class _FixedCleared extends LastClearedController {
   ClearedResult? build() => result;
 }
 
-ClearedResult _result({required String name, required bool newBest, int stars = 3}) => ClearedResult(
-  layoutId: 'turtle',
+/// [id] outside the translated catalogue keeps [name] as is (a long name).
+ClearedResult _result({required String name, required bool newBest, int stars = 3, String id = 'turtle'}) => ClearedResult(
+  layoutId: id,
   layoutName: name,
   chapterId: 'classics',
   chapterName: 'Classics',
@@ -82,28 +99,30 @@ void main() {
   setUpAll(loadJwFonts);
   final faces = TileFaceSpec.parse(File(TileFaceSpec.assetPath).readAsStringSync());
 
-  _forEachConfig((name, size, scale, brightness) {
+  _forEachConfig((name, size, scale, brightness, locale) {
     testWidgets('game modals fit ($name)', (tester) async {
-      _textScale(tester, scale);
+      final l = _configure(tester, scale, locale);
       Future<bool> watch() async => true;
       final modals = <(Widget, bool)>[
-        (const PausedCard(time: '1:08:12', meta: 'Butterfly Garden · Creatures · 144 tiles left'), false),
+        (PausedCard(time: '1:08:12', meta: l.gamePausedMeta('Butterfly Garden', l.chapterNameCreatures, 144)), false),
         (const NoMovesSheet(tilesLeft: 144, canUndo: true), true),
         (const ShuffleConfirmDialog(tilesLeft: 144, freeLeft: 2), false),
-        (RewardOfferSheet(title: 'Out of free hints', body: 'Watch a short video for another hint?', watch: watch, icon: JwIcons.hint), true),
-        (RewardOfferSheet(title: 'Out of free shuffles', body: 'Watch a short video for another shuffle?', watch: watch, icon: JwIcons.shuffle), true),
+        (RewardOfferSheet(title: l.gameRewardHintTitle, body: l.gameRewardHintBody, watch: watch, icon: JwIcons.hint), true),
+        (RewardOfferSheet(title: l.gameRewardShuffleTitle, body: l.gameRewardShuffleBody, watch: watch, icon: JwIcons.shuffle), true),
         // With the quiet "Get Plus · no videos" link, and the Plus variant.
-        (RewardOfferSheet(title: 'Out of free hints', body: 'Watch a short video for another hint?', watch: watch, icon: JwIcons.hint, onGetPlus: () {}), true),
+        (RewardOfferSheet(title: l.gameRewardHintTitle, body: l.gameRewardHintBody, watch: watch, icon: JwIcons.hint, onGetPlus: () {}), true),
         (
           RewardOfferSheet(
-            title: 'Out of free shuffles',
-            body: 'Included with Plus, no video needed. An extra shuffle costs the third star.',
+            title: l.gameRewardShuffleTitle,
+            body: l.gameRewardPlusShuffleBody,
             watch: watch,
             icon: JwIcons.shuffle,
-            plusLabel: 'Shuffle',
+            plusLabel: l.gameRewardPlusShuffle,
           ),
           true,
         ),
+        // Second chance (no moves left) and the Plus unlock wording.
+        (RewardOfferSheet(title: l.gameSecondChanceTitle, body: l.gameSecondChanceBody, watch: watch, icon: JwIcons.sparkle), true),
         (const QuitDialog(), false),
       ];
       for (final (modal, bottom) in modals) {
@@ -124,12 +143,12 @@ void main() {
           overrides: const [],
         );
         await tester.pump();
-        expect(tester.takeException(), isNull);
+              expect(tester.takeException(), isNull);
       }
     });
 
     testWidgets('rewarded intro sheet fits ($name)', (tester) async {
-      _textScale(tester, scale);
+      final l = _configure(tester, scale, locale);
       await pumpScreen(
         tester,
         initial: '/m',
@@ -142,8 +161,8 @@ void main() {
               child: Align(
                 alignment: Alignment.bottomCenter,
                 child: RewardedIntroSheet(
-                  title: 'Head start',
-                  body: 'Watch a video for +2 hints on your next board',
+                  title: l.clearedHeadStartTitle,
+                  body: l.clearedHeadStartBody,
                   icon: JwIcons.hint,
                   watch: () async => false,
                 ),
@@ -158,17 +177,17 @@ void main() {
     });
 
     testWidgets('cleared screen fits ($name)', (tester) async {
-      _textScale(tester, scale);
+      final l = _configure(tester, scale, locale);
       for (final r in [
-        _result(name: 'Butterfly Garden Extended Edition', newBest: true),
+        _result(name: 'Butterfly Garden Extended Edition', newBest: true, id: 'garden'),
         _result(name: 'Turtle', newBest: false, stars: 2),
       ]) {
         await pumpScreen(
           tester,
-          initial: '/cleared/turtle',
+          initial: '/cleared/${r.layoutId}',
           size: size,
           brightness: brightness,
-          screens: {'/cleared/turtle': (_) => const ClearedScreen(layoutId: 'turtle')},
+          screens: {'/cleared/${r.layoutId}': (_) => ClearedScreen(layoutId: r.layoutId)},
           overrides: [
             catalogueRepositoryProvider.overrideWithValue(FakeCatalogueRepository(testCatalogue())),
             progressRepositoryProvider.overrideWithValue(MemoryProgressRepository()),
@@ -179,14 +198,14 @@ void main() {
         );
         // The whole beat sheet, then the Head start sheet on top.
         await _settle(tester, ClearedBeats.end + 1200);
-        expect(find.text('Board cleared!'), findsOneWidget);
+        expect(find.text(l.clearedBoardTitle), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
         await tester.pump(const Duration(seconds: 6));
       }
     });
 
     testWidgets('onboarding fits ($name)', (tester) async {
-      _textScale(tester, scale);
+      final l = _configure(tester, scale, locale);
       await pumpScreen(
         tester,
         initial: '/onboarding',
@@ -204,11 +223,11 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('onboarding-next')));
         await tester.pumpAndSettle();
       }
-      expect(find.text('3 of 3'), findsOneWidget);
+      expect(find.text(l.onboardingStepOf(3, 3)), findsOneWidget);
     });
 
     testWidgets('splash fits ($name)', (tester) async {
-      _textScale(tester, scale);
+      _configure(tester, scale, locale);
       await pumpScreen(
         tester,
         initial: '/',

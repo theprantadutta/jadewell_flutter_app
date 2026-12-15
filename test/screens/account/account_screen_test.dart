@@ -182,31 +182,30 @@ void main() {
     'guest': BackendSession(identity: guestIdentity, user: testUser),
     'linked': BackendSession(identity: googleIdentity, user: testUser),
   };
-  for (final size in layoutSizes.entries) {
-    for (final scale in textScales) {
-      testWidgets('account layout · ${size.key} · text ${scale}x: no overflow', (tester) async {
-        setTextScale(tester, scale);
-        for (final s in sessions.values) {
-          await resetApp(tester);
-          await pump(tester, s, size: size.value);
-          await tester.pumpAndSettle();
-          await expectNoOverflow(tester);
-        }
-        // The edit profile sheet.
-        await tester.tap(find.bySemanticsLabel('Edit profile'));
+  for (final c in overflowCases()) {
+    testWidgets('account layout · ${c.tag}: no overflow', (tester) async {
+      applyCase(tester, c);
+      final l = caseL10n(c);
+      for (final s in sessions.values) {
+        await resetApp(tester);
+        await pump(tester, s, size: c.size);
         await tester.pumpAndSettle();
         await expectNoOverflow(tester);
-        // The delete confirmation, with the Restore note (signed in, the longest).
-        await resetApp(tester);
-        await pump(tester, sessions['linked']!, size: size.value);
-        await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(find.text('Delete account'), 200);
-        await tester.tap(find.text('Delete account'));
-        await tester.pumpAndSettle();
-        expect(find.text('Delete your account?'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      });
-    }
+      }
+      // The edit profile sheet.
+      await tester.tap(find.bySemanticsLabel(l.accountEditProfile));
+      await tester.pumpAndSettle();
+      await expectNoOverflow(tester);
+      // The delete confirmation, with the Restore note (signed in, the longest).
+      await resetApp(tester);
+      await pump(tester, sessions['linked']!, size: c.size);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text(l.accountDelete), 200);
+      await tester.tap(find.text(l.accountDelete));
+      await tester.pumpAndSettle();
+      expect(find.text(l.accountDeleteTitle), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   }
   for (final b in Brightness.values) {
     testWidgets('account shots ${b.name}', skip: !shotsEnabled, (tester) async {

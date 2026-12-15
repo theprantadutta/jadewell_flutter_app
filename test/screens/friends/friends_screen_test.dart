@@ -140,17 +140,15 @@ void main() {
         incoming: [const FriendRequest(id: 'r1', player: _kofi)],
         outgoing: [const FriendRequest(id: 'r2', player: PlayerSummary(userId: 'u5', displayName: 'Sana'))],
       );
-  for (final size in layoutSizes.entries) {
-    for (final scale in textScales) {
-      testWidgets('friends layout · ${size.key} · text ${scale}x: no overflow', (tester) async {
-        setTextScale(tester, scale);
-        await pump(tester, full(), size: size.value);
-        await expectNoOverflow(tester);
-        await resetApp(tester);
-        await pump(tester, FakeSocialRepository(failWith: ApiFailure.offlineOrTransport), size: size.value);
-        await expectNoOverflow(tester);
-      });
-    }
+  for (final c in overflowCases()) {
+    testWidgets('friends layout · ${c.tag}: no overflow', (tester) async {
+      applyCase(tester, c);
+      await pump(tester, full(), size: c.size);
+      await expectNoOverflow(tester);
+      await resetApp(tester);
+      await pump(tester, FakeSocialRepository(failWith: ApiFailure.offlineOrTransport), size: c.size);
+      await expectNoOverflow(tester);
+    });
   }
   for (final b in Brightness.values) {
     testWidgets('friends shots ${b.name}', skip: !shotsEnabled, (tester) async {

@@ -12,7 +12,7 @@ import 'package:jadewell_flutter_app/ui/screens/home/home_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/golden_helpers.dart' show loadJwFonts;
-import '../meta_checks.dart' show maybeShot;
+import '../meta_checks.dart' show applyCase, maybeShot, overflowCases;
 import 'screen_harness.dart';
 
 /// Every layout card state with the real catalogue (real names), at phone
@@ -82,16 +82,15 @@ void main() {
   });
 
   const sizes = {'narrow': Size(360, 780), 'phone': Size(390, 844), 'tablet': Size(600, 1005)};
-  for (final size in sizes.entries) {
-    for (final scale in const [1.0, 1.3]) {
-      for (final populated in const [true, false]) {
-        testWidgets('home ${populated ? 'populated' : 'first run'} · ${size.key} · text ${scale}x: no overflow', (tester) async {
-          await _pumpHome(tester, size: size.value, textScale: scale, populated: populated);
-          expect(find.byType(HomeScreen), findsOneWidget);
-          await _scrollThrough(tester);
-          expect(tester.takeException(), isNull);
-        });
-      }
+  for (final c in overflowCases(english: sizes)) {
+    for (final populated in const [true, false]) {
+      testWidgets('home ${populated ? 'populated' : 'first run'} · ${c.tag}: no overflow', (tester) async {
+        applyCase(tester, c);
+        await _pumpHome(tester, size: c.size, textScale: c.scale, populated: populated);
+        expect(find.byType(HomeScreen), findsOneWidget);
+        await _scrollThrough(tester);
+        expect(tester.takeException(), isNull);
+      });
     }
   }
 

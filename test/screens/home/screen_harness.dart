@@ -13,6 +13,8 @@ import 'package:jadewell_flutter_app/ui/theme/jw_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_ui/material_ui.dart' as material_ui show GlobalMaterialLocalizations;
 
+import '../meta_checks.dart' show harnessBrightness, harnessLocale;
+
 /// Shared harness for the Phase 6 screen tests.
 
 Layout _row(String id, int n) => Layout.fromPositions(id, [for (var i = 0; i < n; i++) Position(i * 2, 0, 0)]);
@@ -137,7 +139,8 @@ Future<void> pumpScreen(
       overrides: overrides,
       child: MaterialApp.router(
         routerConfig: router,
-        theme: buildJwThemeData(brightness),
+        theme: buildJwThemeData(harnessBrightness ?? brightness, cursive: JwTheme.isCursive(harnessLocale)),
+        locale: harnessLocale,
         localizationsDelegates: [
           AppLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
