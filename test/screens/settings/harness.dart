@@ -42,6 +42,7 @@ Future<void> pumpScreen(
         AppRoutes.dailyPlay,
         AppRoutes.settings,
         AppRoutes.howToPlay,
+        AppRoutes.moreGames,
         for (final d in LegalDoc.values) AppRoutes.legal(d),
       ])
         GoRoute(path: p, builder: (_, _) => Scaffold(body: Center(child: Text('route:$p')))),

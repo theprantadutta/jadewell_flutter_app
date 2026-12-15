@@ -8,6 +8,7 @@ import 'package:jadewell_flutter_app/platform/display/display_service.dart';
 import 'package:jadewell_flutter_app/platform/notifications/notification_service.dart';
 import 'package:jadewell_flutter_app/platform/store_listing/store_listing_service.dart';
 import 'package:jadewell_flutter_app/state/app_providers.dart';
+import 'package:jadewell_flutter_app/state/cross_promo_providers.dart';
 import 'package:jadewell_flutter_app/state/data_providers.dart';
 import 'package:jadewell_flutter_app/state/entitlement_providers.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
@@ -49,6 +50,7 @@ void main() {
     StoreListingService store = const NoOpStoreListing(),
     NotificationService notifications = const NoOpNotifications(),
     SharedPreferences? prefs,
+    TargetPlatform? storePlatform = TargetPlatform.android,
   }) =>
       pumpScreen(
         tester,
@@ -68,6 +70,7 @@ void main() {
           storeListingProvider.overrideWithValue(store),
           notificationServiceProvider.overrideWithValue(notifications),
           if (prefs != null) sharedPreferencesProvider.overrideWithValue(prefs),
+          storePlatformProvider.overrideWithValue(storePlatform),
         ],
       );
 
@@ -275,6 +278,26 @@ void main() {
   testWidgets('support: no Share row without a store link', (tester) async {
     await pump(tester, store: FakeStore(const UpdateCheck(state: UpdateState.upToDate)), size: const Size(390, 1600));
     expect(find.text('Share Jadewell'), findsNothing);
+  });
+
+  testWidgets('support: More games opens the More games screen from settings', (tester) async {
+    await pump(tester, size: const Size(390, 1600));
+    await tester.scrollUntilVisible(find.text('More games'), 200);
+    await tester.tap(find.text('More games'));
+    await tester.pumpAndSettle();
+    expect(find.text('route:/more-games'), findsOneWidget);
+  });
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('support: More games row on ${platform.name}', (tester) async {
+      await pump(tester, size: const Size(390, 1600), storePlatform: platform);
+      expect(find.text('More games'), findsOneWidget);
+    });
+  }
+
+  testWidgets('support: no More games row on web / desktop', (tester) async {
+    await pump(tester, size: const Size(390, 1600), storePlatform: null);
+    expect(find.text('More games'), findsNothing);
   });
 
   testWidgets('support: How to play opens the old onboarding pages', (tester) async {
