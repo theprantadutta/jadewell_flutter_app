@@ -192,3 +192,20 @@ App version) before and after this change.
 internal app sharing) with a higher versionCode on that track get an answer;
 `flutter run` and sideloaded builds always see no update, and debug builds
 skip the check.
+
+## Ad safety (2026-12)
+
+Logged by `AdServiceImpl` (docs/ADS.md, "Ad safety"). Names and values stay inside GA4's limits (names ≤ 40 characters, values ≤ 100).
+
+| Event | Params | When |
+|---|---|---|
+| `ad_show_failed` | `format`, `placement`, `code` | A loaded ad failed to show (`onAdFailedToShowFullScreenContent`; `code` is the SDK's, -1 when `show()` threw) |
+| `ad_unavailable` | `placement`, `reason` | An opt-in rewarded request returned false without showing anything: `not_loaded` (no fill within 5 s), `not_ready` (SDK not started, or another ad on screen), `consent` (consent does not allow ad requests), `capped` (a rewarded cap, below) |
+| `ad_dismissed_no_reward` | `placement`, `format` | A rewarded ad was closed before it paid out (after the 1 s grace for a late earn event) |
+| `ad_consent` | `can_request` (0/1), `status` (`obtained`, `required`, `not_required`, `unknown`, `error`) | Once per app session, after the UMP step at start-up |
+
+`ad_gate` gains two values: `reason` `board_active` (trigger `app_resumed`: an app open ad was skipped because a board was on screen) and `reason` `cap` with trigger `opt_in`, plus `scope` (`board` / `day`) and `placement`, when a rewarded cap refused a request.
+
+**To register in GA4** (event-scoped custom dimensions, skip any already registered): `scope`, `status`, `can_request`. `format`, `placement`, `reason` and `code` already exist for the other ad events.
+
+What to look at: `ad_unavailable` by `reason` (a high `not_loaded` share means fill problems, `capped` should stay rare); `ad_dismissed_no_reward` ÷ `ad_shown` (format rewarded) for how often players bail out of a video; `ad_consent` `can_request = 0` share by country.

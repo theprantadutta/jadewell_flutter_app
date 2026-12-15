@@ -120,3 +120,36 @@ google.com, pub-9242904787767394, DIRECT, f08c47fec0942fa0
 ## Mediation
 
 Intentionally not added. If it is added later, read the owner's mediation notes first (shared across the owner's apps), add the `gma_mediation_*` adapters, map them in AdMob, add the partners' SKAdNetwork ids to `Info.plist` and their lines to app-ads.txt.
+
+## Ad safety (2026-12)
+
+Accidental clicks count as invalid traffic, and the AdMob account is shared by all the owner's apps, so the app guards every moment where a tap could land on an ad, or on the screen under one, by accident.
+
+**Tap guard.** `AdActivity` (`lib/platform/ads/ad_activity.dart`) is a process-wide signal written by `AdServiceImpl`: `idle` → `pending` (an interstitial was decided at the clear) → `imminent` (it shows within `kAdTapGuard`, 700 ms) → `showing` → `dismissed`. `AdTapGuard` (`lib/ui/widgets/ad_tap_guard.dart`) absorbs every tap on its child while the phase is `imminent` or `showing` (an `imminent` that never turns into an ad stops after 3 s) and for **700 ms after any full-screen ad is dismissed**. It wraps:
+
+* the cleared screen (the skip-the-animation tap included), so the post-clear interstitial never takes a tap meant for Next / Replay, and those buttons never take a tap meant for the ad's close button;
+* the game screen, after a rewarded hint / shuffle / second-chance video.
+
+Not wrapped yet: Home after an app open ad. The app open ad can show over any non-board screen, so the right place is the app root (`MaterialApp.router`'s `builder` in `app.dart`: `builder: (context, child) => AdTapGuard(child: child!)`). That file is outside the ads code; until it is done, the cleared and game screens are covered.
+
+**Cleared screen timing.** The actions (Next, Replay, Collection) take taps 1.5 s after the screen appears (they fade in early), instead of at the end of the 4 s beat sheet. When an interstitial is due, the guard holds them until 700 ms after the ad closes.
+
+**App open never covers a board.** The game screen reports itself (`AdTapGuard(boardScreen: true)` → `AdActivity.boardOnScreen`). While a board is on screen the gate answers `board_active`, and the consent re-ask on resume waits too. The service's own "board in progress" flag (`onBoardStarted`) is reset when the game screen goes away, so leaving an unfinished board no longer blocks app open ads (or the consent re-ask) for the rest of the session.
+
+**Rewarded caps** (`AdGate.rewardedCap`, `AdGateRules.rewardedPerBoard` / `rewardedPerDay`):
+
+| Cap | Counts | Limit |
+|---|---|---|
+| `board` | rewarded hints + shuffles since the last `onBoardStarted` (a fresh, resumed or restarted board) | 3 |
+| `day` | every opt-in rewarded ad (hint, shuffle, unlock, streak repair, head start, second chance), per local day, persisted (`ads.rewarded_day`, `ads.rewarded_today`) | 20 |
+
+A capped request returns false at once, exactly like an ad that did not load, so the UI needs no change; it logs `ad_gate` (`trigger` `opt_in`, `reason` `cap`, `scope`, `placement`) and `ad_unavailable` (`reason` `capped`).
+
+**Analytics** added: `ad_show_failed`, `ad_unavailable`, `ad_dismissed_no_reward`, `ad_consent` (docs/ANALYTICS.md, "Ad safety").
+
+**Device check** (debug build, test ads):
+
+1. Play 4+ boards so an interstitial is due; on the clear, tap rapidly where Next sits while the cleared screen comes up: nothing happens until the ad is up. Close the ad and tap at once: ignored for ~0.7 s, then Next works.
+2. Without an interstitial due, Next works ~1.5 s after the cleared screen appears.
+3. Use rewarded hints: the 4th on one board shows the usual "no video" outcome; logcat shows `ad_gate … reason: cap`.
+4. Mid-board, background the app for 30+ min (or shorten `appOpenMinAway` locally): no app open ad over the board; `ad_gate reason: board_active`.
