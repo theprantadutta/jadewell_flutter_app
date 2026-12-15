@@ -6,7 +6,7 @@ with every ID, status and history, is
 `G:\Personal\MyProjects\snake-classic\snake_classic\docs\AD_MEDIATION_PARTNERS.md`
 (Snake Classic repo). Read its "Quick status" table before touching ads.
 
-Last updated: 2026-11-16.
+Last updated: 2026-12-15.
 
 ## This app in AdMob
 
@@ -18,6 +18,22 @@ The real AdMob app and ad unit IDs are kept out of this public repo: see `jadewe
   Any new ad unit must be added to the matching group (`banner_ad`, `interestitial`,
   `rewarded_ad`, `app_open_ad`, or their `_ios` versions), or only AdMob bids on it.
 - Mediation adapters in this app: none yet.
+
+## Status check 2026-12-15
+
+- **Owner decision (2026-12-15): no Unity Ads and no Liftoff for Jadewell.** Mediation is
+  Open Bidding only, so no adapter, SDK or app release is needed.
+- Jadewell's Android and iOS interstitial and rewarded units are in the shared groups. These
+  Open Bidding sources are active there: **Equativ, OpenX and PubMatic**. InMobi Exchange,
+  Smaato and Verve are still "Pending partnership". When they turn active, add them to the
+  banner, interstitial and rewarded groups.
+- App-open groups have only the AdMob Network. The Open Bidding exchanges don't offer the
+  app-open format, so there's nothing to add.
+- **Blocker: AdMob's Jadewell Android app is "Requires review / Limited ad serving"** because
+  it isn't linked to a store. AdMob's Play search can't find `com.pranta.jadewell` while it is
+  closed-testing only. **Right after the production release** (once the listing is public),
+  go to AdMob > Apps > Jadewell (Android) > Add store and link Google Play. AdMob then reviews
+  the app, which lifts limited serving. The iOS app is already linked and Ready.
 
 ## Partners (whole account)
 
