@@ -114,6 +114,43 @@ void main() {
     });
   });
 
+  group('Jadewell Plus', () {
+    test('every placement grants at once, past the day cap; hints + shuffles keep the board cap', () async {
+      var c = const AdGateCounters();
+      for (var i = 0; i < 20; i++) {
+        c = c.rewardedShown(_t0); // the day cap is used up
+      }
+      final analytics = _Recorder();
+      final ads = AdServiceImpl(
+        store: MemoryAdGateStore(c),
+        analytics: analytics,
+        clock: () => _t0 + _min,
+        activity: AdActivity(),
+      )..setPlus(true);
+      addTearDown(ads.dispose);
+      expect(ads.plus, isTrue);
+      expect(await ads.showRewarded(RewardedPlacement.unlockLayout), isTrue);
+      expect(await ads.showRewarded(RewardedPlacement.streakRepair), isTrue);
+      expect(await ads.showRewardedInterstitial(RewardedInterstitialPlacement.headStart), isTrue);
+      expect(await ads.showRewardedInterstitial(RewardedInterstitialPlacement.secondChance), isTrue);
+
+      ads.onBoardStarted();
+      for (var i = 0; i < 3; i++) {
+        expect(await ads.showRewarded(i.isEven ? RewardedPlacement.hint : RewardedPlacement.shuffle), isTrue);
+      }
+      expect(await ads.showRewarded(RewardedPlacement.hint), isFalse, reason: 'same 3 per board as with videos');
+      ads.onBoardStarted();
+      expect(await ads.showRewarded(RewardedPlacement.hint), isTrue, reason: 'a new board attempt resets it');
+
+      await Future<void>.delayed(Duration.zero);
+      expect(analytics.events.where((e) => e.$1 == AnalyticsEvents.adShown), isEmpty);
+      expect(
+        analytics.events.where((e) => e.$1 == AnalyticsEvents.adGate).map((e) => e.$2['scope']),
+        ['board'],
+      );
+    });
+  });
+
   group('AdActivity', () {
     test('phases, dismissals and board screens', () {
       final a = AdActivity();
