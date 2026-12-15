@@ -103,6 +103,8 @@ flutter:
     - assets/audio/sfx/
     - assets/brand/
     - assets/legal/
+    # 192 px icons of the other games on the More games screen (docs/CROSS_PROMO.md).
+    - assets/cross_promo/
   fonts:
     - family: Outfit
       fonts:
