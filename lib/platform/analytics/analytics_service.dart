@@ -52,6 +52,7 @@ abstract final class AnalyticsEvents {
   static const noMovesChoice = 'no_moves_choice'; // layout_id, choice, source, tiles_left
   static const streakLost = 'streak_lost'; // streak (the length lost)
   static const rateTap = 'rate_tap'; // result (opened / failed)
+  static const reviewPrompt = 'review_prompt'; // result (requested): the automatic review sheet after a clear
   static const accountLinkFailed = 'account_link_failed'; // provider, kind (AuthErrorKind), flow (link / sign_in)
   static const signOut = 'sign_out';
   static const accountDeleted = 'account_deleted';

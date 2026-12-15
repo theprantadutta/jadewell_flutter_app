@@ -32,6 +32,7 @@ Debug/profile builds print what release would send (`analytics: ...` in logcat).
 | `friend_added` | `via` (`code` = request auto-accepted by friend code, `request` = an incoming request accepted) | |
 | `app_shared` | `source` (`settings`), `result` (`shared` / `dismissed` / `unavailable` / `copied`) | Settings → Share Jadewell finished. Android reports `unavailable` for most targets (it can't tell), so read `shared` as a floor; `copied` = no share sheet, the link went to the clipboard |
 | `rate_tap` | `result` (`opened` / `failed`) | Settings → Rate Jadewell |
+| `review_prompt` | `result` (`requested`) | The automatic in-app review sheet was requested after a clear (`ReviewPrompter`). The stores never report whether it showed or what the player chose, so `requested` is the only value |
 | `account_linked` | `provider` | |
 | `account_link_failed` | `provider` (`google` / `apple` / `email`), `kind` (AuthErrorKind: `cancelled`, `credentialInUse`, `emailInUse`, `invalidCredentials`, `weakPassword`, `invalidEmail`, `network`, `unsupported`, `unknown`), `flow` (`link` = adding it to this account, `sign_in` = switching to the existing account) | Linking or switching failed (`cancelled` included) |
 | `sign_out` | | Signed out (back to a new guest) |

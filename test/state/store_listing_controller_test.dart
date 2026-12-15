@@ -217,12 +217,24 @@ void main() {
       now = DateTime(2026, 11, 19);
     });
 
-    ReviewPrompter prompter(FakeStore store, {int cleared = 5}) => ReviewPrompter(
+    ReviewPrompter prompter(FakeStore store, {int cleared = 5, AnalyticsService analytics = const NoOpAnalytics()}) =>
+        ReviewPrompter(
           store: store,
           prefs: () => prefs,
           stats: () async => PlayerStats(boardsCleared: cleared),
+          analytics: analytics,
           clock: () => now,
         );
+
+    test('logs review_prompt (requested) only when it asks', () async {
+      final store = FakeStore(UpdateCheck.unknown);
+      final analytics = _Analytics();
+      expect(await prompter(store, cleared: 2, analytics: analytics).maybeAskAfterClear(stars: 3), isFalse);
+      expect(analytics.events, isEmpty);
+      expect(await prompter(store, analytics: analytics).maybeAskAfterClear(stars: 3), isTrue);
+      expect(analytics.events.single.$1, 'review_prompt');
+      expect(analytics.events.single.$2, {'result': 'requested'});
+    });
 
     test('asks after a good clear once enough boards are cleared, once per session', () async {
       final store = FakeStore(UpdateCheck.unknown);

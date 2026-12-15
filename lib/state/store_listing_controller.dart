@@ -275,6 +275,7 @@ final reviewPrompterProvider = Provider<ReviewPrompter>(
     // when nothing is watching the stream, which silently blocked the review
     // prompt and every cleared-screen offer after it.
     stats: () => ref.read(statsRepositoryProvider).watch().first,
+    analytics: ref.watch(analyticsProvider),
   ),
 );
 
@@ -284,6 +285,7 @@ class ReviewPrompter {
     required this.prefs,
     required this.stats,
     this.policy = const ReviewPolicy(),
+    this.analytics = const NoOpAnalytics(),
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -294,6 +296,10 @@ class ReviewPrompter {
   final SharedPreferences Function() prefs;
   final Future<PlayerStats> Function() stats;
   final ReviewPolicy policy;
+
+  /// `review_prompt` (`result: requested`) when the sheet is asked for. The
+  /// stores never say whether it showed or what the player did.
+  final AnalyticsService analytics;
   final DateTime Function() _clock;
   bool _askedThisSession = false;
 
@@ -320,6 +326,7 @@ class ReviewPrompter {
     _askedThisSession = true;
     await prefs.setInt(_lastAskKey, now.millisecondsSinceEpoch);
     await prefs.setInt(_asksKey, (prefs.getInt(_asksKey) ?? 0) + 1);
+    unawaited(analytics.log(AnalyticsEvents.reviewPrompt, {'result': 'requested'}));
     await store.requestReview();
     return true;
   }
