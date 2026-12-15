@@ -47,6 +47,7 @@ void main() {
       final s = StreakSnapshot(current: 6, best: 6, lastDay: d - 2);
       final offer = StreakRules.repairOffer(s, d, now)!;
       expect(offer.restoredStreak, 6);
+      expect(offer.lostStreak, 6);
       expect(offer.missedDate, '2026-11-15');
       final r = StreakRules.repair(s, d, now)!;
       expect((r.current, r.lastDay, r.lastRepairAt), (6, d - 1, now));
@@ -59,6 +60,7 @@ void main() {
       expect(s.current, 1);
       final offer = StreakRules.repairOffer(s, d, now)!;
       expect(offer.restoredStreak, 7);
+      expect(offer.lostStreak, 6);
       final r = StreakRules.repair(s, d, now)!;
       expect((r.current, r.best, r.lastDay, r.brokenStreak), (7, 7, d, 0));
       expect(StreakRules.repairOffer(r, d, now), isNull);

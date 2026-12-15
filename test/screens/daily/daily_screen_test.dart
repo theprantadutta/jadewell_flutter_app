@@ -7,6 +7,7 @@ import 'package:jadewell_flutter_app/data/repositories/asset_catalogue_repositor
 import 'package:jadewell_flutter_app/data/repositories/repositories.dart';
 import 'package:jadewell_flutter_app/platform/ads/ad_service.dart';
 import 'package:jadewell_flutter_app/platform/analytics/analytics_service.dart';
+import 'package:jadewell_flutter_app/state/app_providers.dart';
 import 'package:jadewell_flutter_app/state/data_providers.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
 import 'package:jadewell_flutter_app/ui/screens/daily/countdown.dart';
@@ -14,6 +15,7 @@ import 'package:jadewell_flutter_app/ui/screens/daily/daily_screen.dart';
 import 'package:jadewell_flutter_app/ui/screens/daily/daily_top_three.dart';
 import 'package:jadewell_flutter_app/ui/screens/home/layout_labels.dart' show formatClock;
 import 'package:material_ui/material_ui.dart' show Brightness, Size, ValueKey;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../ui/golden_helpers.dart' show loadJwFonts;
 import '../home/screen_harness.dart';
@@ -60,7 +62,10 @@ void main() {
     Size size = const Size(390, 844),
     Brightness brightness = Brightness.light,
     Catalogue? catalogue,
+    SharedPreferences? prefs,
   }) async {
+    if (prefs == null) SharedPreferences.setMockInitialValues({});
+    final p = prefs ?? await SharedPreferences.getInstance();
     await pumpScreen(
       tester,
       initial: '/daily',
@@ -74,6 +79,7 @@ void main() {
         dailyRepositoryProvider.overrideWith((ref) async => repo ?? _FakeDailyRepository(null)),
         adServiceProvider.overrideWithValue(ads ?? InstantAdService()),
         analyticsProvider.overrideWithValue(analytics ?? RecordingAnalytics()),
+        sharedPreferencesProvider.overrideWithValue(p),
       ],
     );
     await tester.pumpAndSettle();
@@ -131,21 +137,34 @@ void main() {
     expect(ads.shown, [RewardedPlacement.streakRepair]);
     expect(repo.repairs, 1);
     expect(analytics.names, contains(AnalyticsEvents.streakRepaired));
+    expect(analytics.events.where((e) => e.$1 == AnalyticsEvents.rewardOffer).map((e) => e.$2), [
+      {'kind': 'streak_repair', 'result': 'shown'},
+      {'kind': 'streak_repair', 'result': 'accepted'},
+    ]);
+    expect(analytics.events.firstWhere((e) => e.$1 == AnalyticsEvents.streakLost).$2, {'streak': 6});
     expect(find.text('Keep your 6-day streak?'), findsNothing);
     await tester.pumpAndSettle(const Duration(seconds: 3));
   });
 
   testWidgets('streak repair: no reward, no repair', (tester) async {
     final repo = _FakeDailyRepository(const StreakRepairOffer(restoredStreak: 3, missedDate: '2026-11-14'));
+    final analytics = RecordingAnalytics();
+    SharedPreferences.setMockInitialValues({'streak_lost_logged': '2026-11-14'}); // already counted
     await pumpDaily(
       tester,
       const DailyStatus(date: '2026-11-15', layoutId: 'lotus', seed: 1),
       repo: repo,
       ads: InstantAdService(reward: false),
+      analytics: analytics,
+      prefs: await SharedPreferences.getInstance(),
     );
     await tester.tap(find.byKey(const ValueKey('streak-repair-watch')));
     await tester.pumpAndSettle();
     expect(repo.repairs, 0);
+    expect(analytics.names, isNot(contains(AnalyticsEvents.streakLost)));
+    expect(analytics.events.where((e) => e.$1 == AnalyticsEvents.rewardOffer).map((e) => e.$2), [
+      {'kind': 'streak_repair', 'result': 'unavailable'},
+    ]);
     expect(find.text('Keep your 3-day streak?'), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 3));
   });

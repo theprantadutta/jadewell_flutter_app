@@ -10,6 +10,7 @@ import 'package:jadewell_flutter_app/data/repositories/memory_repositories.dart'
 import 'package:jadewell_flutter_app/engine/engine.dart';
 import 'package:jadewell_flutter_app/platform/ads/ad_service.dart';
 import 'package:jadewell_flutter_app/platform/analytics/analytics_service.dart';
+import 'package:jadewell_flutter_app/platform/crash/crash_reporter.dart';
 import 'package:jadewell_flutter_app/state/app_providers.dart';
 import 'package:jadewell_flutter_app/state/data_providers.dart';
 import 'package:jadewell_flutter_app/state/game/game_clock.dart';
@@ -36,6 +37,20 @@ class RecordingAnalytics implements AnalyticsService {
   @override
   Future<void> setUserProperty(String name, String? value) async => userProperties[name] = value;
   final userProperties = <String, String?>{};
+}
+
+class RecordingCrash implements CrashReporter {
+  final nonFatals = <String>[];
+  final keys = <String, Object>{};
+  @override
+  void recordNonFatal(Object error, StackTrace? stack, {required String reason, Map<String, Object>? keys}) =>
+      nonFatals.add(reason);
+  @override
+  void log(String message) {}
+  @override
+  void setKey(String key, Object value) => keys[key] = value;
+  @override
+  void setUserId(String id) {}
 }
 
 class TestAds implements AdService {
@@ -130,7 +145,7 @@ GameState stateWithFaces(Layout layout, Int8List faces, {int seed = 1}) => GameS
 );
 
 class Harness {
-  Harness({this.daily, this.prefs}) {
+  Harness({this.daily, this.prefs, this.installDate}) {
     container = ProviderContainer(
       retry: (_, _) => null,
       overrides: [
@@ -166,6 +181,8 @@ class Harness {
         progressRepositoryProvider.overrideWithValue(repo),
         statsRepositoryProvider.overrideWithValue(repo),
         analyticsProvider.overrideWithValue(analytics),
+        crashReporterProvider.overrideWithValue(crash),
+        installDateProvider.overrideWithValue(installDate),
         adServiceProvider.overrideWithValue(ads),
         gameClockFactoryProvider.overrideWithValue(() => clock),
         gameSeedSourceProvider.overrideWithValue(() => 42),
@@ -176,6 +193,8 @@ class Harness {
 
   final DailyStatus? daily;
   final SharedPreferences? prefs;
+  final DateTime? installDate;
+  final crash = RecordingCrash();
   late final ProviderContainer container;
   final repo = MemoryProgressRepository();
   final analytics = RecordingAnalytics();
@@ -402,6 +421,7 @@ void main() {
       expect(result.firstClear, isTrue);
       expect(h.state(launch).result, isNotNull);
       expect(h.ads.clearedCalls, 1);
+      await pumpEventQueue();
       final clearedEvent = h.analytics.named(AnalyticsEvents.boardCleared).single;
       expect(clearedEvent['stars'], 3);
       expect(clearedEvent['lifetime_clears'], 1, reason: 'counts this clear');
@@ -668,6 +688,125 @@ void main() {
       expect(cleared['tiles'], 40);
       expect(cleared['lifetime_clears'], 1);
       expect(h.state(launch).coach, isNull);
+    });
+  });
+
+  group('observability', () {
+    test('board_abandon fires once per attempt, with help used and the deadlock flag', () async {
+      final h = Harness();
+      addTearDown(h.dispose);
+      const launch = GameLaunch.layout('turtle');
+      final c = await h.open(launch);
+      c.useHint();
+      playMove(c, h.state(launch));
+      c.handleLifecycle(AppLifecycleState.paused);
+      c.handleLifecycle(AppLifecycleState.resumed);
+      await c.quit();
+      final abandon = h.analytics.named(AnalyticsEvents.boardAbandon).single;
+      expect(abandon['trigger'], 'background');
+      expect(abandon['hints'], 1);
+      expect(abandon['undos'], 0);
+      expect(abandon['shuffles'], 0);
+      expect(abandon['deadlocked'], 0);
+      expect(h.repo.abandoned, isEmpty, reason: 'leaving to resume later is not an abandoned result');
+      expect(h.crash.keys['layout_id'], 'turtle');
+      expect(h.crash.keys['tiles_left'], 142);
+    });
+
+    test('restart logs board_abandon(restart) and sends the replaced attempt as abandoned', () async {
+      final h = Harness();
+      addTearDown(h.dispose);
+      const launch = GameLaunch.layout('turtle');
+      final c = await h.open(launch);
+      h.clock.advance(4000);
+      playMove(c, h.state(launch));
+      await c.restart();
+      await pumpEventQueue();
+      expect(h.analytics.named(AnalyticsEvents.boardAbandon).single['trigger'], 'restart');
+      final r = h.repo.abandoned.single;
+      expect(r.outcome, GameOutcome.abandoned);
+      expect((r.layoutId, r.seed, r.timeMs, r.tilesMatched, r.stars), ('turtle', 42, 4000, 2, 0));
+      expect(h.repo.results, isEmpty, reason: 'abandoned attempts never count locally');
+
+      // The new attempt can be abandoned again, once.
+      playMove(c, h.state(launch));
+      c.handleLifecycle(AppLifecycleState.paused);
+      expect(h.analytics.named(AnalyticsEvents.boardAbandon).map((e) => e['trigger']), ['restart', 'background']);
+    });
+
+    test('a restart before any move sends nothing to the backend', () async {
+      final h = Harness();
+      addTearDown(h.dispose);
+      const launch = GameLaunch.layout('turtle');
+      final c = await h.open(launch);
+      await c.restart();
+      await pumpEventQueue();
+      expect(h.repo.abandoned, isEmpty);
+    });
+
+    test('quitting a deadlocked board gives it up: abandoned result, deadlocked = 1', () async {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final dead = stateWithFaces(stacksLayout, deadlockFaces).copyWith(moveLog: const [LogHint(HintKind.credit)]);
+      await h.repo.saveGame('stacks', stateJson: dead.toJson(), elapsedMs: 1000, fractionCleared: 0);
+      const launch = GameLaunch.layout('stacks');
+      final c = await h.open(launch);
+      await c.quit();
+      await pumpEventQueue();
+      expect(h.analytics.named(AnalyticsEvents.boardAbandon).single['deadlocked'], 1);
+      expect(h.repo.abandoned.single.layoutId, 'stacks');
+      expect(await h.repo.loadSavedGame('stacks'), isNotNull, reason: 'still resumable');
+    });
+
+    test('days_since_install on board events', () async {
+      final h = Harness(installDate: DateTime.now().subtract(const Duration(days: 3)));
+      addTearDown(h.dispose);
+      const launch = GameLaunch.layout('pair');
+      final c = await h.open(launch);
+      expect(h.analytics.named(AnalyticsEvents.layoutStart).single['days_since_install'], 3);
+      playMove(c, h.state(launch));
+      await pumpEventQueue();
+      expect(h.analytics.named(AnalyticsEvents.boardCleared).single['days_since_install'], 3);
+    });
+
+    test('daily_start carries replay and resumed; daily_complete the streak', () async {
+      const daily = DailyStatus(date: '2026-11-16', layoutId: 'pair', seed: 99, firstClearMs: 5000);
+      final h = Harness(daily: daily);
+      addTearDown(h.dispose);
+      const launch = GameLaunch.daily();
+      final c = await h.open(launch);
+      expect(h.analytics.named(AnalyticsEvents.dailyStart).single, {'layout_id': 'pair', 'replay': 1, 'resumed': 0});
+      playMove(c, h.state(launch));
+      await pumpEventQueue();
+      expect(h.analytics.named(AnalyticsEvents.dailyComplete).single, contains('streak'));
+    });
+
+    test('reward offers and no-moves choices are logged with the layout', () async {
+      final h = Harness();
+      addTearDown(h.dispose);
+      const launch = GameLaunch.layout('turtle');
+      final c = await h.open(launch);
+      c
+        ..logRewardOffer('hint', 'shown')
+        ..logRewardOffer('hint', 'declined')
+        ..logNoMovesChoice('shuffle', source: 'auto');
+      await pumpEventQueue();
+      expect(h.analytics.named(AnalyticsEvents.rewardOffer), [
+        {'layout_id': 'turtle', 'kind': 'hint', 'result': 'shown'},
+        {'layout_id': 'turtle', 'kind': 'hint', 'result': 'declined'},
+      ]);
+      expect(h.analytics.named(AnalyticsEvents.noMovesChoice).single,
+          {'layout_id': 'turtle', 'choice': 'shuffle', 'source': 'auto', 'tiles_left': 144});
+    });
+
+    test('a corrupt save is a non-fatal and a fresh deal', () async {
+      final h = Harness();
+      addTearDown(h.dispose);
+      await h.repo.saveGame('turtle', stateJson: const {'v': 'nope'}, elapsedMs: 1, fractionCleared: 0);
+      const launch = GameLaunch.layout('turtle');
+      await h.open(launch);
+      expect(h.state(launch).resumed, isFalse);
+      expect(h.crash.nonFatals, contains('game_save_corrupt'));
     });
   });
 }

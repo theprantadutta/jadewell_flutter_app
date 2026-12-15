@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleSta
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show KeepAliveLink, ProviderListenable;
 
+import '../../data/api/install_identity.dart' show daysSinceInstall;
 import '../../data/models/catalogue.dart';
 import '../../data/models/progress.dart';
 import '../../data/repositories/repositories.dart';
@@ -15,6 +16,7 @@ import '../../engine/engine.dart';
 import '../../platform/ads/ad_service.dart';
 import '../../platform/analytics/analytics_service.dart';
 import '../../platform/audio/audio_service.dart';
+import '../../platform/crash/crash_reporter.dart';
 import '../../platform/haptics/haptic_service.dart';
 import '../app_providers.dart';
 import '../data_providers.dart';
@@ -55,7 +57,9 @@ class GameController extends Notifier<GameViewState> {
   late GameClock _clock;
   late ProgressRepository _repo;
   late AnalyticsService _analytics;
+  late CrashReporter _crash;
   late StatsRepository _stats;
+  DateTime? _installDate;
 
   /// Boards this player has cleared (analytics `lifetime_clears`); null if
   /// stats could not be read. Read once per load, bumped on each clear.
@@ -83,6 +87,16 @@ class GameController extends Notifier<GameViewState> {
   /// Last published state (readable while disposing).
   GameViewState? _latest;
 
+  /// This attempt (deal) already logged `board_abandon` (once per attempt,
+  /// whatever comes first: background, quit or restart).
+  bool _abandonLogged = false;
+
+  /// This attempt already sent its abandoned result to the backend.
+  bool _abandonReported = false;
+
+  /// "No moves" was hit during this attempt (`board_abandon.deadlocked`).
+  bool _deadlockSeen = false;
+
   /// Engine events of this board, for the board's animations. Delivered
   /// synchronously, right after the state they belong to is published.
   Stream<GameEvent> get events => _events.stream;
@@ -102,6 +116,8 @@ class GameController extends Notifier<GameViewState> {
     _clock = ref.read(gameClockFactoryProvider)();
     _repo = ref.read(progressRepositoryProvider);
     _analytics = ref.read(analyticsProvider);
+    _crash = ref.read(crashReporterProvider);
+    _installDate = ref.read(installDateProvider);
     _stats = ref.read(statsRepositoryProvider);
     _audio = ref.read(audioProvider);
     _haptics = ref.read(hapticsProvider);
@@ -144,8 +160,9 @@ class GameController extends Notifier<GameViewState> {
               game = g;
               elapsed = saved.elapsedMs;
             }
-          } on FormatException catch (e) {
+          } on FormatException catch (e, st) {
             debugPrint('game: discarding saved board for ${info.id}: $e');
+            _crash.recordNonFatal(e, st, reason: 'game_save_corrupt', keys: {'layout_id': info.id});
           }
         }
       }
@@ -171,18 +188,29 @@ class GameController extends Notifier<GameViewState> {
         dailyDate: dailyDate,
         coach: () => _coaching ? cmd.findHint(game!) : null,
       );
+      _newAttempt();
+      _setCrashKeys();
       _logBoard(AnalyticsEvents.layoutStart, {
         'layout_id': info.id,
         'daily': launch.daily ? 1 : 0,
         'resumed': resumed ? 1 : 0,
         'tiles': info.tileCount,
       });
-      if (launch.daily) _log(AnalyticsEvents.dailyStart, {'layout_id': info.id});
+      if (launch.daily) {
+        // `replay`: today's daily was already cleared (an unranked replay);
+        // `resumed`: a saved board continued, not a new start.
+        _log(AnalyticsEvents.dailyStart, {
+          'layout_id': info.id,
+          'replay': dailyCleared ? 1 : 0,
+          'resumed': resumed ? 1 : 0,
+        });
+      }
       _syncClock();
       _ads.onBoardStarted(); // a late interstitial for the previous clear must not land on this board
       if (game.isDeadlocked) _emit(const [Deadlock()], source: _Source.system);
     } catch (e, st) {
       debugPrint('game: failed to load $launch: $e\n$st');
+      _crash.recordNonFatal(e, st, reason: 'game_load', keys: {'launch': launch.daily ? 'daily' : launch.layoutId});
       if (!ref.mounted) return;
       state = state.copyWith(phase: GamePhase.failed, error: e);
     }
@@ -400,8 +428,9 @@ class GameController extends Notifier<GameViewState> {
     var rewarded = false;
     try {
       rewarded = await _ads.showRewardedInterstitial(RewardedInterstitialPlacement.secondChance);
-    } catch (e) {
+    } catch (e, st) {
       debugPrint('game: second chance ad failed: $e');
+      _crash.recordNonFatal(e, st, reason: 'ad_second_chance_throw');
     }
     if (!ref.mounted) return false;
     state = state.copyWith(busy: () => null);
@@ -419,8 +448,9 @@ class GameController extends Notifier<GameViewState> {
     var rewarded = false;
     try {
       rewarded = await _ads.showRewarded(placement);
-    } catch (e) {
+    } catch (e, st) {
       debugPrint('game: rewarded ad failed: $e');
+      _crash.recordNonFatal(e, st, reason: 'ad_rewarded_throw', keys: {'placement': placement.name});
     }
     if (!ref.mounted) return false;
     state = state.copyWith(busy: () => null);
@@ -433,6 +463,11 @@ class GameController extends Notifier<GameViewState> {
   Future<void> restart() async {
     final info = state.info;
     if (info == null || state.phase == GamePhase.loading) return;
+    if (state.phase == GamePhase.playing) {
+      // The attempt being replaced ends here, unfinished.
+      _logAbandon('restart');
+      _reportAbandoned();
+    }
     _saveTimer?.cancel();
     _clearHintTimer();
     _dirty = false;
@@ -451,6 +486,8 @@ class GameController extends Notifier<GameViewState> {
       combo: 0,
       resumed: false,
     );
+    _newAttempt();
+    _setCrashKeys();
     _logBoard(AnalyticsEvents.layoutStart, {
       'layout_id': info.id,
       'daily': launch.daily ? 1 : 0,
@@ -467,6 +504,7 @@ class GameController extends Notifier<GameViewState> {
     state = state.copyWith(pauseReason: () => reason, hint: () => null);
     _clearHintTimer();
     _syncClock();
+    _setCrashKeys();
     unawaited(_flushSave());
   }
 
@@ -477,10 +515,13 @@ class GameController extends Notifier<GameViewState> {
   }
 
   /// Leaves the board: saves it for Resume, fires `board_abandon`, and
-  /// releases the controller.
+  /// releases the controller. Leaving a board stuck on "No moves" also
+  /// sends its abandoned result (giving up); any other board stays saved
+  /// for Resume and is not reported.
   Future<void> quit() async {
     if (state.phase == GamePhase.playing) {
       _logAbandon('quit');
+      if (state.game?.isDeadlocked ?? false) _reportAbandoned();
       await _flushSave();
     }
     release();
@@ -510,6 +551,7 @@ class GameController extends Notifier<GameViewState> {
           _background = true;
           if (state.phase == GamePhase.playing && state.game != null) {
             _logAbandon('background');
+            _setCrashKeys();
             if (!state.paused) state = state.copyWith(pauseReason: () => PauseReason.background, hint: () => null);
             _clearHintTimer();
             unawaited(_flushSave());
@@ -519,8 +561,21 @@ class GameController extends Notifier<GameViewState> {
     if (ref.mounted) _syncClock();
   }
 
+  /// Starts a new attempt (a deal or resumed board): `board_abandon` and the
+  /// abandoned result may fire again, once each.
+  void _newAttempt() {
+    _abandonLogged = false;
+    _abandonReported = false;
+    _deadlockSeen = false;
+  }
+
+  /// `board_abandon`, at most once per attempt (background then quit is one
+  /// abandon, not two).
   void _logAbandon(String trigger) {
+    if (_abandonLogged) return;
+    _abandonLogged = true;
     final s = state;
+    final g = s.game;
     _logBoard(AnalyticsEvents.boardAbandon, {
       'layout_id': s.info?.id ?? launch.layoutId,
       'daily': launch.daily ? 1 : 0,
@@ -528,6 +583,68 @@ class GameController extends Notifier<GameViewState> {
       'tiles_left': s.tilesLeft,
       'time_ms': _clock.elapsedMs,
       'trigger': trigger,
+      'deadlocked': _deadlockSeen ? 1 : 0,
+      if (g != null) ...{'hints': g.hintsUsed, 'undos': g.undos, 'shuffles': g.shufflesUsed},
+    });
+  }
+
+  /// Sends this attempt to the backend as `outcome: abandoned` (restart, or
+  /// giving up on a deadlocked board), once, and only after a move. Local
+  /// progress, stats, streaks and bests are untouched
+  /// ([ProgressRepository.recordAbandoned]).
+  void _reportAbandoned() {
+    final s = state;
+    final g = s.game;
+    final info = s.info;
+    if (_abandonReported || g == null || info == null || g.moveLog.isEmpty || g.isCleared) return;
+    _abandonReported = true;
+    unawaited(_guard(_repo.recordAbandoned(GameResult(
+      layoutId: info.id,
+      seed: g.seed,
+      generatorVersion: g.generatorVersion,
+      outcome: GameOutcome.abandoned,
+      timeMs: _clock.elapsedMs,
+      stars: 0,
+      hintsUsed: g.hintsUsed,
+      undos: g.undos,
+      shufflesUsed: g.shufflesUsed,
+      tilesMatched: g.tilesMatched,
+      longestStreak: g.longestStreak,
+      playedAt: DateTime.now(),
+      dailyDate: launch.daily ? s.dailyDate : null,
+    ))));
+  }
+
+  /// Board context on every later crash or non-fatal.
+  void _setCrashKeys() {
+    final s = state;
+    _crash
+      ..setKey(CrashKeys.layoutId, s.info?.id ?? launch.layoutId)
+      ..setKey(CrashKeys.daily, launch.daily)
+      ..setKey(CrashKeys.tilesLeft, s.tilesLeft);
+    if (_lifetimeClears != null) _crash.setKey(CrashKeys.lifetimeClears, _lifetimeClears!);
+  }
+
+  // ------------------------------------------------- UI-driven analytics
+
+  /// A rewarded offer on the board: [kind] `hint` / `shuffle` /
+  /// `second_chance`; [result] `shown` / `accepted` / `declined` /
+  /// `unavailable` (docs/ANALYTICS.md).
+  void logRewardOffer(String kind, String result) {
+    if (!ref.mounted) return;
+    _log(AnalyticsEvents.rewardOffer, {'layout_id': state.info?.id ?? launch.layoutId, 'kind': kind, 'result': result});
+  }
+
+  /// The player's answer on the "No moves" sheet: [choice] `shuffle` /
+  /// `undo` / `restart` / `dismissed`; [source] what opened it (`auto` when
+  /// the board deadlocked, `hint` or `shuffle` for the buttons).
+  void logNoMovesChoice(String choice, {required String source}) {
+    if (!ref.mounted) return;
+    _log(AnalyticsEvents.noMovesChoice, {
+      'layout_id': state.info?.id ?? launch.layoutId,
+      'choice': choice,
+      'source': source,
+      'tiles_left': state.tilesLeft,
     });
   }
 
@@ -609,6 +726,8 @@ class GameController extends Notifier<GameViewState> {
         case HintShown():
           _audio.play(Sfx.hint);
         case Deadlock():
+          _deadlockSeen = true;
+          _setCrashKeys();
           _log(AnalyticsEvents.deadlockShown, {'layout_id': state.info?.id ?? launch.layoutId, 'tiles_left': state.tilesLeft});
         case Cleared():
           _audio.play(Sfx.clear);
@@ -668,6 +787,7 @@ class GameController extends Notifier<GameViewState> {
       outcome = await _repo.recordResult(result);
     } catch (e, st) {
       debugPrint('game: recordResult failed: $e\n$st');
+      _crash.recordNonFatal(e, st, reason: 'game_record_result', keys: {'layout_id': info.id});
     }
     final cleared = ClearedResult(
       layoutId: info.id,
@@ -687,6 +807,7 @@ class GameController extends Notifier<GameViewState> {
     ref.read(lastClearedProvider.notifier).set(cleared);
     state = state.copyWith(result: cleared);
     if (_lifetimeClears != null) _lifetimeClears = _lifetimeClears! + 1;
+    _setCrashKeys();
     _logBoard(AnalyticsEvents.boardCleared, {
       'layout_id': info.id,
       'daily': launch.daily ? 1 : 0,
@@ -698,7 +819,7 @@ class GameController extends Notifier<GameViewState> {
       'stars': stars,
     });
     _log(AnalyticsEvents.starsEarned, {'layout_id': info.id, 'stars': stars});
-    if (launch.daily) _log(AnalyticsEvents.dailyComplete, {'layout_id': info.id, 'time_ms': stats.elapsedMs, 'stars': stars});
+    if (launch.daily) unawaited(_logDailyComplete(info.id, stats.elapsedMs, stars));
     ref.read(clearInterstitialShownProvider.notifier).set(false);
     unawaited(_guard(_ads.onBoardCleared(isDaily: launch.daily).then((shown) {
       if (ref.mounted) ref.read(clearInterstitialShownProvider.notifier).set(shown);
@@ -730,27 +851,47 @@ class GameController extends Notifier<GameViewState> {
     );
   }
 
-  Future<void> _guard(Future<void> f) async {
+  Future<void> _guard(Future<void> f, {String reason = 'game_storage'}) async {
     try {
       await f;
     } catch (e, st) {
       debugPrint('game: storage call failed: $e\n$st');
+      _crash.recordNonFatal(e, st, reason: reason);
     }
   }
 
-  void _log(String event, Map<String, Object> params) => unawaited(_guard(_analytics.log(event, params)));
+  void _log(String event, Map<String, Object> params) =>
+      unawaited(_guard(_analytics.log(event, params), reason: 'analytics_log'));
 
   /// Board events also carry `lifetime_clears` (boards this player has
   /// cleared, counting this one for `board_cleared`), so first-board outcomes
-  /// can be told apart from a regular's.
-  void _logBoard(String event, Map<String, Object> params) =>
-      _log(event, {...params, 'lifetime_clears': ?_lifetimeClears});
+  /// can be told apart from a regular's, and `days_since_install` (0 on the
+  /// install day).
+  void _logBoard(String event, Map<String, Object> params) => _log(event, {
+        ...params,
+        'lifetime_clears': ?_lifetimeClears,
+        if (_installDate != null) 'days_since_install': daysSinceInstall(_installDate!, DateTime.now()),
+      });
+
+  /// `daily_complete` with the daily streak after this clear (left out when
+  /// the streak can't be read in time).
+  Future<void> _logDailyComplete(String layoutId, int timeMs, int stars) async {
+    int? streak;
+    try {
+      final daily = await ref.read(dailyRepositoryProvider.future);
+      streak = (await daily.watchToday().first.timeout(const Duration(seconds: 2))).streak;
+    } catch (e) {
+      debugPrint('game: daily streak unavailable: $e');
+    }
+    _log(AnalyticsEvents.dailyComplete, {'layout_id': layoutId, 'time_ms': timeMs, 'stars': stars, 'streak': ?streak});
+  }
 
   Future<int?> _readLifetimeClears() async {
     try {
       return (await _stats.watch().first.timeout(const Duration(seconds: 2))).boardsCleared;
-    } catch (e) {
+    } catch (e, st) {
       debugPrint('game: lifetime clears unavailable: $e');
+      _crash.recordNonFatal(e, st, reason: 'game_lifetime_clears');
       return null;
     }
   }

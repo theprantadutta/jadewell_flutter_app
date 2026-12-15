@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../data/repositories/repositories.dart';
 import '../../../platform/ads/ad_service.dart';
 import '../../../platform/analytics/analytics_service.dart';
+import '../../../state/app_providers.dart';
 import '../../../state/data_providers.dart';
 import '../../../state/platform_providers.dart';
 import '../../components/components.dart';
@@ -32,6 +33,26 @@ class StreakRepairCard extends ConsumerStatefulWidget {
 class _StreakRepairCardState extends ConsumerState<StreakRepairCard> {
   bool _busy = false;
 
+  /// SharedPreferences: the missed date whose `streak_lost` was logged, so
+  /// the offer is counted once per broken streak, not once per visit.
+  static const _loggedKey = 'streak_lost_logged';
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(streakRepairOfferProvider, (_, next) => _offerSeen(next.value), fireImmediately: true);
+  }
+
+  void _offerSeen(StreakRepairOffer? offer) {
+    if (offer == null) return;
+    final prefs = ref.read(sharedPreferencesProvider);
+    if (prefs.getString(_loggedKey) == offer.missedDate) return;
+    unawaited(prefs.setString(_loggedKey, offer.missedDate));
+    final analytics = ref.read(analyticsProvider);
+    unawaited(analytics.log(AnalyticsEvents.streakLost, {'streak': offer.lostStreak}));
+    unawaited(analytics.log(AnalyticsEvents.rewardOffer, {'kind': 'streak_repair', 'result': 'shown'}));
+  }
+
   Future<void> _watch(StreakRepairOffer offer) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -39,15 +60,23 @@ class _StreakRepairCardState extends ConsumerState<StreakRepairCard> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final warning = context.jw.warning;
     var repaired = false;
+    final analytics = ref.read(analyticsProvider);
     try {
-      final rewarded = await ref.read(adServiceProvider).showRewarded(RewardedPlacement.streakRepair);
+      var rewarded = false;
+      try {
+        rewarded = await ref.read(adServiceProvider).showRewarded(RewardedPlacement.streakRepair);
+      } catch (e, st) {
+        ref.read(crashReporterProvider).recordNonFatal(e, st, reason: 'ad_streak_repair_throw');
+      }
+      unawaited(analytics.log(AnalyticsEvents.rewardOffer, {
+        'kind': 'streak_repair',
+        'result': rewarded ? 'accepted' : 'unavailable',
+      }));
       if (rewarded) {
         final repo = await ref.read(dailyRepositoryProvider.future);
         repaired = await repo.repairStreak();
         if (repaired) {
-          unawaited(
-            ref.read(analyticsProvider).log(AnalyticsEvents.streakRepaired, {'restored_streak': offer.restoredStreak}),
-          );
+          unawaited(analytics.log(AnalyticsEvents.streakRepaired, {'restored_streak': offer.restoredStreak}));
           ref.read(hapticsProvider).success();
         }
       }

@@ -42,10 +42,15 @@ class StreakSnapshot {
 
 /// A broken streak that a rewarded ad can restore right now.
 class StreakRepairOffer {
-  const StreakRepairOffer({required this.restoredStreak, required this.missedDate});
+  const StreakRepairOffer({required this.restoredStreak, required this.missedDate, int? lostStreak})
+      : lostStreak = lostStreak ?? restoredStreak;
 
   /// The live streak after the repair.
   final int restoredStreak;
+
+  /// The streak the missed day broke (analytics `streak_lost`). Smaller than
+  /// [restoredStreak] when today's daily is already cleared.
+  final int lostStreak;
 
   /// UTC `YYYY-MM-DD` of the missed day the repair bridges.
   final String missedDate;
@@ -101,7 +106,11 @@ abstract final class StreakRules {
     }
     // Missed yesterday, already cleared today (streak restarted at 1).
     if (s.lastDay == today && s.brokenAfterDay == today - 2 && s.brokenStreak > 0) {
-      return StreakRepairOffer(restoredStreak: s.brokenStreak + s.current, missedDate: missed);
+      return StreakRepairOffer(
+        restoredStreak: s.brokenStreak + s.current,
+        missedDate: missed,
+        lostStreak: s.brokenStreak,
+      );
     }
     return null;
   }

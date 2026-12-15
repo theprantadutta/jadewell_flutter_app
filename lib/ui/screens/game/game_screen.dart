@@ -98,7 +98,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         // Let the match exit play before the sheet rises.
         _after(const Duration(milliseconds: 650), () {
           final s = _state;
-          if (s.deadlocked && !s.paused && !_modalOpen) unawaited(_showNoMoves());
+          if (s.deadlocked && !s.paused && !_modalOpen) unawaited(_showNoMoves(source: 'auto'));
         });
       case Cleared():
         final reduce = JwReduceMotion.of(context);
@@ -150,16 +150,27 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     _secondChanceChecked = true;
     Future<void>.delayed(const Duration(milliseconds: 2200), () async {
       if (!mounted || _modalOpen || _leaving || !_controller.canOfferSecondChance) return;
-      _controller.markSecondChanceOffered();
+      _controller
+        ..markSecondChanceOffered()
+        ..logRewardOffer('second_chance', 'shown');
       final l = AppLocalizations.of(context);
+      // "Not now" and a failed ad both close the sheet with false.
+      var watched = false;
       final granted = await _modal<bool>(
         (ctx) => RewardedIntroSheet(
           title: l.gameSecondChanceTitle,
           body: l.gameSecondChanceBody,
           icon: JwIcons.sparkle,
-          watch: _controller.watchSecondChance,
+          watch: () {
+            watched = true;
+            return _controller.watchSecondChance();
+          },
         ),
         bottom: true,
+      );
+      _controller.logRewardOffer(
+        'second_chance',
+        (granted ?? false) ? 'accepted' : (watched ? 'unavailable' : 'declined'),
       );
       if ((granted ?? false) && mounted) _showToast(l.gameSecondChanceGranted, icon: JwIcons.sparkle, fill: JwFill.yellow);
     });
@@ -223,10 +234,17 @@ class _GameScreenState extends ConsumerState<GameScreen> {
   void _onHint() {
     switch (_controller.useHint()) {
       case HintAvailability.noMoves:
-        unawaited(_showNoMoves());
+        // No pair to point at: no hint_used; the sheet logs no_moves_choice.
+        unawaited(_showNoMoves(source: 'hint'));
       case HintAvailability.needsReward:
         final l = AppLocalizations.of(context);
-        unawaited(_offerReward(l.gameRewardHintTitle, l.gameRewardHintBody, _controller.watchAdForHint, icon: JwIcons.hint));
+        unawaited(_offerReward(
+          'hint',
+          l.gameRewardHintTitle,
+          l.gameRewardHintBody,
+          _controller.watchAdForHint,
+          icon: JwIcons.hint,
+        ));
       case HintAvailability.free || HintAvailability.none:
         break;
     }
@@ -238,12 +256,13 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     final l = AppLocalizations.of(context);
     switch (s.shuffleAvailability) {
       case ShuffleAvailability.deadlockFree:
-        await _showNoMoves();
+        await _showNoMoves(source: 'shuffle');
       case ShuffleAvailability.free:
         final ok = await _modal<bool>((_) => ShuffleConfirmDialog(tilesLeft: s.tilesLeft, freeLeft: s.freeShufflesLeft));
         if ((ok ?? false) && mounted && !_controller.shuffleWithCredit()) _showToast(l.gameShuffleFailed, icon: JwIcons.shuffle, fill: JwFill.pink);
       case ShuffleAvailability.needsReward:
         await _offerReward(
+          'shuffle',
           l.gameRewardShuffleTitle,
           l.gameRewardShuffleBody,
           _controller.watchAdForShuffle,
@@ -255,7 +274,11 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     }
   }
 
+  /// The video offer for a [kind] (`hint` / `shuffle`) reward. The sheet
+  /// closes with true (rewarded), false (the ad failed or paid nothing) or
+  /// null (dismissed); each is logged as `reward_offer`.
   Future<void> _offerReward(
+    String kind,
     String title,
     String body,
     Future<bool> Function() watch, {
@@ -263,14 +286,21 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     JwFill fill = JwFill.yellow,
   }) async {
     final l = AppLocalizations.of(context);
+    _controller.logRewardOffer(kind, 'shown');
     final granted = await _modal<bool>(
       (_) => RewardOfferSheet(title: title, body: body, watch: watch, icon: icon, fill: fill),
       bottom: true,
     );
+    _controller.logRewardOffer(kind, switch (granted) {
+      true => 'accepted',
+      false => 'unavailable',
+      null => 'declined',
+    });
     if (granted == false && mounted) _showToast(l.gameRewardUnavailable, icon: JwIcons.video, fill: JwFill.yellow);
   }
 
-  Future<void> _showNoMoves() async {
+  /// [source]: what opened the sheet (`auto` on deadlock, `hint`, `shuffle`).
+  Future<void> _showNoMoves({required String source}) async {
     final s = _state;
     if (_modalOpen || s.phase != GamePhase.playing) return;
     final l = AppLocalizations.of(context);
@@ -278,6 +308,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       (_) => NoMovesSheet(tilesLeft: s.tilesLeft, canUndo: s.canUndo),
       bottom: true,
     );
+    _controller.logNoMovesChoice(action?.name ?? 'dismissed', source: source);
     if (!mounted) return;
     switch (action) {
       case NoMovesAction.shuffle:
