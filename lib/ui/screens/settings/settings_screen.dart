@@ -10,6 +10,7 @@ import '../../../data/models/settings.dart';
 import '../../../platform/analytics/analytics_service.dart';
 import '../../../platform/display/display_service.dart';
 import '../../../platform/store_listing/store_listing_service.dart';
+import '../../../state/cross_promo_providers.dart';
 import '../../../state/data_providers.dart';
 import '../../../state/entitlement_providers.dart';
 import '../../../state/platform_providers.dart';
@@ -63,6 +64,7 @@ class SettingsScreen extends ConsumerWidget {
     final haptic = ref.watch(hapticsProvider).selection;
     final notifications = ref.watch(notificationServiceProvider);
     final reminderPermitted = ref.watch(reminderPermissionProvider).value ?? false;
+    final hasMoreGames = ref.watch(promotedGamesProvider).isNotEmpty;
     final jw = context.jw;
 
     // `setting_value`: the new choice (enum name, or 1/0 for a switch); never PII.
@@ -314,6 +316,19 @@ class SettingsScreen extends ConsumerWidget {
                   chevron: true,
                   onHaptic: haptic,
                   onTap: () => _shareApp(context, ref, link),
+                ),
+              // The owner's other games (docs/CROSS_PROMO.md). Only ever
+              // opened from here, by the player's tap; hidden where no game
+              // has a listing on this platform's store (web, desktop).
+              if (hasMoreGames)
+                JwListRow(
+                  key: const ValueKey('settings-more-games'),
+                  icon: JwIcons.play,
+                  badgeFill: JwFill.pink,
+                  title: l.settingsMoreGames,
+                  chevron: true,
+                  onHaptic: haptic,
+                  onTap: () => context.push(AppRoutes.moreGamesFrom('settings')),
                 ),
               if (store.supportsUpdates)
                 JwListRow(

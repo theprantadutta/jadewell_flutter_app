@@ -11,6 +11,7 @@ import 'screens/game/game_screen.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/leaderboard/leaderboard_screen.dart';
 import 'screens/legal/legal_screen.dart';
+import 'screens/more_games/more_games_screen.dart';
 import 'screens/onboarding/onboarding_screen.dart';
 import 'screens/settings/settings_screen.dart';
 import 'screens/splash/splash_screen.dart';
@@ -39,6 +40,11 @@ abstract final class AppRoutes {
   static const account = '/account';
   static const friends = '/friends';
   static String legal(LegalDoc doc) => '/legal/${doc.name}';
+
+  /// The owner's other games (docs/CROSS_PROMO.md); `source` feeds
+  /// `more_games` `opened`.
+  static const moreGames = '/more-games';
+  static String moreGamesFrom(String source) => '$moreGames?source=$source';
   static const devGallery = '/dev/gallery';
 }
 
@@ -82,6 +88,12 @@ GoRouter createAppRouter({List<NavigatorObserver> observers = const []}) => GoRo
           path: '/legal/:doc',
           name: 'legal',
           builder: (_, s) => LegalScreen(doc: LegalDoc.fromName(s.pathParameters['doc'])),
+        ),
+        // Screen name `more_games` (screen_view, docs/ANALYTICS.md).
+        GoRoute(
+          path: AppRoutes.moreGames,
+          name: 'more_games',
+          builder: (_, s) => MoreGamesScreen(source: s.uri.queryParameters['source'] ?? 'direct'),
         ),
         if (kDebugMode)
           GoRoute(path: AppRoutes.devGallery, name: 'devGallery', builder: (_, _) => const DevGalleryScreen()),
