@@ -27,6 +27,11 @@ abstract interface class ProgressRepository {
   /// entry and streak, clears the saved game, and enqueues sync, atomically.
   Future<RecordOutcome> recordResult(GameResult result);
 
+  /// Queues an attempt that ended without a clear (`outcome: abandoned`) for
+  /// the backend only. Nothing local changes: no result row, progress,
+  /// stats, streak, best or saved game.
+  Future<void> recordAbandoned(GameResult result);
+
   Future<void> unlockWithAd(String layoutId);
 
   /// Saved in-progress board (engine `GameState.toJson()` + elapsed time).

@@ -12,6 +12,7 @@ import '../data/repositories/memory_repositories.dart';
 import '../data/repositories/repositories.dart';
 import '../data/sync/sync_engine.dart';
 import 'app_providers.dart';
+import 'platform_providers.dart';
 import 'session_controller.dart';
 
 // ---- repositories (main.dart overrides the in-memory defaults with Drift) ----
@@ -36,12 +37,16 @@ final databaseProvider = Provider<AppDatabase>((ref) {
 
 final driftSettingsRepositoryProvider =
     Provider<SettingsRepository>((ref) => DriftSettingsRepository(ref.watch(databaseProvider)));
-final driftProgressRepositoryProvider =
-    Provider<ProgressRepository>((ref) => DriftProgressRepository(ref.watch(databaseProvider)));
-final driftStatsRepositoryProvider =
-    Provider<StatsRepository>((ref) => DriftStatsRepository(ref.watch(databaseProvider)));
+final driftProgressRepositoryProvider = Provider<ProgressRepository>(
+    (ref) => DriftProgressRepository(ref.watch(databaseProvider), errors: ref.watch(crashReporterProvider)));
+final driftStatsRepositoryProvider = Provider<StatsRepository>(
+    (ref) => DriftStatsRepository(ref.watch(databaseProvider), errors: ref.watch(crashReporterProvider)));
 final driftDailyRepositoryProvider = FutureProvider<DailyRepository>((ref) async =>
-    DriftDailyRepository(ref.watch(databaseProvider), (await ref.watch(catalogueProvider.future)).dailyPool));
+    DriftDailyRepository(
+      ref.watch(databaseProvider),
+      (await ref.watch(catalogueProvider.future)).dailyPool,
+      errors: ref.watch(crashReporterProvider),
+    ));
 
 /// The outbox pusher. Started by [startBackgroundSync]; drains on app
 /// pause/resume and whenever the backend session comes online.
@@ -51,6 +56,7 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
     db: ref.watch(databaseProvider),
     transport: ApiSyncTransport(ref.watch(apiClientProvider)),
     hasSession: () => store.token != null,
+    errors: ref.watch(crashReporterProvider),
   )..start();
   final lifecycle = AppLifecycleListener(onPause: engine.drainNow, onResume: engine.drainNow);
   ref.listen(sessionProvider, (_, next) {

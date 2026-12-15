@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../engine/engine.dart';
+import '../diagnostics/error_sink.dart';
 import '../models/progress.dart';
 import '../models/settings.dart';
 import '../repositories/repositories.dart';
@@ -62,9 +63,13 @@ Future<void> _enqueueStats(AppDatabase db, DateTime now) async {
 }
 
 class DriftProgressRepository implements ProgressRepository {
-  DriftProgressRepository(this._db, {Clock? clock}) : _clock = clock ?? DateTime.now;
+  DriftProgressRepository(this._db, {Clock? clock, this.errors = const NoOpErrorSink()})
+      : _clock = clock ?? DateTime.now;
 
   final AppDatabase _db;
+
+  /// Read-model failures (`recomputeOn`) become non-fatals here.
+  final ErrorSink errors;
   final Clock _clock;
   static const _uuid = Uuid();
 
@@ -72,6 +77,8 @@ class DriftProgressRepository implements ProgressRepository {
   Stream<Map<String, LayoutProgress>> watchAll() => recomputeOn(
         [_db.tableUpdates(TableUpdateQuery.onAllTables([_db.layoutProgressTable, _db.savedGameTable]))],
         _readAll,
+        errors: errors,
+        reason: 'db_progress',
       );
 
   Future<Map<String, LayoutProgress>> _readAll() async {
@@ -155,6 +162,13 @@ class DriftProgressRepository implements ProgressRepository {
       });
 
   @override
+  Future<void> recordAbandoned(GameResult r) async {
+    assert(r.outcome == GameOutcome.abandoned, 'recordAbandoned takes abandoned results only');
+    if (r.outcome != GameOutcome.abandoned) return;
+    await _db.outboxDao.enqueue(SyncKind.gameResult, SyncPayloads.gameResult(_uuid.v4(), r), now: _clock());
+  }
+
+  @override
   Future<void> unlockWithAd(String layoutId) => _db.transaction(() async {
         final now = _clock();
         await _db.progressDao.markAdUnlocked(layoutId);
@@ -209,9 +223,11 @@ class DriftProgressRepository implements ProgressRepository {
 }
 
 class DriftStatsRepository implements StatsRepository {
-  DriftStatsRepository(this._db, {Clock? clock}) : _clock = clock ?? DateTime.now;
+  DriftStatsRepository(this._db, {Clock? clock, this.errors = const NoOpErrorSink()})
+      : _clock = clock ?? DateTime.now;
 
   final AppDatabase _db;
+  final ErrorSink errors;
   final Clock _clock;
 
   @override
@@ -222,6 +238,8 @@ class DriftStatsRepository implements StatsRepository {
           midnightTicks(_clock, utc: true),
         ],
         read,
+        errors: errors,
+        reason: 'db_stats',
       );
 
   /// One snapshot (also used by [watch]).
@@ -252,9 +270,11 @@ class DriftStatsRepository implements StatsRepository {
 }
 
 class DriftDailyRepository implements DailyRepository {
-  DriftDailyRepository(this._db, this._pool, {Clock? clock}) : _clock = clock ?? DateTime.now;
+  DriftDailyRepository(this._db, this._pool, {Clock? clock, this.errors = const NoOpErrorSink()})
+      : _clock = clock ?? DateTime.now;
 
   final AppDatabase _db;
+  final ErrorSink errors;
 
   /// `index.json`'s `dailyPool`, in file order.
   final List<String> _pool;
@@ -267,6 +287,8 @@ class DriftDailyRepository implements DailyRepository {
           midnightTicks(_clock, utc: true),
         ],
         today,
+        errors: errors,
+        reason: 'db_daily',
       );
 
   /// One snapshot (also used by [watchToday]).
@@ -305,6 +327,8 @@ class DriftDailyRepository implements DailyRepository {
           midnightTicks(_clock, utc: true),
         ],
         _offer,
+        errors: errors,
+        reason: 'db_streak_offer',
       );
 
   @override

@@ -120,6 +120,25 @@ void main() {
       expect(await kinds(), [SyncKind.gameResult, SyncKind.stats]);
     });
 
+    test('recordAbandoned queues a game_result for the backend and changes nothing local', () async {
+      final repo = DriftProgressRepository(db, clock: clock);
+      final stats = DriftStatsRepository(db, clock: clock);
+      await repo.saveGame('turtle', stateJson: {'seed': 42}, elapsedMs: 9000, fractionCleared: 0.1);
+      await repo.recordAbandoned(result(outcome: GameOutcome.abandoned, stars: 0, tiles: 12, dailyDate: '2026-11-16'));
+      expect(await kinds(), [SyncKind.gameResult]);
+      final payload = await payloadOf(SyncKind.gameResult);
+      expect(payload['outcome'], 'abandoned');
+      expect(payload['tiles_matched'], 12);
+      expect(payload['daily_date'], '2026-11-16');
+      expect(payload.keys, containsAll(['result_id', 'seed', 'generator_version', 'time_ms', 'hints_used', 'undos',
+          'shuffles_used', 'longest_streak', 'played_at', 'stars']));
+      expect(await repo.loadSavedGame('turtle'), isNotNull, reason: 'the saved board stays');
+      final p = (await repo.watchAll().first)['turtle']!;
+      expect((p.clears, p.bestTimeMs), (0, null));
+      expect((await stats.watch().first).gamesPlayed, 0);
+      expect(await db.dailyDao.entry('2026-11-16'), isNull);
+    });
+
     test('clears the saved game; stats snapshot is coalesced', () async {
       final repo = DriftProgressRepository(db, clock: clock);
       await repo.saveGame('turtle', stateJson: {'seed': 42, 'removed': [1, 2]}, elapsedMs: 12000, fractionCleared: 0.25);

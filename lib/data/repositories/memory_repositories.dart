@@ -38,6 +38,10 @@ class MemoryProgressRepository implements ProgressRepository, StatsRepository {
   final Map<String, ({Map<String, Object?> stateJson, int elapsedMs})> _saved = {};
   final List<GameResult> results = [];
 
+  /// Abandoned attempts queued for the backend ([recordAbandoned]); kept
+  /// apart from [results] so they never count locally.
+  final List<GameResult> abandoned = [];
+
   /// Daily streak (same rules as the Drift implementation).
   StreakSnapshot streak = const StreakSnapshot();
   final _ctrl = StreamController<void>.broadcast();
@@ -80,6 +84,9 @@ class MemoryProgressRepository implements ProgressRepository, StatsRepository {
     _changed();
     return RecordOutcome(isNewBest: isNewBest, previousBestMs: prev.bestTimeMs, progress: next);
   }
+
+  @override
+  Future<void> recordAbandoned(GameResult r) async => abandoned.add(r);
 
   @override
   Future<void> unlockWithAd(String layoutId) async {
