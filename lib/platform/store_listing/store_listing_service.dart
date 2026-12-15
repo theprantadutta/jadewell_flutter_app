@@ -35,8 +35,10 @@ class UpdateCheck {
   final bool flexibleAllowed;
 }
 
-/// Outcome of asking Play to start an update.
-enum UpdateFlowResult { accepted, declined, failed }
+/// Outcome of asking Play to start an update: Play's `success`,
+/// `userDeniedUpdate` and `inAppUpdateFailed`, or [error] when the call
+/// itself threw (no Play Store, not a Play install).
+enum UpdateFlowResult { accepted, declined, failed, error }
 
 /// Play in-app updates and store reviews.
 ///

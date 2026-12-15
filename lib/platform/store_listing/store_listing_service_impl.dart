@@ -66,7 +66,7 @@ class PlayStoreListingService implements StoreListingService {
       };
     } catch (e) {
       debugPrint('updates: flow failed: $e');
-      return UpdateFlowResult.failed;
+      return UpdateFlowResult.error;
     }
   }
 

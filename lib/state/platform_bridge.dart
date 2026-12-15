@@ -11,7 +11,6 @@ import 'entitlement_providers.dart';
 import 'platform_providers.dart';
 import 'reminder_controller.dart';
 import 'session_controller.dart';
-import 'store_listing_controller.dart';
 
 /// Screen-view tracking for the router: `observers: [ref.read(analyticsRouteObserverProvider)]`.
 final analyticsRouteObserverProvider =
@@ -27,8 +26,9 @@ final analyticsRouteObserverProvider =
 /// * Start-up: the audio engine starts after the first frame (it never delays
 ///   app start), and music starts once the saved settings have loaded, so a
 ///   player who turned music off never hears a note of it.
-/// * Play in-app updates: checked a few seconds after start-up (never
-///   competing with the first frames) and on every resume.
+/// * Play in-app updates are not checked here: Home runs the one check per
+///   session (`HomePromptQueue`), never at start-up or on resume (a
+///   full-screen ad resumes the app too, so Play's UI could land mid-board).
 /// * Analytics user properties (account, ads_removed, onboarding_done,
 ///   theme), sent only when a value changes.
 /// * Daily reminder: scheduled when the app goes to the background,
@@ -47,7 +47,6 @@ class PlatformBridge {
   AppLifecycleListener? _lifecycle;
   bool _musicStarted = false;
   bool? _highRefresh;
-  Timer? _updateCheck;
 
   static PlatformBridge start(ProviderContainer container) => PlatformBridge._(container).._attach();
 
@@ -96,7 +95,6 @@ class PlatformBridge {
           if (state == AppLifecycleState.paused) unawaited(reminders.onBackground());
         case AppLifecycleState.resumed:
           audio.onForeground();
-          _checkForUpdate();
           unawaited(reminders.onForeground());
           // The player may have changed it in system settings.
           _container.invalidate(reminderPermissionProvider);
@@ -112,7 +110,6 @@ class PlatformBridge {
       if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) audio.onBackground();
       unawaited(audio.init());
       unawaited(reminders.start());
-      _updateCheck = Timer(const Duration(seconds: 4), _checkForUpdate);
     });
   }
 
@@ -129,10 +126,7 @@ class PlatformBridge {
     unawaited(_container.read(analyticsProvider).setUserProperty(name, value));
   }
 
-  void _checkForUpdate() => unawaited(_container.read(appUpdateProvider.notifier).checkInBackground());
-
   void dispose() {
-    _updateCheck?.cancel();
     _settings?.close();
     _session?.close();
     _entitlement?.close();

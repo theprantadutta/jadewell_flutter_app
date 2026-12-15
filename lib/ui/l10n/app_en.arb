@@ -200,7 +200,6 @@
   "settingsUpdateLatestToast": "You have the latest version.",
   "settingsUpdateUnavailableToast": "Couldn't check for updates. Updates come from Google Play.",
   "settingsUpdateDownloadingToast": "Downloading the update. You can keep playing.",
-  "updateReadyToast": "Update downloaded. Restart it from Settings › App updates.",
   "legalPrivacy": "Privacy policy",
   "legalTerms": "Terms of use",
   "legalRefund": "Refund policy",

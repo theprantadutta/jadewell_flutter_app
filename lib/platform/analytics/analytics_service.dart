@@ -65,6 +65,9 @@ abstract final class AnalyticsEvents {
   static const adReward = 'jw_ad_reward'; // placement, format
   static const adLoadFailed = 'ad_load_failed'; // format, code, message
   static const adRevenue = 'ad_revenue'; // format, value_micros, currency, precision
+
+  // In-app updates (Play, Android). One event, docs/ANALYTICS.md.
+  static const appUpdate = 'app_update'; // stage, result
 }
 
 class NoOpAnalytics implements AnalyticsService {

@@ -1,22 +1,24 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/models/progress.dart';
+import '../platform/analytics/analytics_service.dart';
 import '../platform/display/display_service.dart';
 import '../platform/store_listing/store_listing_service.dart';
 import 'app_providers.dart';
 import 'data_providers.dart';
 import 'platform_providers.dart';
+import 'update_policy.dart';
 
 // ───────────────────────────── Updates ─────────────────────────────
 
-/// Play's update priority (0–5, set per release through the Play Developer
-/// API) from which a launch check runs the blocking full-screen update.
-/// Below it, the update downloads in the background and the player restarts
-/// when they choose (Settings → App updates, or the toast).
-const kImmediateUpdatePriority = 4;
+/// Whether Home runs the session's update check. Off in debug builds: Play
+/// only answers for installs it made, so a `flutter run` build learns
+/// nothing. Tests override it.
+final updateChecksEnabledProvider = Provider<bool>((ref) => !kDebugMode);
 
 /// Result of Settings → App updates.
 enum ManualUpdateResult {
@@ -35,49 +37,139 @@ enum ManualUpdateResult {
 
 final appUpdateProvider = NotifierProvider<AppUpdateController, UpdateState>(AppUpdateController.new);
 
-/// Play in-app updates (Android).
+/// Play in-app updates (Android), decided by [UpdatePolicy].
 ///
-/// [checkInBackground] runs after start-up and on resume: a priority ≥ 4
-/// release opens Play's full-screen update; anything else asks once per
-/// session to download in the background. When it's downloaded, Settings
-/// shows "Restart to update" and [install] finishes it. Nothing is ever
-/// installed without the player tapping.
+/// Home runs [checkOnHome] once per session, after its first frame (never
+/// during start-up, a board, or on resume; full-screen ads resume the app
+/// too). A finished download from an earlier session is installed there and
+/// then; an urgent release runs Play's full-screen update; a routine one
+/// resolves to [UpdateAction.offer] and Home shows the "Update available"
+/// dialog, which calls [acceptOffer] (Play's full-screen update: Play
+/// installs and restarts the app by itself) or [snoozeOffer]. Settings →
+/// App updates ([checkFromSettings]) checks again whenever the player asks.
+///
+/// Analytics: `app_update` with `stage` (and `result`), docs/ANALYTICS.md.
 class AppUpdateController extends Notifier<UpdateState> {
-  bool _checking = false;
-  bool _promptedThisSession = false;
+  /// SharedPreferences (device-only): when the last Later ends.
+  static const snoozeUntilKey = 'update.snoozeUntilMs';
+
+  static const checkTimeout = Duration(seconds: 5);
+
+  Future<UpdateAction>? _homeCheck;
+  bool _offerPending = false;
+  bool _prompted = false;
 
   StoreListingService get _store => ref.read(storeListingProvider);
 
   @override
   UpdateState build() => UpdateState.unknown;
 
-  /// Launch / resume check. Safe to call often: it asks at most once per
-  /// session and never throws.
-  Future<void> checkInBackground() async {
-    if (!_store.supportsUpdates || _checking) return;
-    _checking = true;
+  /// An update prompt (the offer, or Play's urgent screen) was put in front
+  /// of the player this session: Home's other one-time questions wait.
+  bool get promptedThisSession => _prompted;
+
+  /// True from an offer until the player answers it, so a Home that is
+  /// rebuilt before it could show the dialog still gets to ask, once.
+  bool get offerPending => _offerPending;
+
+  /// The session's check. Every call returns the same future, so a rebuilt
+  /// Home never checks twice. Never throws; any failure is [UpdateAction.none].
+  Future<UpdateAction> checkOnHome() => _homeCheck ??= _runHomeCheck();
+
+  Future<UpdateAction> _runHomeCheck() async {
+    if (!ref.read(updateChecksEnabledProvider) || !_store.supportsUpdates) return UpdateAction.none;
     try {
-      final check = await _store.checkForUpdate();
-      if (!ref.mounted) return;
+      final check = await _store.checkForUpdate().timeout(checkTimeout);
+      if (!ref.mounted) return UpdateAction.none;
       state = check.state;
-      if (check.state != UpdateState.available || _promptedThisSession) return;
-      _promptedThisSession = true;
-      if (check.priority >= kImmediateUpdatePriority && check.immediateAllowed) {
-        await _store.startImmediateUpdate();
-      } else if (check.flexibleAllowed) {
-        await _downloadInBackground();
+      final prefs = ref.read(sharedPreferencesProvider);
+      final until = prefs.getInt(snoozeUntilKey);
+      final action = UpdatePolicy.decide(
+        check,
+        snoozedUntil: until == null ? null : DateTime.fromMillisecondsSinceEpoch(until),
+        now: DateTime.now(),
+      );
+      switch (action) {
+        case UpdateAction.none:
+          break;
+        case UpdateAction.offer:
+          _offerPending = true;
+        case UpdateAction.immediate:
+          _prompted = true;
+          _log('urgent');
+          await _runImmediate();
+        case UpdateAction.installDownloaded:
+          _log('auto_completed', result: 'home');
+          await install();
       }
-    } finally {
-      _checking = false;
+      return action;
+    } catch (e) {
+      // Timeout, no Play, offline: never in the way of anything.
+      debugPrint('updates: home check failed: $e');
+      return UpdateAction.none;
     }
+  }
+
+  /// Home's dialog is on screen. Logged here, not at decision time, so
+  /// `offered` counts players who actually saw it.
+  void markOfferShown() {
+    _prompted = true;
+    _log('offered');
+  }
+
+  /// "Update now": Play's full-screen update. On success Play installs and
+  /// restarts, so this usually never returns.
+  Future<void> acceptOffer() async {
+    _offerPending = false;
+    _log('accepted');
+    await _runImmediate();
+  }
+
+  /// "Later", back, or a tap outside the dialog.
+  Future<void> snoozeOffer() async {
+    _offerPending = false;
+    _log('snoozed');
+    await _snooze();
+  }
+
+  Future<void> _snooze() async {
+    try {
+      final until = DateTime.now().add(UpdatePolicy.snooze);
+      await ref.read(sharedPreferencesProvider).setInt(snoozeUntilKey, until.millisecondsSinceEpoch);
+    } catch (e) {
+      debugPrint('updates: snooze not saved: $e');
+    }
+  }
+
+  /// Backing out of Play's screen counts as Later.
+  Future<UpdateFlowResult> _runImmediate() async {
+    final r = await _store.startImmediateUpdate();
+    _log('immediate_result', result: _flowResult(r));
+    if (r == UpdateFlowResult.declined) await _snooze();
+    return r;
   }
 
   /// Settings → App updates: check now and act on the answer.
   Future<ManualUpdateResult> checkFromSettings() async {
-    if (!_store.supportsUpdates) return ManualUpdateResult.unavailable;
-    final check = await _store.checkForUpdate();
+    if (!_store.supportsUpdates) {
+      _log('manual_check', result: 'unavailable');
+      return ManualUpdateResult.unavailable;
+    }
+    UpdateCheck check;
+    try {
+      check = await _store.checkForUpdate().timeout(checkTimeout);
+    } catch (e) {
+      check = UpdateCheck.unknown;
+    }
     if (!ref.mounted) return ManualUpdateResult.unavailable;
     state = check.state;
+    _log('manual_check', result: switch (check.state) {
+      UpdateState.unknown => 'unavailable',
+      UpdateState.upToDate => 'up_to_date',
+      UpdateState.available => 'available',
+      UpdateState.downloading => 'downloading',
+      UpdateState.downloaded => 'downloaded',
+    });
     switch (check.state) {
       case UpdateState.downloaded:
         await install();
@@ -89,13 +181,13 @@ class AppUpdateController extends Notifier<UpdateState> {
       case UpdateState.unknown:
         return ManualUpdateResult.unavailable;
       case UpdateState.available:
-        _promptedThisSession = true;
+        _offerPending = false;
         // The player asked for it: the full-screen update is the direct path.
         if (check.immediateAllowed) {
-          return switch (await _store.startImmediateUpdate()) {
+          return switch (await _runImmediate()) {
             UpdateFlowResult.accepted => ManualUpdateResult.started,
             UpdateFlowResult.declined => ManualUpdateResult.declined,
-            UpdateFlowResult.failed => ManualUpdateResult.unavailable,
+            UpdateFlowResult.failed || UpdateFlowResult.error => ManualUpdateResult.unavailable,
           };
         }
         if (check.flexibleAllowed) {
@@ -109,14 +201,34 @@ class AppUpdateController extends Notifier<UpdateState> {
   /// Restarts into a downloaded update.
   Future<void> install() => _store.completeFlexibleUpdate();
 
+  /// Settings only, when Play allows nothing but the background download.
+  /// Settings then shows "Restart to update"; the next Home check installs it.
   Future<void> _downloadInBackground() async {
     state = UpdateState.downloading;
     final r = await _store.startFlexibleUpdate();
     if (!ref.mounted) return;
     state = switch (r) {
       UpdateFlowResult.accepted => UpdateState.downloaded,
-      UpdateFlowResult.declined || UpdateFlowResult.failed => UpdateState.available,
+      UpdateFlowResult.declined || UpdateFlowResult.failed || UpdateFlowResult.error => UpdateState.available,
     };
+  }
+
+  static String _flowResult(UpdateFlowResult r) => switch (r) {
+        UpdateFlowResult.accepted => 'success',
+        UpdateFlowResult.declined => 'userDeniedUpdate',
+        UpdateFlowResult.failed => 'inAppUpdateFailed',
+        UpdateFlowResult.error => 'error',
+      };
+
+  void _log(String stage, {String? result}) {
+    try {
+      unawaited(ref.read(analyticsProvider).log(AnalyticsEvents.appUpdate, {
+        'stage': stage,
+        'result': ?result,
+      }));
+    } catch (_) {
+      // Analytics never breaks an update.
+    }
   }
 }
 

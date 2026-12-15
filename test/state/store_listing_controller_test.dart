@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jadewell_flutter_app/data/models/progress.dart';
+import 'package:jadewell_flutter_app/platform/analytics/analytics_service.dart';
 import 'package:jadewell_flutter_app/platform/store_listing/store_listing_service.dart';
+import 'package:jadewell_flutter_app/state/app_providers.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
 import 'package:jadewell_flutter_app/state/store_listing_controller.dart';
+import 'package:jadewell_flutter_app/state/update_policy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeStore implements StoreListingService {
@@ -51,43 +56,125 @@ class FakeStore implements StoreListingService {
 
 const _available = UpdateCheck(state: UpdateState.available, immediateAllowed: true, flexibleAllowed: true);
 
+class _Analytics implements AnalyticsService {
+  final events = <(String, Map<String, Object>)>[];
+  List<Map<String, Object>> get updates => [for (final e in events) if (e.$1 == 'app_update') e.$2];
+  List<Object?> get stages => [for (final p in updates) p['stage']];
+  @override
+  Future<void> log(String event, [Map<String, Object> params = const {}]) async => events.add((event, params));
+  @override
+  Future<void> screen(String name) async {}
+  @override
+  Future<void> setUserProperty(String name, String? value) async {}
+}
+
 void main() {
   group('AppUpdateController', () {
-    ProviderContainer containerFor(FakeStore store) {
-      final c = ProviderContainer(overrides: [storeListingProvider.overrideWithValue(store)]);
+    late SharedPreferences prefs;
+    late _Analytics analytics;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      prefs = await SharedPreferences.getInstance();
+      analytics = _Analytics();
+    });
+
+    ProviderContainer containerFor(FakeStore store, {bool enabled = true}) {
+      final c = ProviderContainer(overrides: [
+        storeListingProvider.overrideWithValue(store),
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        analyticsProvider.overrideWithValue(analytics),
+        updateChecksEnabledProvider.overrideWithValue(enabled),
+      ]);
       addTearDown(c.dispose);
       return c;
     }
 
-    test('a normal release downloads in the background, once per session', () async {
+    test('a routine release is an offer, checked once per session, nothing started', () async {
       final store = FakeStore(_available);
-      final c = containerFor(store);
-      final ctl = c.read(appUpdateProvider.notifier);
-      await ctl.checkInBackground();
-      expect(store.calls, ['check', 'flexible']);
-      expect(c.read(appUpdateProvider), UpdateState.downloaded);
-      // Resume: checks again, never prompts again, never installs by itself.
-      store.check = _available;
-      await ctl.checkInBackground();
-      expect(store.calls, ['check', 'flexible', 'check']);
+      final ctl = containerFor(store).read(appUpdateProvider.notifier);
+      expect(await ctl.checkOnHome(), UpdateAction.offer);
+      expect(await ctl.checkOnHome(), UpdateAction.offer);
+      expect(store.calls, ['check']);
+      expect(ctl.offerPending, isTrue);
+      expect(ctl.promptedThisSession, isFalse); // not until the dialog is up
+      expect(analytics.updates, isEmpty);
     });
 
-    test('a priority 4+ release opens the full-screen update', () async {
-      final store = FakeStore(const UpdateCheck(
-        state: UpdateState.available,
-        priority: 4,
-        immediateAllowed: true,
-        flexibleAllowed: true,
-      ));
-      await containerFor(store).read(appUpdateProvider.notifier).checkInBackground();
+    test('Update now runs the full-screen update', () async {
+      final store = FakeStore(_available);
+      final ctl = containerFor(store).read(appUpdateProvider.notifier);
+      await ctl.checkOnHome();
+      ctl.markOfferShown();
+      await ctl.acceptOffer();
       expect(store.calls, ['check', 'immediate']);
+      expect(ctl.offerPending, isFalse);
+      expect(ctl.promptedThisSession, isTrue);
+      expect(analytics.stages, ['offered', 'accepted', 'immediate_result']);
+      expect(analytics.updates.last['result'], 'success');
+      expect(prefs.getInt(AppUpdateController.snoozeUntilKey), isNull);
     });
 
-    test('a declined background download goes back to available', () async {
+    test('Later snoozes for 48 h; the next session stays quiet', () async {
+      final ctl = containerFor(FakeStore(_available)).read(appUpdateProvider.notifier);
+      await ctl.checkOnHome();
+      await ctl.snoozeOffer();
+      expect(analytics.stages, ['snoozed']);
+      final until = DateTime.fromMillisecondsSinceEpoch(prefs.getInt(AppUpdateController.snoozeUntilKey)!);
+      expect(until.difference(DateTime.now()).inHours, inInclusiveRange(47, 48));
+      // A new session (new container), same prefs.
+      final next = containerFor(FakeStore(_available)).read(appUpdateProvider.notifier);
+      expect(await next.checkOnHome(), UpdateAction.none);
+    });
+
+    test("backing out of Play's screen counts as Later", () async {
       final store = FakeStore(_available, flow: UpdateFlowResult.declined);
-      final c = containerFor(store);
-      await c.read(appUpdateProvider.notifier).checkInBackground();
-      expect(c.read(appUpdateProvider), UpdateState.available);
+      final ctl = containerFor(store).read(appUpdateProvider.notifier);
+      await ctl.checkOnHome();
+      await ctl.acceptOffer();
+      expect(analytics.updates.last, {'stage': 'immediate_result', 'result': 'userDeniedUpdate'});
+      expect(prefs.getInt(AppUpdateController.snoozeUntilKey), isNotNull);
+    });
+
+    test('a priority 4+ release opens the full-screen update through a snooze', () async {
+      await prefs.setInt(
+        AppUpdateController.snoozeUntilKey,
+        DateTime.now().add(const Duration(hours: 40)).millisecondsSinceEpoch,
+      );
+      final store = FakeStore(const UpdateCheck(state: UpdateState.available, priority: 4, immediateAllowed: true));
+      final ctl = containerFor(store).read(appUpdateProvider.notifier);
+      expect(await ctl.checkOnHome(), UpdateAction.immediate);
+      expect(store.calls, ['check', 'immediate']);
+      expect(ctl.promptedThisSession, isTrue);
+      expect(analytics.stages, ['urgent', 'immediate_result']);
+    });
+
+    test('a finished download installs on Home', () async {
+      final store = FakeStore(const UpdateCheck(state: UpdateState.downloaded));
+      final ctl = containerFor(store).read(appUpdateProvider.notifier);
+      expect(await ctl.checkOnHome(), UpdateAction.installDownloaded);
+      expect(store.calls, ['check', 'complete']);
+      expect(analytics.updates.single, {'stage': 'auto_completed', 'result': 'home'});
+    });
+
+    test('skipped when disabled (debug builds) or unsupported', () async {
+      final store = FakeStore(_available);
+      expect(await containerFor(store, enabled: false).read(appUpdateProvider.notifier).checkOnHome(), UpdateAction.none);
+      expect(store.calls, isEmpty);
+    });
+
+    testWidgets('a slow check gives up after 5 s', (tester) async {
+      UpdateAction? got;
+      unawaited(containerFor(_SlowStore(_available)).read(appUpdateProvider.notifier).checkOnHome().then((a) => got = a));
+      await tester.pump(const Duration(seconds: 4));
+      expect(got, isNull);
+      await tester.pump(const Duration(seconds: 2));
+      expect(got, UpdateAction.none);
+    });
+
+    test('a failing check gives up quietly', () async {
+      final ctl = containerFor(_ThrowingStore(_available)).read(appUpdateProvider.notifier);
+      expect(await ctl.checkOnHome(), UpdateAction.none);
     });
 
     test('Settings: up to date, unavailable, downloaded → restart, available → full screen', () async {
@@ -104,6 +191,19 @@ void main() {
       expect(store.calls.last, 'immediate');
       store.flow = UpdateFlowResult.declined;
       expect(await ctl.checkFromSettings(), ManualUpdateResult.declined);
+      expect(
+        [for (final p in analytics.updates) if (p['stage'] == 'manual_check') p['result']],
+        ['up_to_date', 'unavailable', 'downloaded', 'available', 'available'],
+      );
+    });
+
+    test('Settings: only a background download allowed → downloads, then ready to restart', () async {
+      final store = FakeStore(const UpdateCheck(state: UpdateState.available, flexibleAllowed: true));
+      final c = containerFor(store);
+      expect(await c.read(appUpdateProvider.notifier).checkFromSettings(), ManualUpdateResult.started);
+      await Future<void>.delayed(Duration.zero);
+      expect(store.calls, ['check', 'flexible']);
+      expect(c.read(appUpdateProvider), UpdateState.downloaded);
     });
   });
 
@@ -153,4 +253,16 @@ void main() {
       expect(store.calls.length, 4);
     });
   });
+}
+
+class _SlowStore extends FakeStore {
+  _SlowStore(super.check);
+  @override
+  Future<UpdateCheck> checkForUpdate() => Completer<UpdateCheck>().future;
+}
+
+class _ThrowingStore extends FakeStore {
+  _ThrowingStore(super.check);
+  @override
+  Future<UpdateCheck> checkForUpdate() async => throw Exception('no Play');
 }
