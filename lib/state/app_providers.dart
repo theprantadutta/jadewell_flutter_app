@@ -6,6 +6,8 @@ import '../data/api/auth_api.dart';
 import '../data/api/install_identity.dart';
 import '../data/api/session_store.dart';
 import '../platform/auth/auth_service.dart';
+import 'diagnostics_bridge.dart' show reminderStatusProvider;
+import 'platform_providers.dart';
 import 'session_controller.dart';
 
 /// Values read from `.env` at start-up (public values only).
@@ -25,6 +27,10 @@ final sharedPreferencesProvider =
 final installIdentityProvider = Provider<InstallIdentity>((ref) => throw UnimplementedError('installIdentityProvider'));
 final authServiceProvider = Provider<AuthService>((ref) => throw UnimplementedError('authServiceProvider'));
 
+/// First launch of this install (`InstallIdentity.installedAt`); null in
+/// tests and previews. Analytics `days_since_install`.
+final installDateProvider = Provider<DateTime?>((ref) => null);
+
 final sessionStoreProvider = Provider<SessionStore>((ref) => SessionStore(ref.watch(sharedPreferencesProvider)));
 
 final apiClientProvider = Provider<ApiClient>((ref) {
@@ -34,6 +40,9 @@ final apiClientProvider = Provider<ApiClient>((ref) {
     identity: ref.watch(installIdentityProvider),
     tokenProvider: () => store.token,
     onUnauthorized: () => ref.read(sessionProvider.notifier).onUnauthorized(),
+    // Daily reminder on/off/blocked, once known (DiagnosticsBridge keeps it live).
+    extraHeaders: () => {'X-Reminders': ?ref.read(reminderStatusProvider)},
+    errors: ref.watch(crashReporterProvider),
   );
   ref.onDispose(client.close);
   return client;

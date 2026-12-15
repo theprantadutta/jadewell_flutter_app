@@ -13,10 +13,13 @@ abstract interface class AnalyticsService {
 /// User property names in one place. Each is registered as a user-scoped
 /// custom dimension in GA4 (docs/ANALYTICS.md).
 abstract final class AnalyticsUserProperties {
-  static const account = 'account'; // guest, google, apple
+  static const account = 'account'; // guest, google, apple, other
   static const adsRemoved = 'ads_removed'; // 0, 1
   static const onboardingDone = 'onboarding_done'; // 0, 1
   static const theme = 'theme'; // system, light, dark
+  static const reminders = 'reminders'; // on, off, blocked
+  static const streakBucket = 'streak_bucket'; // 0, 1-2, 3-6, 7-29, 30+
+  static const clearsBucket = 'clears_bucket'; // 0, 1-4, 5-19, 20-99, 100+
 }
 
 /// Event names in one place so they stay consistent.
@@ -44,11 +47,20 @@ abstract final class AnalyticsEvents {
   static const accountLinked = 'account_linked';
   static const secondChance = 'second_chance';
 
+  // Funnels around offers and dead ends (docs/ANALYTICS.md).
+  static const rewardOffer = 'reward_offer'; // layout_id?, kind, result (shown / accepted / declined / unavailable)
+  static const noMovesChoice = 'no_moves_choice'; // layout_id, choice, source, tiles_left
+  static const streakLost = 'streak_lost'; // streak (the length lost)
+  static const rateTap = 'rate_tap'; // result (opened / failed)
+  static const accountLinkFailed = 'account_link_failed'; // provider, kind (AuthErrorKind), flow (link / sign_in)
+  static const signOut = 'sign_out';
+  static const accountDeleted = 'account_deleted';
+
   // Daily-board reminder (local notifications, docs/ANALYTICS.md).
   // `notification_open` is reserved by Firebase, hence `reminder_open`.
   static const reminderPrompt = 'reminder_prompt'; // result (accepted / declined / os_denied), source
-  static const reminderScheduled = 'reminder_scheduled'; // hours_ahead, message
-  static const reminderOpen = 'reminder_open'; // day, message
+  static const reminderScheduled = 'reminder_scheduled'; // hours_ahead, variant
+  static const reminderOpen = 'reminder_open'; // day, variant
 
   // Remove ads (IAP). iap_error carries a short `code` only.
   static const iapView = 'iap_view';
@@ -63,7 +75,7 @@ abstract final class AnalyticsEvents {
   static const adGate = 'ad_gate'; // trigger, reason: every gate decision
   static const adShown = 'ad_shown'; // format, placement, reason
   static const adReward = 'jw_ad_reward'; // placement, format
-  static const adLoadFailed = 'ad_load_failed'; // format, code, message
+  static const adLoadFailed = 'ad_load_failed'; // format, code, message, attempt
   static const adRevenue = 'ad_revenue'; // format, value_micros, currency, precision
 
   // In-app updates (Play, Android). One event, docs/ANALYTICS.md.
