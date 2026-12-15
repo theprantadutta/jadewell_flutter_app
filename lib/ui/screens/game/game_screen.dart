@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../data/models/settings.dart';
 import '../../../engine/engine.dart';
 import '../../../state/data_providers.dart';
+import '../../../state/entitlement_providers.dart' show plusPriceProvider;
 import '../../../state/game/game_controller.dart';
 import '../../../state/game/game_launch.dart';
 import '../../../state/game/game_view_state.dart';
@@ -154,23 +155,35 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         ..markSecondChanceOffered()
         ..logRewardOffer('second_chance', 'shown');
       final l = AppLocalizations.of(context);
+      final plus = _controller.plus;
       // "Not now" and a failed ad both close the sheet with false.
       var watched = false;
+      Future<bool> watch() {
+        watched = true;
+        return _controller.watchSecondChance();
+      }
+
       final granted = await _modal<bool>(
-        (ctx) => RewardedIntroSheet(
-          title: l.gameSecondChanceTitle,
-          body: l.gameSecondChanceBody,
-          icon: JwIcons.sparkle,
-          watch: () {
-            watched = true;
-            return _controller.watchSecondChance();
-          },
-        ),
+        (ctx) => plus
+            // Plus: the same offer as a free perk, no countdown, no video.
+            ? RewardOfferSheet(
+                title: l.gameSecondChanceTitle,
+                body: l.gameSecondChancePlusBody,
+                icon: JwIcons.sparkle,
+                plusLabel: l.rewardPlusTake,
+                watch: watch,
+              )
+            : RewardedIntroSheet(
+                title: l.gameSecondChanceTitle,
+                body: l.gameSecondChanceBody,
+                icon: JwIcons.sparkle,
+                watch: watch,
+              ),
         bottom: true,
       );
       _controller.logRewardOffer(
         'second_chance',
-        (granted ?? false) ? 'accepted' : (watched ? 'unavailable' : 'declined'),
+        (granted ?? false) ? (plus ? 'plus' : 'accepted') : (watched ? 'unavailable' : 'declined'),
       );
       if ((granted ?? false) && mounted) _showToast(l.gameSecondChanceGranted, icon: JwIcons.sparkle, fill: JwFill.yellow);
     });
@@ -238,12 +251,14 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         unawaited(_showNoMoves(source: 'hint'));
       case HintAvailability.needsReward:
         final l = AppLocalizations.of(context);
+        final plus = _controller.plus;
         unawaited(_offerReward(
           'hint',
           l.gameRewardHintTitle,
-          l.gameRewardHintBody,
+          plus ? l.gameRewardPlusHintBody : l.gameRewardHintBody,
           _controller.watchAdForHint,
           icon: JwIcons.hint,
+          plusLabel: plus ? l.gameRewardPlusHint : null,
         ));
       case HintAvailability.free || HintAvailability.none:
         break;
@@ -261,22 +276,26 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         final ok = await _modal<bool>((_) => ShuffleConfirmDialog(tilesLeft: s.tilesLeft, freeLeft: s.freeShufflesLeft));
         if ((ok ?? false) && mounted && !_controller.shuffleWithCredit()) _showToast(l.gameShuffleFailed, icon: JwIcons.shuffle, fill: JwFill.pink);
       case ShuffleAvailability.needsReward:
+        final plus = _controller.plus;
         await _offerReward(
           'shuffle',
           l.gameRewardShuffleTitle,
-          l.gameRewardShuffleBody,
+          plus ? l.gameRewardPlusShuffleBody : l.gameRewardShuffleBody,
           _controller.watchAdForShuffle,
           icon: JwIcons.shuffle,
           fill: JwFill.pink,
+          plusLabel: plus ? l.gameRewardPlusShuffle : null,
         );
       case ShuffleAvailability.none:
         break;
     }
   }
 
-  /// The video offer for a [kind] (`hint` / `shuffle`) reward. The sheet
-  /// closes with true (rewarded), false (the ad failed or paid nothing) or
-  /// null (dismissed); each is logged as `reward_offer`.
+  /// The offer for a [kind] (`hint` / `shuffle`) reward: a video, or with
+  /// Plus ([plusLabel] set) the same reward without one. The sheet closes
+  /// with true (rewarded), false (the ad failed or paid nothing; with Plus:
+  /// this board's cap is reached) or null (dismissed); each is logged as
+  /// `reward_offer` (`plus` when Plus granted it).
   Future<void> _offerReward(
     String kind,
     String title,
@@ -284,19 +303,43 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     Future<bool> Function() watch, {
     String icon = JwIcons.video,
     JwFill fill = JwFill.yellow,
+    String? plusLabel,
   }) async {
     final l = AppLocalizations.of(context);
+    final plus = plusLabel != null;
+    final canGetPlus = !plus && ref.read(plusPriceProvider) != null;
+    var getPlus = false;
     _controller.logRewardOffer(kind, 'shown');
     final granted = await _modal<bool>(
-      (_) => RewardOfferSheet(title: title, body: body, watch: watch, icon: icon, fill: fill),
+      (_) => RewardOfferSheet(
+        title: title,
+        body: body,
+        watch: watch,
+        icon: icon,
+        fill: fill,
+        plusLabel: plusLabel,
+        onGetPlus: canGetPlus ? () => getPlus = true : null,
+      ),
       bottom: true,
     );
     _controller.logRewardOffer(kind, switch (granted) {
-      true => 'accepted',
+      true => plus ? 'plus' : 'accepted',
       false => 'unavailable',
       null => 'declined',
     });
-    if (granted == false && mounted) _showToast(l.gameRewardUnavailable, icon: JwIcons.video, fill: JwFill.yellow);
+    if (!mounted) return;
+    if (granted == false) {
+      _showToast(plus ? l.gamePlusLimit : l.gameRewardUnavailable, icon: plus ? JwIcons.sparkle : JwIcons.video, fill: JwFill.yellow);
+    }
+    if (getPlus) await _openStore('reward_sheet');
+  }
+
+  /// The purchase screen from the board: paused while it is up.
+  Future<void> _openStore(String source) async {
+    if (_leaving) return;
+    _controller.pause();
+    await context.push(AppRoutes.storeFrom(source));
+    if (mounted) _controller.resume();
   }
 
   /// [source]: what opened the sheet (`auto` on deadlock, `hint`, `shuffle`).

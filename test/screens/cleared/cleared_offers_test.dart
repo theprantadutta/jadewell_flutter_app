@@ -1,15 +1,20 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show SizedBox, ValueKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jadewell_flutter_app/data/models/progress.dart';
 import 'package:jadewell_flutter_app/data/repositories/asset_catalogue_repository.dart';
 import 'package:jadewell_flutter_app/data/repositories/repositories.dart';
 import 'package:jadewell_flutter_app/engine/engine.dart';
+import 'package:jadewell_flutter_app/platform/ads/ad_service.dart';
+import 'package:jadewell_flutter_app/platform/analytics/analytics_service.dart';
+import 'package:jadewell_flutter_app/platform/iap/purchase_service.dart';
 import 'package:jadewell_flutter_app/platform/store_listing/store_listing_service.dart';
 import 'package:jadewell_flutter_app/state/app_providers.dart';
 import 'package:jadewell_flutter_app/state/data_providers.dart';
+import 'package:jadewell_flutter_app/state/entitlement_providers.dart';
 import 'package:jadewell_flutter_app/state/game/game_providers.dart';
 import 'package:jadewell_flutter_app/state/game/game_view_state.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
@@ -17,6 +22,7 @@ import 'package:jadewell_flutter_app/state/store_listing_controller.dart';
 import 'package:jadewell_flutter_app/ui/screens/cleared/cleared_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../iap/fakes.dart' show FakePurchaseService, readyBoth;
 import '../../state/fake_notifications.dart';
 import '../../ui/golden_helpers.dart' show loadJwFonts;
 import '../settings/harness.dart';
@@ -96,7 +102,14 @@ void main() {
     analytics = RecordingAnalytics();
   });
 
-  Future<_Review> pump(WidgetTester tester, {bool reviewAsks = false, int boardsCleared = 1, Size size = const Size(390, 844)}) async {
+  Future<_Review> pump(
+    WidgetTester tester, {
+    bool reviewAsks = false,
+    int boardsCleared = 1,
+    Size size = const Size(390, 844),
+    AdService? ads,
+    StoreStatus store = const StoreUnavailable(),
+  }) async {
     final review = _Review(reviewAsks, prefs);
     await pumpScreen(
       tester,
@@ -110,6 +123,8 @@ void main() {
         analyticsProvider.overrideWithValue(analytics),
         reviewPrompterProvider.overrideWithValue(review),
         statsRepositoryProvider.overrideWithValue(_Stats(PlayerStats(gamesPlayed: boardsCleared, boardsCleared: boardsCleared))),
+        if (ads != null) adServiceProvider.overrideWithValue(ads),
+        purchaseServiceProvider.overrideWithValue(FakePurchaseService(store)),
       ],
     );
     return review;
@@ -150,5 +165,83 @@ void main() {
     await finishBeats(tester);
     expect(find.text('Head start'), findsNothing);
     expect(find.text(primer), findsNothing);
+  });
+
+  List<Map<String, Object>> offers() =>
+      [for (final e in analytics.events) if (e.$1 == AnalyticsEvents.rewardOffer) e.$2];
+
+  testWidgets('head start logs reward_offer shown, then declined on Skip', (tester) async {
+    await pump(tester);
+    await finishBeats(tester);
+    await tester.tap(find.text('Skip'));
+    await finishBeats(tester);
+    expect(offers(), [
+      {'layout_id': 'turtle', 'kind': 'head_start', 'result': 'shown'},
+      {'layout_id': 'turtle', 'kind': 'head_start', 'result': 'declined'},
+    ]);
+  });
+
+  testWidgets('Plus: head start is a free perk, no countdown, no video', (tester) async {
+    final ads = FakeAdService(adsRemoved: true, plus: true);
+    await pump(tester, ads: ads);
+    await finishBeats(tester);
+    expect(find.text('Head start'), findsOneWidget);
+    expect(find.text('+2 hints on your next board, included with Plus'), findsOneWidget);
+    await tester.tap(find.text('Take it'));
+    await finishBeats(tester);
+    expect(ads.plusGrants, [RewardedInterstitialPlacement.headStart]);
+    final container = ProviderScope.containerOf(tester.element(find.byType(ClearedScreen)));
+    expect(container.read(headStartBonusProvider), 2);
+    expect(offers().last, {'layout_id': 'turtle', 'kind': 'head_start', 'result': 'plus'});
+  });
+
+  testWidgets('Remove ads alone: no head start', (tester) async {
+    await pump(tester, ads: FakeAdService(adsRemoved: true));
+    await finishBeats(tester);
+    expect(find.text('Head start'), findsNothing);
+  });
+
+  group('"No more ads" link', () {
+    const link = ValueKey('cleared-no-more-ads');
+
+    Future<void> clearWithInterstitial(WidgetTester tester, {int boardsCleared = 9}) async {
+      await pump(tester, boardsCleared: boardsCleared, store: readyBoth);
+      final container = ProviderScope.containerOf(tester.element(find.byType(ClearedScreen)));
+      container.read(clearInterstitialShownProvider.notifier).set(true);
+      await finishBeats(tester);
+    }
+
+    testWidgets('after an interstitial: a quiet link to the store, once per day', (tester) async {
+      await clearWithInterstitial(tester);
+      expect(find.byKey(link), findsOneWidget);
+      expect(find.text('No more ads'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(link));
+      await tester.tap(find.byKey(link));
+      await tester.pumpAndSettle();
+      expect(find.text('route:/store'), findsOneWidget);
+
+      // Same day, another interstitial: not again.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await clearWithInterstitial(tester);
+      expect(find.byKey(link), findsNothing);
+    });
+
+    testWidgets('never without an interstitial, in the first 5 boards, or with nothing on sale', (tester) async {
+      await pump(tester, boardsCleared: 9, store: readyBoth);
+      await finishBeats(tester);
+      expect(find.byKey(link), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await clearWithInterstitial(tester, boardsCleared: 5);
+      expect(find.byKey(link), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pump(tester, boardsCleared: 9);
+      ProviderScope.containerOf(tester.element(find.byType(ClearedScreen)))
+          .read(clearInterstitialShownProvider.notifier)
+          .set(true);
+      await finishBeats(tester);
+      expect(find.byKey(link), findsNothing);
+    });
   });
 }

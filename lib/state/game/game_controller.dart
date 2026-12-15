@@ -246,7 +246,7 @@ class GameController extends Notifier<GameViewState> {
   HintAvailability useHint() {
     if (!_canPlay) return HintAvailability.none;
     final availability = state.hintAvailability;
-    if (availability == HintAvailability.free) _applyHint(rewarded: false);
+    if (availability == HintAvailability.free) _applyHint();
     return availability;
   }
 
@@ -255,19 +255,27 @@ class GameController extends Notifier<GameViewState> {
   /// the ad reports the reward. Returns whether a hint was shown.
   Future<bool> watchAdForHint() async {
     if (!_canPlay || state.hintAvailability != HintAvailability.needsReward) return false;
+    final viaPlus = plus;
     final rewarded = await _playRewarded(RewardBusy.hint, RewardedPlacement.hint);
     if (!rewarded || !ref.mounted || state.game == null || state.game!.availableMoves.isEmpty) return false;
     state = state.copyWith(game: cmd.grantHint(state.game!).$1);
-    _applyHint(rewarded: true);
+    _applyHint(kind: viaPlus ? 'plus' : 'rewarded');
     return true;
   }
 
-  void _applyHint({required bool rewarded}) {
+  /// The player owns Jadewell Plus: the rewarded offers grant their reward
+  /// without a video (the ad service enforces the same per-board cap), with
+  /// exactly the same game rules (an extra hint or shuffle costs the third
+  /// star as a rewarded one does). docs/ADS.md, "Jadewell Plus".
+  bool get plus => _ads.plus;
+
+  /// [kind]: `free`, `rewarded` (after a video) or `plus` (Plus, no video).
+  void _applyHint({String kind = 'free'}) {
     final (next, events) = cmd.hint(state.game!);
     _apply(next, events, source: _Source.system);
     final shown = events.whereType<HintShown>().firstOrNull;
     if (shown != null) {
-      _log(AnalyticsEvents.hintUsed, {'layout_id': state.info!.id, 'kind': rewarded ? 'rewarded' : 'free'});
+      _log(AnalyticsEvents.hintUsed, {'layout_id': state.info!.id, 'kind': kind});
     }
   }
 
@@ -290,12 +298,13 @@ class GameController extends Notifier<GameViewState> {
   /// Plays a rewarded video for a shuffle (after the free ones are spent).
   Future<bool> watchAdForShuffle() async {
     if (!_canPlay || state.shuffleAvailability != ShuffleAvailability.needsReward) return false;
+    final viaPlus = plus;
     final rewarded = await _playRewarded(RewardBusy.shuffle, RewardedPlacement.shuffle);
     if (!rewarded || !ref.mounted) return false;
-    return _shuffle(free: false, rewarded: true);
+    return _shuffle(free: false, rewarded: true, viaPlus: viaPlus);
   }
 
-  bool _shuffle({required bool free, required bool rewarded}) {
+  bool _shuffle({required bool free, required bool rewarded, bool viaPlus = false}) {
     if (!_canPlay) return false;
     final (next, events) = cmd.shuffle(state.game!, free: free, rewarded: rewarded, elapsedMs: _clock.elapsedMs);
     if (identical(next, state.game)) {
@@ -303,7 +312,7 @@ class GameController extends Notifier<GameViewState> {
       return false;
     }
     _apply(next, events, source: _Source.system, clearHint: true);
-    final kind = free ? 'deadlock' : (rewarded ? 'rewarded' : 'free');
+    final kind = free ? 'deadlock' : (rewarded ? (viaPlus ? 'plus' : 'rewarded') : 'free');
     _log(AnalyticsEvents.shuffleUsed, {'layout_id': state.info!.id, 'kind': kind});
     return true;
   }
@@ -403,11 +412,13 @@ class GameController extends Notifier<GameViewState> {
 
   /// "Second chance" (docs/ARCHITECTURE.md §7): offered when the player comes
   /// back to a saved board and has already spent free hints or shuffles. At
-  /// most once per layout per [kSecondChanceCooldown]; never with Remove ads.
+  /// most once per layout per [kSecondChanceCooldown]; never with Remove ads
+  /// alone (it is a video offer that appears on its own), but offered to
+  /// Plus owners as a free perk, with the same rules.
   bool get canOfferSecondChance {
     final s = state;
     final g = s.game;
-    if (!_canPlay || g == null || !s.resumed || _ads.adsRemoved || _starter) return false;
+    if (!_canPlay || g == null || !s.resumed || (_ads.adsRemoved && !_ads.plus) || _starter) return false;
     if (g.freeHintsLeft > 0 && g.freeShufflesLeft > 0) return false;
     final last = ref.read(sharedPreferencesProvider).getInt(_secondChanceKey);
     return last == null || DateTime.now().millisecondsSinceEpoch - last >= kSecondChanceCooldown.inMilliseconds;
@@ -419,10 +430,11 @@ class GameController extends Notifier<GameViewState> {
   void markSecondChanceOffered() =>
       unawaited(ref.read(sharedPreferencesProvider).setInt(_secondChanceKey, DateTime.now().millisecondsSinceEpoch));
 
-  /// Plays the rewarded interstitial; grants +1 hint and +1 shuffle only if
-  /// the ad paid out.
+  /// Plays the rewarded interstitial (Plus: none); grants +1 hint and +1
+  /// shuffle only if the ad paid out.
   Future<bool> watchSecondChance() async {
     if (!_canPlay) return false;
+    final viaPlus = plus;
     state = state.copyWith(busy: () => RewardBusy.secondChance);
     _syncClock();
     var rewarded = false;
@@ -438,7 +450,7 @@ class GameController extends Notifier<GameViewState> {
     if (!rewarded || state.game == null) return false;
     final withHint = cmd.grantHint(state.game!).$1;
     state = state.copyWith(game: cmd.grantShuffle(withHint).$1);
-    _log(AnalyticsEvents.secondChance, {'layout_id': state.info!.id});
+    _log(AnalyticsEvents.secondChance, {'layout_id': state.info!.id, 'kind': viaPlus ? 'plus' : 'rewarded'});
     return true;
   }
 
@@ -629,7 +641,7 @@ class GameController extends Notifier<GameViewState> {
 
   /// A rewarded offer on the board: [kind] `hint` / `shuffle` /
   /// `second_chance`; [result] `shown` / `accepted` / `declined` /
-  /// `unavailable` (docs/ANALYTICS.md).
+  /// `unavailable` / `plus` (granted through Plus, no video) (docs/ANALYTICS.md).
   void logRewardOffer(String kind, String result) {
     if (!ref.mounted) return;
     _log(AnalyticsEvents.rewardOffer, {'layout_id': state.info?.id ?? launch.layoutId, 'kind': kind, 'result': result});

@@ -92,6 +92,18 @@ void main() {
         (const ShuffleConfirmDialog(tilesLeft: 144, freeLeft: 2), false),
         (RewardOfferSheet(title: 'Out of free hints', body: 'Watch a short video for another hint?', watch: watch, icon: JwIcons.hint), true),
         (RewardOfferSheet(title: 'Out of free shuffles', body: 'Watch a short video for another shuffle?', watch: watch, icon: JwIcons.shuffle), true),
+        // With the quiet "Get Plus · no videos" link, and the Plus variant.
+        (RewardOfferSheet(title: 'Out of free hints', body: 'Watch a short video for another hint?', watch: watch, icon: JwIcons.hint, onGetPlus: () {}), true),
+        (
+          RewardOfferSheet(
+            title: 'Out of free shuffles',
+            body: 'Included with Plus, no video needed. An extra shuffle costs the third star.',
+            watch: watch,
+            icon: JwIcons.shuffle,
+            plusLabel: 'Shuffle',
+          ),
+          true,
+        ),
         (const QuitDialog(), false),
       ];
       for (final (modal, bottom) in modals) {

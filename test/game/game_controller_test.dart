@@ -309,6 +309,26 @@ void main() {
       expect(h.analytics.named(AnalyticsEvents.hintUsed).last['kind'], 'rewarded');
     });
 
+    test('Plus: the extra hint comes without a video, same rules, logged as plus', () async {
+      final h = Harness();
+      addTearDown(h.dispose);
+      h.ads.plus = true;
+      const launch = GameLaunch.layout('turtle');
+      final c = await h.open(launch);
+      for (var i = 0; i < kFreeHintsPerBoard; i++) {
+        c.useHint();
+      }
+      expect(c.useHint(), HintAvailability.needsReward, reason: 'the free ones run out exactly as without Plus');
+      expect(await c.watchAdForHint(), isTrue);
+      expect(h.state(launch).game!.hintsUsed, kFreeHintsPerBoard + 1);
+      expect(h.analytics.named(AnalyticsEvents.hintUsed).last['kind'], 'plus');
+
+      // The ad service enforces the per-board cap: a refusal grants nothing.
+      h.ads.reward = false;
+      expect(await c.watchAdForHint(), isFalse);
+      expect(h.state(launch).game!.hintsUsed, kFreeHintsPerBoard + 1);
+    });
+
     test('never offers the video on a deadlock: the free shuffle instead', () async {
       final h = Harness();
       addTearDown(h.dispose);
@@ -373,6 +393,21 @@ void main() {
       expect(g.rewardedShuffles, 1);
       expect(h.ads.placements.last, RewardedPlacement.shuffle);
       expect(h.analytics.named(AnalyticsEvents.shuffleUsed).map((e) => e['kind']), ['free', 'free', 'rewarded']);
+    });
+
+    test('Plus: the extra shuffle is the same rewarded shuffle, without a video', () async {
+      final h = Harness();
+      addTearDown(h.dispose);
+      h.ads.plus = true;
+      const launch = GameLaunch.layout('turtle');
+      final c = await h.open(launch);
+      c
+        ..shuffleWithCredit()
+        ..shuffleWithCredit();
+      expect(h.state(launch).shuffleAvailability, ShuffleAvailability.needsReward);
+      expect(await c.watchAdForShuffle(), isTrue);
+      expect(h.state(launch).game!.rewardedShuffles, 1, reason: 'costs the third star exactly like a video shuffle');
+      expect(h.analytics.named(AnalyticsEvents.shuffleUsed).last['kind'], 'plus');
     });
 
     test('the clock is stopped while the rewarded video plays', () async {
@@ -545,11 +580,16 @@ void main() {
   });
 
   group('second chance', () {
-    Future<(Harness, GameController)> resumedWithSpentHints({bool removed = false, bool reward = true}) async {
+    Future<(Harness, GameController)> resumedWithSpentHints({
+      bool removed = false,
+      bool plus = false,
+      bool reward = true,
+    }) async {
       SharedPreferences.setMockInitialValues({});
       final h = Harness(prefs: await SharedPreferences.getInstance());
       h.ads
-        ..adsRemoved = removed
+        ..adsRemoved = removed || plus
+        ..plus = plus
         ..reward = reward;
       var saved = GameState.newGame(turtleLayout, 7, parMs: 360000);
       final (a, b) = saved.availableMoves.first;
@@ -594,6 +634,17 @@ void main() {
       final (h, c) = await resumedWithSpentHints(removed: true);
       addTearDown(h.dispose);
       expect(c.canOfferSecondChance, isFalse);
+    });
+
+    test('Plus: offered as a free perk with the same rules, logged as plus', () async {
+      final (h, c) = await resumedWithSpentHints(plus: true);
+      addTearDown(h.dispose);
+      expect(c.canOfferSecondChance, isTrue);
+      expect(await c.watchSecondChance(), isTrue);
+      expect(h.analytics.named(AnalyticsEvents.secondChance).single['kind'], 'plus');
+      c.markSecondChanceOffered();
+      await Future<void>.delayed(Duration.zero);
+      expect(c.canOfferSecondChance, isFalse, reason: 'same cooldown');
     });
 
     test('not offered on a fresh board', () async {

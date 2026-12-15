@@ -4,11 +4,13 @@ import 'package:jadewell_flutter_app/data/repositories/memory_repositories.dart'
 import 'package:jadewell_flutter_app/platform/ads/ad_service.dart';
 import 'package:jadewell_flutter_app/platform/analytics/analytics_service.dart';
 import 'package:jadewell_flutter_app/state/data_providers.dart';
+import 'package:jadewell_flutter_app/state/entitlement_providers.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
 import 'package:jadewell_flutter_app/ui/screens/home/home_screen.dart';
 import 'package:jadewell_flutter_app/ui/screens/home/layout_card_parts.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../iap/fakes.dart' show FakePurchaseService;
 import '../../ui/golden_helpers.dart' show loadJwFonts;
 import 'screen_harness.dart';
 
@@ -31,11 +33,12 @@ Future<(RecordingAnalytics, InstantAdService, MemoryProgressRepository)> _pump(
   WidgetTester tester, {
   required Future<void> Function(MemoryProgressRepository) seed,
   Size size = const Size(390, 844),
+  bool plus = false,
 }) async {
   final repo = MemoryProgressRepository();
   await seed(repo);
   final analytics = RecordingAnalytics();
-  final ads = InstantAdService();
+  final ads = InstantAdService(plus: plus);
   await pumpScreen(
     tester,
     initial: '/home',
@@ -49,6 +52,7 @@ Future<(RecordingAnalytics, InstantAdService, MemoryProgressRepository)> _pump(
       ),
       analyticsProvider.overrideWithValue(analytics),
       adServiceProvider.overrideWithValue(ads),
+      purchaseServiceProvider.overrideWithValue(FakePurchaseService()),
     ],
   );
   await tester.pumpAndSettle();
@@ -181,6 +185,42 @@ void main() {
     final card = find.byKey(const ValueKey('layout-card-spiral'));
     await _scrollTo(tester, card);
     expect(find.descendant(of: card, matching: find.text('NEW')), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 3));
+    expect([for (final e in analytics.events) if (e.$1 == AnalyticsEvents.rewardOffer) e.$2['result']], ['shown', 'accepted']);
+    expect(analytics.events.firstWhere((e) => e.$1 == AnalyticsEvents.rewardOffer).$2,
+        {'layout_id': 'spiral', 'kind': 'unlock', 'result': 'shown'});
+  });
+
+  testWidgets('unlock sheet: Not now is declined; Get Plus leads to the store', (tester) async {
+    final (analytics, ads, _) = await _pump(tester, seed: (_) async {});
+    final spiral = find.byKey(const ValueKey('locked-chapter-wonders'));
+    await _scrollTo(tester, spiral);
+    await tester.tap(spiral);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(ads.shown, isEmpty);
+    expect([for (final e in analytics.events) if (e.$1 == AnalyticsEvents.rewardOffer) e.$2['result']], ['shown', 'declined']);
+
+    await tester.tap(spiral);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Get Plus · no videos'));
+    await tester.pumpAndSettle();
+    expect(find.text('route:/store?source=unlock_sheet'), findsOneWidget);
+  });
+
+  testWidgets('Plus: the unlock sheet unlocks without a video, logged as plus', (tester) async {
+    final (analytics, ads, repo) = await _pump(tester, seed: (_) async {}, plus: true);
+    final spiral = find.byKey(const ValueKey('locked-chapter-wonders'));
+    await _scrollTo(tester, spiral);
+    await tester.tap(spiral);
+    await tester.pumpAndSettle();
+    expect(find.text('Watch video'), findsNothing);
+    expect(find.text('Get Plus · no videos'), findsNothing);
+    await tester.tap(find.text('Unlock'));
+    await tester.pumpAndSettle();
+    expect((await repo.watchAll().first)['spiral']!.adUnlocked, isTrue);
+    expect([for (final e in analytics.events) if (e.$1 == AnalyticsEvents.rewardOffer) e.$2['result']], ['shown', 'plus']);
     await tester.pumpAndSettle(const Duration(seconds: 3));
   });
 

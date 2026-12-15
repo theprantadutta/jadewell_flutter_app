@@ -8,6 +8,7 @@ import '../../../platform/ads/ad_service.dart';
 import '../../../platform/analytics/analytics_service.dart';
 import '../../../state/app_providers.dart';
 import '../../../state/data_providers.dart';
+import '../../../state/entitlement_providers.dart' show entitlementProvider;
 import '../../../state/platform_providers.dart';
 import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -61,6 +62,7 @@ class _StreakRepairCardState extends ConsumerState<StreakRepairCard> {
     final warning = context.jw.warning;
     var repaired = false;
     final analytics = ref.read(analyticsProvider);
+    final plus = ref.read(adServiceProvider).plus;
     try {
       var rewarded = false;
       try {
@@ -70,7 +72,7 @@ class _StreakRepairCardState extends ConsumerState<StreakRepairCard> {
       }
       unawaited(analytics.log(AnalyticsEvents.rewardOffer, {
         'kind': 'streak_repair',
-        'result': rewarded ? 'accepted' : 'unavailable',
+        'result': rewarded ? (plus ? 'plus' : 'accepted') : 'unavailable',
       }));
       if (rewarded) {
         final repo = await ref.read(dailyRepositoryProvider.future);
@@ -110,6 +112,8 @@ class _StreakRepairCardState extends ConsumerState<StreakRepairCard> {
     if (offer == null) return const SizedBox.shrink();
     final jw = context.jw;
     final l = AppLocalizations.of(context);
+    // Jadewell Plus bridges it without a video (same rules otherwise).
+    final plus = ref.watch(entitlementProvider).plus || ref.watch(adServiceProvider).plus;
     return Padding(
       padding: const EdgeInsets.only(top: 18),
       child: DecoratedBox(
@@ -130,7 +134,7 @@ class _StreakRepairCardState extends ConsumerState<StreakRepairCard> {
                       style: jw.text.body.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
                     ),
                     Text(
-                      l.dailyRepairBody,
+                      plus ? l.dailyRepairPlusBody : l.dailyRepairBody,
                       style: jw.text.caption.copyWith(fontSize: 13.5, fontWeight: FontWeight.w400),
                     ),
                   ],
@@ -139,8 +143,8 @@ class _StreakRepairCardState extends ConsumerState<StreakRepairCard> {
               const SizedBox(width: 10),
               PrimaryButton(
                 key: const ValueKey('streak-repair-watch'),
-                label: l.dailyRepairAction,
-                icon: JwIcons.video,
+                label: plus ? l.dailyRepairPlusAction : l.dailyRepairAction,
+                icon: plus ? JwIcons.sparkle : JwIcons.video,
                 fill: JwFill.yellow,
                 height: 42,
                 onHaptic: ref.read(hapticsProvider).selection,

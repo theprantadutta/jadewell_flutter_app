@@ -10,8 +10,11 @@ import '../../../data/models/catalogue.dart';
 import '../../../data/models/progress.dart';
 import '../../../data/models/unlocks.dart';
 import '../../../platform/ads/ad_service.dart';
+import '../../../platform/analytics/analytics_service.dart';
 import '../../../platform/audio/audio_service.dart';
+import '../../../state/app_providers.dart' show sharedPreferencesProvider;
 import '../../../state/data_providers.dart';
+import '../../../state/entitlement_providers.dart';
 import '../../../state/game/game_controller.dart' show kHeadStartHints;
 import '../../../state/game/game_providers.dart';
 import '../../../state/game/game_view_state.dart';
@@ -77,6 +80,10 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
   int _starsPopped = 0;
   bool _headStartChecked = false;
   String? _toast;
+
+  /// The quiet "No more ads" link (see [_maybeShowNoAdsLink]).
+  bool _noAdsLink = false;
+  static const _noAdsLinkDayKey = 'cleared_no_ads_link_day';
   String _toastIcon = JwIcons.hint;
   JwFill _toastFill = JwFill.yellow;
 
@@ -93,6 +100,9 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
       return;
     }
     _result = r;
+    ref.listenManual<bool>(clearInterstitialShownProvider, (_, shown) {
+      if (shown) unawaited(_maybeShowNoAdsLink());
+    }, fireImmediately: true);
     _beat.addListener(_onBeat);
     _beat.addStatusListener((s) {
       if (s == AnimationStatus.completed) _after(const Duration(milliseconds: 400), _maybeOfferHeadStart);
@@ -149,6 +159,24 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
     if (_beat.isAnimating && _t >= ClearedBeats.skipAfter) _beat.value = 1;
   }
 
+  /// "No more ads": a quiet text link to the purchase screen, only on a
+  /// visit where an interstitial was shown, at most once per local day,
+  /// never in the player's first 5 boards, and only while something that
+  /// removes ads is on sale and not owned. No sheet, no nagging.
+  Future<void> _maybeShowNoAdsLink() async {
+    if (_noAdsLink || !mounted) return;
+    if (ref.read(entitlementProvider).adsRemoved) return;
+    if (ref.read(purchaseServiceProvider).current.products.isEmpty) return;
+    final prefs = ref.read(sharedPreferencesProvider);
+    final now = DateTime.now();
+    final today = '${now.year}-${now.month}-${now.day}';
+    if (prefs.getString(_noAdsLinkDayKey) == today) return;
+    final cleared = (await ref.read(statsRepositoryProvider).watch().first).boardsCleared;
+    if (cleared <= 5 || !mounted) return;
+    await prefs.setString(_noAdsLinkDayKey, today);
+    if (mounted) setState(() => _noAdsLink = true);
+  }
+
   Future<void> _maybeOfferHeadStart() async {
     if (_headStartChecked || !mounted) return;
     _headStartChecked = true;
@@ -176,22 +204,42 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
     // Never stack a rewarded interstitial on top of an interstitial, and
     // never offer a video right after the starter board (a new player's
     // first clear).
-    if (ads.adsRemoved || ref.read(headStartBonusProvider) > 0 || ref.read(clearInterstitialShownProvider)) return;
+    // Remove ads alone hides it (a video offer that appears on its own);
+    // Plus owners get it as a free perk, same rules otherwise.
+    final plus = ads.plus;
+    if ((ads.adsRemoved && !plus) || ref.read(headStartBonusProvider) > 0 || ref.read(clearInterstitialShownProvider)) {
+      return;
+    }
     if (ref.read(catalogueProvider).value?.isStarter(widget.layoutId) ?? true) return;
+    final analytics = ref.read(analyticsProvider);
+    void log(String result) =>
+        unawaited(analytics.log(AnalyticsEvents.rewardOffer, {'layout_id': widget.layoutId, 'kind': 'head_start', 'result': result}));
+    log('shown');
+    var watched = false;
+    Future<bool> watch() async {
+      watched = true;
+      final ok = await ads.showRewardedInterstitial(RewardedInterstitialPlacement.headStart);
+      if (ok) ref.read(headStartBonusProvider.notifier).grant(kHeadStartHints);
+      return ok;
+    }
+
     final granted = await showGameModal<bool>(
       context,
       bottom: true,
-      builder: (ctx) => RewardedIntroSheet(
-        title: AppLocalizations.of(ctx).clearedHeadStartTitle,
-        body: AppLocalizations.of(ctx).clearedHeadStartBody,
-        icon: JwIcons.hint,
-        watch: () async {
-          final ok = await ads.showRewardedInterstitial(RewardedInterstitialPlacement.headStart);
-          if (ok) ref.read(headStartBonusProvider.notifier).grant(kHeadStartHints);
-          return ok;
-        },
-      ),
+      builder: (ctx) {
+        final l = AppLocalizations.of(ctx);
+        return plus
+            ? RewardOfferSheet(
+                title: l.clearedHeadStartTitle,
+                body: l.clearedHeadStartPlusBody,
+                icon: JwIcons.hint,
+                plusLabel: l.rewardPlusTake,
+                watch: watch,
+              )
+            : RewardedIntroSheet(title: l.clearedHeadStartTitle, body: l.clearedHeadStartBody, icon: JwIcons.hint, watch: watch);
+      },
     );
+    log((granted ?? false) ? (plus ? 'plus' : 'accepted') : (watched ? 'unavailable' : 'declined'));
     if ((granted ?? false) && mounted) _showToast(AppLocalizations.of(context).clearedHeadStartGranted);
   }
 
@@ -368,6 +416,18 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
                     ],
                     SizedBox(height: v(nextUp.isEmpty ? 20 : 16)),
                     _actions(context, r, next, nextOpen, k),
+                    if (_noAdsLink)
+                      _fadeUp(
+                        math.max(_p(ClearedBeats.actions, 600), _actionsIn.value),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: GetPlusLink(
+                            key: const ValueKey('cleared-no-more-ads'),
+                            label: l.clearedNoMoreAds,
+                            onPressed: () => context.push(AppRoutes.storeFrom('cleared')),
+                          ),
+                        ),
+                      ),
                     // Clear of the gesture bar (SafeArea adds the inset).
                     const SizedBox(height: 16),
                   ],

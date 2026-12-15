@@ -227,6 +227,8 @@ class RewardOfferSheet extends StatefulWidget {
     required this.watch,
     this.icon = JwIcons.video,
     this.fill = JwFill.yellow,
+    this.plusLabel,
+    this.onGetPlus,
   });
 
   final String title;
@@ -238,6 +240,14 @@ class RewardOfferSheet extends StatefulWidget {
 
   /// Plays the ad and applies the reward; resolves to whether it was granted.
   final Future<bool> Function() watch;
+
+  /// Jadewell Plus: the action button says this instead of "Watch video"
+  /// (no video plays; [watch] grants at once). Null = the video offer.
+  final String? plusLabel;
+
+  /// The quiet "Get Plus · no videos" link (video offers only, while Plus
+  /// is on sale). The sheet closes (declined) before it runs.
+  final VoidCallback? onGetPlus;
 
   @override
   State<RewardOfferSheet> createState() => _RewardOfferSheetState();
@@ -288,15 +298,17 @@ class _RewardOfferSheetState extends State<RewardOfferSheet> {
                             dimension: 20,
                             child: CircularProgressIndicator(strokeWidth: 2.4, color: jw.accent),
                           ),
-                          const SizedBox(width: 12),
-                          Text(l.gameRewardLoading, style: jw.text.button.copyWith(color: jw.textMuted)),
+                          if (widget.plusLabel == null) ...[
+                            const SizedBox(width: 12),
+                            Text(l.gameRewardLoading, style: jw.text.button.copyWith(color: jw.textMuted)),
+                          ],
                         ],
                       ),
                     )
                   : JwButton.primary(
                       key: const ValueKey('watch'),
-                      label: l.gameRewardWatch,
-                      icon: JwIcons.video,
+                      label: widget.plusLabel ?? l.gameRewardWatch,
+                      icon: widget.plusLabel == null ? JwIcons.video : JwIcons.sparkle,
                       expand: true,
                       onPressed: _watch,
                     ),
@@ -306,6 +318,15 @@ class _RewardOfferSheetState extends State<RewardOfferSheet> {
               label: l.gameRewardNotNow,
               onPressed: _loading ? null : () => Navigator.of(context).pop(),
             ),
+            if (widget.onGetPlus != null && widget.plusLabel == null)
+              GetPlusLink(
+                onPressed: _loading
+                    ? null
+                    : () {
+                        Navigator.of(context).pop();
+                        widget.onGetPlus!();
+                      },
+              ),
           ],
         ),
       ),
@@ -450,6 +471,51 @@ class _RewardedIntroSheetState extends State<RewardedIntroSheet> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// "Get Plus · no videos": a small, quiet link under a video offer. Never
+/// the primary action; it only leads to the purchase screen.
+class GetPlusLink extends StatelessWidget {
+  const GetPlusLink({super.key, required this.onPressed, this.label});
+
+  final VoidCallback? onPressed;
+
+  /// Defaults to "Get Plus · no videos".
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final jw = context.jw;
+    final text = label ?? AppLocalizations.of(context).rewardGetPlus;
+    return Semantics(
+      link: true,
+      button: true,
+      label: text,
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: GestureDetector(
+        key: const ValueKey('get-plus-link'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onPressed,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Center(
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              style: jw.text.caption.copyWith(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: jw.purpleText,
+                decoration: TextDecoration.underline,
+                decorationColor: jw.purpleText,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

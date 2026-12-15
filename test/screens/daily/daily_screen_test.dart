@@ -146,6 +146,25 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 3));
   });
 
+  testWidgets('streak repair with Plus: no video wording, logged as plus', (tester) async {
+    final repo = _FakeDailyRepository(const StreakRepairOffer(restoredStreak: 6, missedDate: '2026-11-14'));
+    final analytics = RecordingAnalytics();
+    await pumpDaily(
+      tester,
+      const DailyStatus(date: '2026-11-15', layoutId: 'lotus', seed: 1),
+      repo: repo,
+      ads: InstantAdService(plus: true),
+      analytics: analytics,
+    );
+    expect(find.text('You missed a day. Plus bridges it, no video needed.'), findsOneWidget);
+    expect(find.text('Keep it'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('streak-repair-watch')));
+    await tester.pumpAndSettle();
+    expect(repo.repairs, 1);
+    expect(analytics.events.where((e) => e.$1 == AnalyticsEvents.rewardOffer).last.$2, {'kind': 'streak_repair', 'result': 'plus'});
+    await tester.pumpAndSettle(const Duration(seconds: 3));
+  });
+
   testWidgets('streak repair: no reward, no repair', (tester) async {
     final repo = _FakeDailyRepository(const StreakRepairOffer(restoredStreak: 3, missedDate: '2026-11-14'));
     final analytics = RecordingAnalytics();

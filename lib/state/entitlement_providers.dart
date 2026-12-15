@@ -53,7 +53,7 @@ final storeStatusProvider = StreamProvider<StoreStatus>((ref) => ref.watch(purch
 /// sells nothing the player doesn't already own. With Remove ads owned that
 /// is Plus (the upgrade).
 final lowestOfferPriceProvider = Provider<String?>((ref) {
-  final products = ref.watch(storeStatusProvider).value?.products ?? const <String, StoreProduct>{};
+  final products = _currentStatus(ref).products;
   final owned = ref.watch(entitlementProvider);
   final offers = [
     for (final p in products.values)
@@ -72,8 +72,13 @@ final lowestOfferPriceProvider = Provider<String?>((ref) {
 /// The localized Plus price, or null while the store doesn't sell it (the
 /// "Get Plus" links hide then).
 final plusPriceProvider = Provider<String?>(
-  (ref) => ref.watch(storeStatusProvider).value?.priceOf(ProductIds.plus),
+  (ref) => _currentStatus(ref).priceOf(ProductIds.plus),
 );
+
+/// The store status now, also before [storeStatusProvider]'s first event
+/// (a one-off `ref.read` from a sheet would otherwise see nothing).
+StoreStatus _currentStatus(Ref ref) =>
+    ref.watch(storeStatusProvider).value ?? ref.watch(purchaseServiceProvider).current;
 
 // ---- start-up ----
 
