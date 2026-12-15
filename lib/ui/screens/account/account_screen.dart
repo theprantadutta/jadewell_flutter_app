@@ -51,6 +51,15 @@ abstract final class Usernames {
 
 /// Friendly copy for an [AuthErrorKind]; null when nothing should be shown
 /// (the player cancelled).
+/// `account_link_failed`: linking ([flow] `link`) or switching to an
+/// existing account ([flow] `sign_in`) with [provider] (`google`, `apple`,
+/// `email`) failed with [kind] (`cancelled` included: a funnel step too).
+void logAccountLinkFailed(AnalyticsService analytics, String provider, AuthErrorKind kind, {required String flow}) =>
+    unawaited(analytics.log(
+          AnalyticsEvents.accountLinkFailed,
+          {'provider': provider, 'kind': kind.name, 'flow': flow},
+        ));
+
 String? authErrorMessage(AppLocalizations l, AuthErrorKind kind) => switch (kind) {
       AuthErrorKind.cancelled => null,
       AuthErrorKind.credentialInUse => l.authErrorCredentialInUse,
@@ -220,6 +229,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   Future<void> _link(AccountMethod method) async {
     final l = AppLocalizations.of(context);
     final session = ref.read(sessionProvider.notifier);
+    final analytics = ref.read(analyticsProvider);
     setState(() => _busy = method);
     try {
       await switch (method) {
@@ -229,6 +239,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       };
       _linked(method);
     } on AuthException catch (e) {
+      logAccountLinkFailed(analytics, method.name, e.kind, flow: 'link');
       if (!mounted) return;
       if (e.kind == AuthErrorKind.credentialInUse) {
         setState(() => _busy = null);
@@ -261,6 +272,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     );
     if (!ok || !mounted) return;
     final session = ref.read(sessionProvider.notifier);
+    final analytics = ref.read(analyticsProvider);
     setState(() => _busy = method);
     try {
       await switch (method) {
@@ -270,6 +282,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       };
       if (mounted) showJwToast(context, l.accountSignedInToast);
     } on AuthException catch (e) {
+      logAccountLinkFailed(analytics, method.name, e.kind, flow: 'sign_in');
       final message = authErrorMessage(l, e.kind);
       if (mounted && message != null) showJwToast(context, message, beadColor: context.jw.danger);
     } finally {
@@ -305,8 +318,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     );
     if (!ok || !mounted) return;
     setState(() => _signingOut = true);
+    final analytics = ref.read(analyticsProvider);
     try {
       await ref.read(sessionProvider.notifier).signOut();
+      unawaited(analytics.log(AnalyticsEvents.signOut));
     } on AuthException catch (e) {
       final message = authErrorMessage(l, e.kind);
       if (mounted && message != null) showJwToast(context, message, beadColor: context.jw.danger);
@@ -349,6 +364,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     setState(() => _deleting = false);
     switch (outcome) {
       case DeleteAccountOutcome.deleted:
+        unawaited(ref.read(analyticsProvider).log(AnalyticsEvents.accountDeleted));
         ref.read(hapticsProvider).success();
         context.go(AppRoutes.home);
         showJwToast(context, l.accountDeletedToast);

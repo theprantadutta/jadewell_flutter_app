@@ -52,9 +52,11 @@ class SettingsScreen extends ConsumerWidget {
     final reminderPermitted = ref.watch(reminderPermissionProvider).value ?? false;
     final jw = context.jw;
 
-    void change(String name, AppSettings Function(AppSettings) edit) {
+    // `setting_value`: the new choice (enum name, or 1/0 for a switch); never PII.
+    void change(String name, Object value, AppSettings Function(AppSettings) edit) {
       unawaited(ref.read(settingsProvider.notifier).change(edit));
-      unawaited(ref.read(analyticsProvider).log(AnalyticsEvents.settingsChanged, {'setting': name}));
+      unawaited(
+          ref.read(analyticsProvider).log(AnalyticsEvents.settingsChanged, {'setting': name, 'setting_value': value}));
     }
 
     Widget toggle(String label, bool value, ValueChanged<bool> onChanged) => JwToggle(
@@ -88,7 +90,7 @@ class SettingsScreen extends ConsumerWidget {
                 title: l.settingsMusic,
                 trailing: toggle(l.settingsMusic, s.music, (v) {
                   ref.read(audioProvider).setMusicEnabled(v);
-                  change('music', (x) => x.copyWith(music: v));
+                  change('music', v ? 1 : 0, (x) => x.copyWith(music: v));
                 }),
               ),
               JwListRow(
@@ -97,7 +99,7 @@ class SettingsScreen extends ConsumerWidget {
                 title: l.settingsSoundEffects,
                 trailing: toggle(l.settingsSoundEffects, s.soundEffects, (v) {
                   ref.read(audioProvider).setSfxEnabled(v);
-                  change('sound_effects', (x) => x.copyWith(soundEffects: v));
+                  change('sound_effects', v ? 1 : 0, (x) => x.copyWith(soundEffects: v));
                 }),
               ),
               JwListRow(
@@ -106,7 +108,7 @@ class SettingsScreen extends ConsumerWidget {
                 title: l.settingsHaptics,
                 trailing: toggle(l.settingsHaptics, s.haptics, (v) {
                   ref.read(hapticsProvider).setEnabled(v);
-                  change('haptics', (x) => x.copyWith(haptics: v));
+                  change('haptics', v ? 1 : 0, (x) => x.copyWith(haptics: v));
                 }),
               ),
               // On only when the setting and the OS permission both are.
@@ -120,12 +122,19 @@ class SettingsScreen extends ConsumerWidget {
                   badgeFill: JwFill.mint,
                   title: l.settingsDailyReminder,
                   trailing: toggle(l.settingsDailyReminder, s.dailyReminder && reminderPermitted, (v) async {
-                    unawaited(ref.read(analyticsProvider).log(AnalyticsEvents.settingsChanged, {'setting': 'daily_reminder'}));
+                    // Logged once the outcome is known: `setting_value` is whether
+                    // reminders ended up on (a refused OS dialog leaves 0).
+                    final analytics = ref.read(analyticsProvider);
+                    void logged(bool on) => unawaited(analytics.log(
+                          AnalyticsEvents.settingsChanged,
+                          {'setting': 'daily_reminder', 'setting_value': on ? 1 : 0},
+                        ));
                     final reminders = ref.read(reminderControllerProvider);
                     if (v && await reminders.settingsNeedsPrimer()) {
                       if (!context.mounted) return;
                       final yes = await showReminderPrimer(context);
                       final result = await reminders.answerPrompt(accepted: yes, source: ReminderPromptSource.settings);
+                      logged(result == ReminderPromptResult.accepted);
                       ref.invalidate(reminderPermissionProvider);
                       if (result == ReminderPromptResult.osDenied && context.mounted) {
                         showJwToast(context, l.settingsDailyReminderBlocked);
@@ -133,6 +142,7 @@ class SettingsScreen extends ConsumerWidget {
                       return;
                     }
                     final on = await reminders.setEnabled(v);
+                    logged(v && on);
                     ref.invalidate(reminderPermissionProvider);
                     if (v && !on && context.mounted) showJwToast(context, l.settingsDailyReminderBlocked);
                   }),
@@ -156,14 +166,18 @@ class SettingsScreen extends ConsumerWidget {
                   },
                   selected: s.theme,
                   onHaptic: haptic,
-                  onChanged: (v) => change('theme', (x) => x.copyWith(theme: v)),
+                  onChanged: (v) => change('theme', v.name, (x) => x.copyWith(theme: v)),
                 ),
               ),
               JwListRow(
                 icon: JwIcons.clock,
                 badgeFill: JwFill.yellow,
                 title: l.settingsShowTimer,
-                trailing: toggle(l.settingsShowTimer, s.showTimer, (v) => change('show_timer', (x) => x.copyWith(showTimer: v))),
+                trailing: toggle(
+                  l.settingsShowTimer,
+                  s.showTimer,
+                  (v) => change('show_timer', v ? 1 : 0, (x) => x.copyWith(showTimer: v)),
+                ),
               ),
               JwListRow(
                 icon: JwIcons.text,
@@ -175,7 +189,7 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () async {
                   final picked = await _pickTileSize(context, s.tileSize, haptic);
                   if (picked != null && picked != s.tileSize) {
-                    change('tile_size', (x) => x.copyWith(tileSize: picked));
+                    change('tile_size', picked.name, (x) => x.copyWith(tileSize: picked));
                   }
                 },
               ),
@@ -187,7 +201,7 @@ class SettingsScreen extends ConsumerWidget {
                   badgeFill: JwFill.sky,
                   title: l.settingsHighRefresh,
                   trailing: toggle(l.settingsHighRefresh, s.highRefreshRate, (v) {
-                    change('high_refresh_rate', (x) => x.copyWith(highRefreshRate: v));
+                    change('high_refresh_rate', v ? 1 : 0, (x) => x.copyWith(highRefreshRate: v));
                     // The display switches a moment after the request.
                     Future<void>.delayed(const Duration(milliseconds: 600), () => ref.invalidate(displayRatesProvider));
                   }),
@@ -200,7 +214,7 @@ class SettingsScreen extends ConsumerWidget {
                 trailing: toggle(
                   l.settingsReduceMotion,
                   s.reduceMotion,
-                  (v) => change('reduce_motion', (x) => x.copyWith(reduceMotion: v)),
+                  (v) => change('reduce_motion', v ? 1 : 0, (x) => x.copyWith(reduceMotion: v)),
                 ),
               ),
             ],
@@ -272,7 +286,9 @@ class SettingsScreen extends ConsumerWidget {
                   chevron: true,
                   onHaptic: haptic,
                   onTap: () async {
+                    final analytics = ref.read(analyticsProvider);
                     final ok = await store.openStoreListing();
+                    unawaited(analytics.log(AnalyticsEvents.rateTap, {'result': ok ? 'opened' : 'failed'}));
                     if (!ok && context.mounted) showJwToast(context, l.settingsRateAppFailed);
                   },
                 ),
@@ -409,16 +425,20 @@ class SettingsScreen extends ConsumerWidget {
   Future<void> _shareApp(BuildContext context, WidgetRef ref, Uri link) async {
     final l = AppLocalizations.of(context);
     final text = l.settingsShareAppText(link.toString());
-    unawaited(ref.read(analyticsProvider).log(AnalyticsEvents.appShared, {'source': 'settings'}));
+    final analytics = ref.read(analyticsProvider);
     // iPad anchors the share popover to a rect; the screen centre will do.
     final box = context.findRenderObject() as RenderBox?;
     final origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+    String result;
     try {
-      await SharePlus.instance.share(ShareParams(text: text, sharePositionOrigin: origin));
+      final shared = await SharePlus.instance.share(ShareParams(text: text, sharePositionOrigin: origin));
+      result = shareResultName(shared.status);
     } on Object {
       await Clipboard.setData(ClipboardData(text: text));
+      result = 'copied';
       if (context.mounted) showJwToast(context, l.settingsShareAppCopied);
     }
+    unawaited(analytics.log(AnalyticsEvents.appShared, {'source': 'settings', 'result': result}));
   }
 
   Future<void> _confirmReset(BuildContext context, WidgetRef ref) async {
@@ -505,3 +525,12 @@ class _Footer extends StatelessWidget {
     );
   }
 }
+
+/// `app_shared.result` for the share sheet's outcome. Android reports
+/// `unavailable` for most targets (it can't tell), so read `shared` as a
+/// floor, not a total.
+String shareResultName(ShareResultStatus status) => switch (status) {
+      ShareResultStatus.success => 'shared',
+      ShareResultStatus.dismissed => 'dismissed',
+      ShareResultStatus.unavailable => 'unavailable',
+    };

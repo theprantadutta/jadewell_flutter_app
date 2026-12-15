@@ -110,7 +110,7 @@ void main() {
     t.onChanged!(true);
     await tester.pump(const Duration(seconds: 1));
     expect((await repo.read()).highRefreshRate, isTrue);
-    expect(analytics.events.last.$2, {'setting': 'high_refresh_rate'});
+    expect(analytics.events.last.$2, {'setting': 'high_refresh_rate', 'setting_value': 1});
   });
 
   testWidgets('high refresh rate: hidden on a 60 Hz screen and where it cannot be controlled', (tester) async {
@@ -143,13 +143,14 @@ void main() {
       analytics.events.where((e) => e.$1 == 'reminder_prompt').single.$2,
       {'result': 'accepted', 'source': 'settings', 'attempt': 1},
     );
+    expect(analytics.events.where((e) => e.$1 == 'settings_changed').first.$2, {'setting': 'daily_reminder', 'setting_value': 1});
 
     tester.widget<JwToggle>(toggleFor('Daily reminder')).onChanged!(false);
     await tester.pump(const Duration(milliseconds: 100));
     expect((await repo.read()).dailyReminder, isFalse);
     expect(notifications.cancelled, isNotEmpty);
     expect(tester.widget<JwToggle>(toggleFor('Daily reminder')).value, isFalse);
-    expect(analytics.events.where((e) => e.$1 == 'settings_changed').last.$2, {'setting': 'daily_reminder'});
+    expect(analytics.events.where((e) => e.$1 == 'settings_changed').last.$2, {'setting': 'daily_reminder', 'setting_value': 0});
 
     // Allowed already: back on straight away, no primer.
     tester.widget<JwToggle>(toggleFor('Daily reminder')).onChanged!(true);
@@ -211,6 +212,7 @@ void main() {
     await tester.tap(find.text('Rate Jadewell'));
     await tester.pump();
     expect(store.calls, ['listing']);
+    expect(analytics.events.where((e) => e.$1 == AnalyticsEvents.rateTap).single.$2, contains('result'));
     await tester.tap(find.text('App updates'));
     await tester.pump();
     expect(store.calls.last, 'check');
@@ -246,7 +248,7 @@ void main() {
       addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(shareChannel, null));
       await tapShare(tester);
       expect(shared, contains(link.toString()));
-      expect(analytics.events.where((e) => e.$1 == 'app_shared').single.$2, {'source': 'settings'});
+      expect(analytics.events.where((e) => e.$1 == 'app_shared').single.$2, {'source': 'settings', 'result': 'unavailable'});
       expect(find.text('Link copied'), findsNothing);
     });
 
@@ -318,8 +320,12 @@ void main() {
       analytics.events.where((e) => e.$1 == AnalyticsEvents.settingsChanged).map((e) => e.$2['setting']),
       ['music', 'sound_effects', 'haptics', 'show_timer', 'theme'],
     );
-    // Only the name: no values or anything else.
-    expect(analytics.events.every((e) => e.$2.keys.toSet().containsAll({'setting'}) && e.$2.length == 1), isTrue);
+    // The name and the new value (1/0 for switches, the enum name otherwise).
+    expect(
+      analytics.events.where((e) => e.$1 == AnalyticsEvents.settingsChanged).map((e) => e.$2['setting_value']),
+      [0, 0, 0, 0, 'dark'],
+    );
+    expect(analytics.events.every((e) => e.$2.keys.toSet().containsAll({'setting', 'setting_value'}) && e.$2.length == 2), isTrue);
   });
 
   testWidgets('tile face size opens a picker and persists the choice', (tester) async {

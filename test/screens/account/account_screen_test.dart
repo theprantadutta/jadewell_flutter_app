@@ -91,7 +91,8 @@ void main() {
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
     expect(fake.calls, ['linkGoogle', 'signInWithGoogle']);
-    expect(analytics.events, isEmpty);
+    expect(analytics.events.single.$1, AnalyticsEvents.accountLinkFailed);
+    expect(analytics.events.single.$2, {'provider': 'google', 'kind': 'credentialInUse', 'flow': 'link'});
   });
 
   testWidgets('sign out asks first', (tester) async {

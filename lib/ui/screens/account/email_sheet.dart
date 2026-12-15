@@ -9,7 +9,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../theme/jw_theme.dart';
 import '../../widgets/widgets.dart';
 import '../settings/screen_chrome.dart';
-import 'account_screen.dart' show authErrorMessage;
+import 'account_screen.dart' show authErrorMessage, logAccountLinkFailed;
 
 enum EmailSheetOutcome { linked, signedIn }
 
@@ -61,6 +61,7 @@ class _EmailSheetState extends ConsumerState<EmailSheet> {
     if (_busy || !_validate()) return;
     final l = AppLocalizations.of(context);
     final session = ref.read(sessionProvider.notifier);
+    final analytics = ref.read(analyticsProvider);
     final email = _email.text.trim();
     setState(() {
       _busy = true;
@@ -75,6 +76,7 @@ class _EmailSheetState extends ConsumerState<EmailSheet> {
         if (mounted) Navigator.of(context).pop(EmailSheetOutcome.linked);
       }
     } on AuthException catch (e) {
+      logAccountLinkFailed(analytics, 'email', e.kind, flow: _signIn ? 'sign_in' : 'link');
       if (!mounted) return;
       setState(() {
         _busy = false;
