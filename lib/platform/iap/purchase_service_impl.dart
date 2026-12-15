@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import '../../data/api/api_result.dart';
 import '../../data/api/purchases_api.dart';
+import '../../data/diagnostics/error_sink.dart';
 import '../../data/repositories/entitlement_repository.dart';
 import '../analytics/analytics_service.dart';
 import 'pending_verifications.dart';
@@ -59,6 +60,7 @@ class PurchaseServiceImpl implements PurchaseService {
     this.acknowledgeDeadline = const Duration(days: 2),
     this.storeTimeout = const Duration(seconds: 10),
     this.resumeCancelGrace = const Duration(seconds: 3),
+    this.errors = const NoOpErrorSink(),
   })  : _hasSession = hasSession ?? (() => true),
         _accountId = accountId ?? (() => null),
         _clock = clock ?? DateTime.now;
@@ -80,6 +82,9 @@ class PurchaseServiceImpl implements PurchaseService {
   /// After resume, how long to wait for a real purchase event before
   /// treating a still-open purchase as a silent cancel.
   final Duration resumeCancelGrace;
+
+  /// Caught failures become non-fatals (`iap_*`), store notes breadcrumbs.
+  final ErrorSink errors;
 
   static const _productId = ProductIds.removeAds;
 
@@ -144,11 +149,17 @@ class PurchaseServiceImpl implements PurchaseService {
       _listening = true;
       _purchaseSub = _store.purchases.listen(
         (p) => unawaited(_onPurchase(p)),
-        onError: (Object e) => debugPrint('iap: purchase stream error: $e'),
+        onError: (Object e, StackTrace st) {
+          debugPrint('iap: purchase stream error: $e');
+          errors.recordNonFatal(e, st, reason: 'iap_purchase_stream');
+        },
       );
       _failureSub = _store.failures.listen(
         (f) => unawaited(_onFailure(f)),
-        onError: (Object e) => debugPrint('iap: error stream error: $e'),
+        onError: (Object e, StackTrace st) {
+          debugPrint('iap: error stream error: $e');
+          errors.recordNonFatal(e, st, reason: 'iap_error_stream');
+        },
       );
     }
     await _loadStore();
@@ -162,19 +173,24 @@ class PurchaseServiceImpl implements PurchaseService {
     if (!_connected) {
       try {
         _connected = await _store.connect().timeout(storeTimeout);
-      } on Object catch (e) {
+      } on Object catch (e, st) {
         debugPrint('iap: store connection failed: $e');
+        errors.recordNonFatal(e, st, reason: 'iap_connect');
         _connected = false;
       }
     }
     if (_connected) {
       try {
         _price = await _store.fetchPrice(_productId).timeout(storeTimeout);
-      } on Object catch (e) {
+      } on Object catch (e, st) {
         debugPrint('iap: product fetch failed: $e');
+        errors.recordNonFatal(e, st, reason: 'iap_fetch_price');
         _price = null;
       }
-      if (_price == null) debugPrint('iap: $_productId not found in the store (not created yet?)');
+      if (_price == null) {
+        debugPrint('iap: $_productId not found in the store (not created yet?)');
+        errors.log('iap: product not found');
+      }
     }
     if (!_purchasing && !_busyStatus) _emit(await _idleNow());
   }
@@ -216,8 +232,9 @@ class PurchaseServiceImpl implements PurchaseService {
       await _store.requestPurchase(_productId, accountId: _accountId());
     } on StoreFailure catch (f) {
       await _onFailure(f);
-    } on Object catch (e) {
+    } on Object catch (e, st) {
       debugPrint('iap: requestPurchase threw: $e');
+      errors.recordNonFatal(e, st, reason: 'iap_request_purchase');
       await _onFailure(const StoreFailure(StoreErrorKind.other, code: 'request_failed'));
     }
   }
@@ -240,6 +257,7 @@ class PurchaseServiceImpl implements PurchaseService {
         await _fulfil(p, interactive: interactive);
       case StorePurchaseState.unknown:
         debugPrint('iap: purchase in an unknown state, ignored');
+        errors.log('iap: purchase in an unknown state');
         if (interactive) _emit(await _idleNow());
     }
   }
@@ -279,8 +297,9 @@ class PurchaseServiceImpl implements PurchaseService {
     if (!_fulfilling.add(p.identity)) return;
     try {
       await _fulfilUnguarded(p, interactive: interactive, restoring: restoring);
-    } on Object catch (e) {
+    } on Object catch (e, st) {
       debugPrint('iap: fulfil failed: $e');
+      errors.recordNonFatal(e, st, reason: 'iap_fulfil');
       if (interactive) _emit(await _idleNow());
     } finally {
       _fulfilling.remove(p.identity);
@@ -348,6 +367,7 @@ class PurchaseServiceImpl implements PurchaseService {
     }
     if (_clock().difference(entry.purchasedAt) < acknowledgeDeadline) return entry;
     debugPrint('iap: acknowledging an unverified purchase before Play refunds it');
+    errors.log('iap: force-acknowledging an unverified purchase');
     final ok = await _finish(p);
     return ok ? entry.copyWith(acknowledged: true) : entry;
   }
@@ -358,9 +378,10 @@ class PurchaseServiceImpl implements PurchaseService {
     try {
       await _store.finish(p);
       return true;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
       // Not fatal: it comes back on the next reconcile.
       debugPrint('iap: finish failed: $e');
+      errors.recordNonFatal(e, st, reason: 'iap_finish');
       return false;
     }
   }
@@ -397,8 +418,9 @@ class PurchaseServiceImpl implements PurchaseService {
     if (!_hasSession()) return VerifyOutcome.later; // a 401 would only churn the session
     try {
       return classify(await _api.verify(receipt));
-    } on Object catch (e) {
+    } on Object catch (e, st) {
       debugPrint('iap: verify threw: $e');
+      errors.recordNonFatal(e, st, reason: 'iap_verify');
       return VerifyOutcome.later;
     }
   }
@@ -462,9 +484,10 @@ class PurchaseServiceImpl implements PurchaseService {
     }
     try {
       await _store.syncWithStore().timeout(const Duration(seconds: 60));
-    } on Object catch (e) {
+    } on Object catch (e, st) {
       // A failed sync still leaves the store's local view to read.
       debugPrint('iap: store sync failed: $e');
+      errors.recordNonFatal(e, st, reason: 'iap_store_sync');
     }
     try {
       final seen = await _restoreOwned(interactive: true);
@@ -478,8 +501,9 @@ class PurchaseServiceImpl implements PurchaseService {
       _log(AnalyticsEvents.iapRestore, {'result': owned ? 'restored' : 'nothing'});
       _emit(_idle(owned: owned, restored: true));
       return owned ? RestoreOutcome.restored : RestoreOutcome.nothingToRestore;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
       debugPrint('iap: restore failed: $e');
+      errors.recordNonFatal(e, st, reason: 'iap_restore');
       _log(AnalyticsEvents.iapRestore, {'result': 'failed'});
       _log(AnalyticsEvents.iapError, {'code': 'restore_failed'});
       _emit(await _idleNow());
@@ -507,8 +531,9 @@ class PurchaseServiceImpl implements PurchaseService {
       var seen = <String>{};
       try {
         seen = await _restoreOwned(interactive: false);
-      } on Object catch (e) {
+      } on Object catch (e, st) {
         debugPrint('iap: reading owned purchases failed: $e');
+        errors.recordNonFatal(e, st, reason: 'iap_read_owned');
       }
       await _retryPending(skip: seen);
       // A "Verifying…" left over from a purchase that died mid-flight.

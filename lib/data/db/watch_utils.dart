@@ -1,9 +1,17 @@
 import 'dart:async';
 
+import '../diagnostics/error_sink.dart';
+
 /// A stream that runs [compute] on listen and again after every event of
 /// any [triggers] stream. Runs are serialised; events during a run cause one
-/// more run, never a pile-up.
-Stream<T> recomputeOn<T>(List<Stream<Object?>> triggers, Future<T> Function() compute) {
+/// more run, never a pile-up. A failing run is forwarded to the stream and
+/// recorded on [errors] as a `[reason]` non-fatal.
+Stream<T> recomputeOn<T>(
+  List<Stream<Object?>> triggers,
+  Future<T> Function() compute, {
+  ErrorSink errors = const NoOpErrorSink(),
+  String reason = 'db_read_model',
+}) {
   late final StreamController<T> out;
   final subs = <StreamSubscription<Object?>>[];
   var running = false;
@@ -22,6 +30,7 @@ Stream<T> recomputeOn<T>(List<Stream<Object?>> triggers, Future<T> Function() co
         if (!out.isClosed) out.add(value);
       } while (dirty && !out.isClosed);
     } on Object catch (e, s) {
+      errors.recordNonFatal(e, s, reason: reason);
       if (!out.isClosed) out.addError(e, s);
     } finally {
       running = false;

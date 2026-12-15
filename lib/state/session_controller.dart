@@ -9,6 +9,7 @@ import '../platform/auth/auth_service.dart';
 import 'app_providers.dart';
 import 'data_providers.dart';
 import 'entitlement_providers.dart';
+import 'platform_providers.dart';
 
 /// The player's backend session. Offline-first: the app works without it;
 /// it is established opportunistically and retried on demand.
@@ -192,10 +193,11 @@ class SessionController extends AsyncNotifier<BackendSession> {
     try {
       await _auth.signOutToGuest();
       await ensureBackendSession(force: true);
-    } on Object catch (e) {
+    } on Object catch (e, st) {
       // Deleted all the same; the guest session is retried on the next launch
       // or from the Account screen.
       debugPrint('session: new guest after deletion failed ($e)');
+      ref.read(crashReporterProvider).recordNonFatal(e, st, reason: 'session_guest_after_delete');
     }
     return DeleteAccountOutcome.deleted;
   }

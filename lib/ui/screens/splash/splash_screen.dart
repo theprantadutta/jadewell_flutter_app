@@ -89,10 +89,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
   }
 
   Future<void> _run(bool reduce) async {
+    final crash = ref.read(crashReporterProvider);
     final settingsFuture = ref
         .read(settingsProvider.future)
-        .timeout(SplashScreen.settingsTimeout, onTimeout: () => const AppSettings())
-        .catchError((Object _) => const AppSettings());
+        .timeout(SplashScreen.settingsTimeout, onTimeout: () {
+      crash.log('splash: settings timed out, using defaults');
+      return const AppSettings();
+    }).catchError((Object e, StackTrace st) {
+      crash.recordNonFatal(e, st, reason: 'splash_settings');
+      return const AppSettings();
+    });
     if (reduce) {
       _ctrl.value = 1;
     } else {
@@ -114,8 +120,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
       'step': 0,
     }));
     unawaited(
-      ref.read(settingsProvider.notifier).change((s) => s.copyWith(onboardingDone: true)).catchError((Object e) {
+      ref
+          .read(settingsProvider.notifier)
+          .change((s) => s.copyWith(onboardingDone: true))
+          .catchError((Object e, StackTrace st) {
         debugPrint('splash: could not save onboardingDone: $e');
+        crash.recordNonFatal(e, st, reason: 'splash_save_onboarding');
       }),
     );
     context.go(AppRoutes.game(starter));
@@ -126,8 +136,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
     try {
       final catalogue = await ref.read(catalogueProvider.future).timeout(SplashScreen.settingsTimeout);
       return catalogue.starterLayout?.id;
-    } catch (e) {
+    } catch (e, st) {
       debugPrint('splash: starter board unavailable: $e');
+      ref.read(crashReporterProvider).recordNonFatal(e, st, reason: 'splash_starter_board');
       return null;
     }
   }

@@ -6,8 +6,22 @@ import 'package:jadewell_flutter_app/data/api/api_result.dart';
 import 'package:jadewell_flutter_app/data/db/app_database.dart';
 import 'package:jadewell_flutter_app/data/db/daos/outbox_dao.dart';
 import 'package:jadewell_flutter_app/data/db/drift_repositories.dart';
+import 'package:jadewell_flutter_app/data/diagnostics/error_sink.dart';
 import 'package:jadewell_flutter_app/data/models/progress.dart';
 import 'package:jadewell_flutter_app/data/sync/sync_engine.dart';
+
+class RecordingErrors implements ErrorSink {
+  final reasons = <String>[];
+  final keys = <Map<String, Object>?>[];
+  @override
+  void recordNonFatal(Object error, StackTrace? stack, {required String reason, Map<String, Object>? keys}) {
+    reasons.add(reason);
+    this.keys.add(keys);
+  }
+
+  @override
+  void log(String message) {}
+}
 
 /// Answers each batch with [respond] and records the bodies.
 class FakeTransport implements SyncTransport {
@@ -97,6 +111,25 @@ void main() {
     expect(left.single.id, ids[2]);
     expect(left.single.attempts, 1);
     expect(logs.any((l) => l.contains('unknown layout')), isTrue);
+  });
+
+  test('every dropped item is a sync_rejected non-fatal', () async {
+    final errors = RecordingErrors();
+    await enqueue(SyncKind.gameResult);
+    await enqueue(SyncKind.layoutUnlock);
+    final ids = [for (final r in await db.outboxDao.all()) r.id];
+    transport.respond = (items) => items.length == 1
+        ? fail(422)
+        : ok({
+            'accepted': [ids[0]],
+            'rejected': [
+              {'id': ids[1], 'error': 'unknown layout'},
+            ],
+          });
+    await SyncEngine(db: db, transport: transport, hasSession: () => true, clock: () => now, log: logs.add, errors: errors)
+        .drainNow();
+    expect(errors.reasons, ['sync_rejected']);
+    expect(errors.keys.single, {'kind': SyncKind.layoutUnlock, 'error': 'unknown layout'});
   });
 
   test('daily_result ack marks the entry submitted and verified', () async {

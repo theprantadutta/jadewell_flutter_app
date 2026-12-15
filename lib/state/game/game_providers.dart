@@ -4,7 +4,9 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/diagnostics/error_sink.dart';
 import '../../engine/engine.dart';
+import '../platform_providers.dart';
 import 'game_clock.dart';
 import 'game_view_state.dart';
 
@@ -13,18 +15,28 @@ import 'game_view_state.dart';
 typedef GameDealer = Future<GameState> Function(Layout layout, int seed, int parMs);
 
 /// Deals on a background isolate so the solver never janks the board entry.
-Future<GameState> dealInBackground(Layout layout, int seed, int parMs) async {
+/// An isolate failure falls back to the UI isolate and is reported on [errors].
+Future<GameState> dealInBackground(
+  Layout layout,
+  int seed,
+  int parMs, {
+  ErrorSink errors = const NoOpErrorSink(),
+}) async {
   if (kIsWeb) return GameState.newGame(layout, seed, parMs: parMs);
   try {
     return await Isolate.run(() => GameState.newGame(layout, seed, parMs: parMs));
-  } on Object catch (e) {
+  } on Object catch (e, st) {
     if (e is DealException) rethrow;
     debugPrint('game: background deal failed ($e), dealing on the UI isolate');
+    errors.recordNonFatal(e, st, reason: 'game_deal_isolate');
     return GameState.newGame(layout, seed, parMs: parMs);
   }
 }
 
-final gameDealerProvider = Provider<GameDealer>((ref) => dealInBackground);
+final gameDealerProvider = Provider<GameDealer>((ref) {
+  final errors = ref.watch(crashReporterProvider);
+  return (layout, seed, parMs) => dealInBackground(layout, seed, parMs, errors: errors);
+});
 
 /// Creates the board clock (tests override with [FakeGameClock]).
 final gameClockFactoryProvider = Provider<GameClock Function()>((ref) => StopwatchGameClock.new);

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../data/diagnostics/error_sink.dart';
 import 'notification_service.dart';
 
 /// [NotificationService] on `package:flutter_local_notifications` (Android
@@ -23,7 +24,15 @@ import 'notification_service.dart';
 /// * Times are scheduled as UTC instants, so no time-zone database is
 ///   needed: the policy already picked the local wall-clock time.
 class LocalNotificationService implements NotificationService {
-  LocalNotificationService({required this.channelName, required this.channelDescription, this.accent});
+  LocalNotificationService({
+    required this.channelName,
+    required this.channelDescription,
+    this.accent,
+    this.errors = const NoOpErrorSink(),
+  });
+
+  /// Caught plugin failures become `notifications_*` non-fatals.
+  final ErrorSink errors;
 
   /// Shown in the OS notification settings (localised by main.dart).
   final String channelName;
@@ -71,8 +80,9 @@ class LocalNotificationService implements NotificationService {
           if (p != null) _taps.add(p);
         },
       );
-    } catch (e) {
+    } catch (e, st) {
       debugPrint('notifications: init failed: $e');
+      errors.recordNonFatal(e, st, reason: 'notifications_init');
     }
   }
 
@@ -88,8 +98,9 @@ class LocalNotificationService implements NotificationService {
     try {
       if (_android) return await _androidPlugin?.areNotificationsEnabled() ?? false;
       return (await _iosPlugin?.checkPermissions())?.isEnabled ?? false;
-    } catch (e) {
+    } catch (e, st) {
       debugPrint('notifications: permission check failed: $e');
+      errors.recordNonFatal(e, st, reason: 'notifications_permission_check');
       return false;
     }
   }
@@ -105,8 +116,9 @@ class LocalNotificationService implements NotificationService {
         return await _androidPlugin?.areNotificationsEnabled() ?? false;
       }
       return await _iosPlugin?.requestPermissions(alert: true, sound: true) ?? false;
-    } catch (e) {
+    } catch (e, st) {
       debugPrint('notifications: permission request failed: $e');
+      errors.recordNonFatal(e, st, reason: 'notifications_permission_request');
       return false;
     }
   }
@@ -148,8 +160,9 @@ class LocalNotificationService implements NotificationService {
           notificationDetails: _details,
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         );
-      } catch (e) {
+      } catch (e, st) {
         debugPrint('notifications: schedule ${r.id} failed: $e');
+        errors.recordNonFatal(e, st, reason: 'notifications_schedule');
       }
     }
   }
@@ -161,8 +174,9 @@ class LocalNotificationService implements NotificationService {
     for (final id in ids) {
       try {
         await _plugin.cancel(id: id);
-      } catch (e) {
+      } catch (e, st) {
         debugPrint('notifications: cancel $id failed: $e');
+        errors.recordNonFatal(e, st, reason: 'notifications_cancel');
       }
     }
   }
@@ -176,8 +190,9 @@ class LocalNotificationService implements NotificationService {
       final d = await _plugin.getNotificationAppLaunchDetails();
       if (d == null || !d.didNotificationLaunchApp) return null;
       return d.notificationResponse?.payload;
-    } catch (e) {
+    } catch (e, st) {
       debugPrint('notifications: launch details failed: $e');
+      errors.recordNonFatal(e, st, reason: 'notifications_launch_details');
       return null;
     }
   }

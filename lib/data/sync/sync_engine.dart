@@ -9,6 +9,7 @@ import '../api/api_client.dart';
 import '../api/api_result.dart';
 import '../db/app_database.dart';
 import '../db/daos/outbox_dao.dart';
+import '../diagnostics/error_sink.dart';
 
 /// Sends one `POST /sync/batch` body. [ApiSyncTransport] in the app, a fake
 /// in tests.
@@ -69,6 +70,7 @@ class SyncEngine {
     this.batchSize = 50,
     this.maxBatchesPerDrain = 10,
     void Function(String message)? log,
+    this.errors = const NoOpErrorSink(),
   })  : _clock = clock ?? DateTime.now,
         _log = log ?? debugPrint;
 
@@ -77,6 +79,10 @@ class SyncEngine {
   final bool Function() _hasSession;
   final DateTime Function() _clock;
   final void Function(String) _log;
+
+  /// Gets a non-fatal for every item the server refuses (dropped for good:
+  /// a client/server contract bug) and for a drain that throws.
+  final ErrorSink errors;
 
   final Duration debounce;
   final Duration maxDefer;
@@ -151,8 +157,9 @@ class SyncEngine {
         final keepGoing = await _sendBatch(items, report);
         if (!keepGoing || items.length < batchSize) break;
       }
-    } on Object catch (e) {
+    } on Object catch (e, st) {
       _log('sync: drain failed: $e');
+      errors.recordNonFatal(e, st, reason: 'sync_drain');
     }
     return report;
   }
@@ -187,6 +194,7 @@ class SyncEngine {
     if (res.failure == ApiFailure.validation) {
       if (items.length == 1) {
         _log('sync: dropping ${items.single.kind} ${items.single.id}: rejected (${res.statusCode} ${res.message ?? ''})');
+        _reportDropped(items.single.kind, res.message, status: res.statusCode);
         await _outbox.deleteIds([items.single.id]);
         report.dropped++;
         return true;
@@ -254,9 +262,16 @@ class SyncEngine {
     for (final e in rejected.entries) {
       final kind = items.firstWhere((r) => r.id == e.key).kind;
       _log('sync: dropping $kind ${e.key}: rejected${e.value == null ? '' : ' (${e.value})'}');
+      _reportDropped(kind, e.value);
     }
     report.acknowledged += accepted.length;
     report.dropped += rejected.length;
+  }
+
+  void _reportDropped(String kind, String? error, {int? status}) {
+    final e = SyncRejectedException(kind, error, status);
+    errors.recordNonFatal(e, StackTrace.current,
+        reason: 'sync_rejected', keys: {'kind': kind, 'status': ?status, 'error': ?e.error});
   }
 
   Future<void> dispose() async {
@@ -265,4 +280,16 @@ class SyncEngine {
     _periodicTimer?.cancel();
     await _insertSub?.cancel();
   }
+}
+
+/// An outbox item the server refused and the engine dropped.
+class SyncRejectedException implements Exception {
+  SyncRejectedException(this.kind, String? error, this.status)
+      : error = error == null || error.length <= 100 ? error : error.substring(0, 100);
+  final String kind;
+  final String? error;
+  final int? status;
+
+  @override
+  String toString() => 'SyncRejectedException($kind${status == null ? '' : ' $status'}: ${error ?? 'no reason'})';
 }
