@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../components/pop_background.dart';
+import '../../l10n/locale_text.dart';
 import '../../router.dart';
 import '../../theme/clay.dart';
 import '../../theme/jw_background.dart';
@@ -150,7 +151,7 @@ class JwEyebrow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.fromLTRB(8, top, 8, 12),
-        child: Semantics(header: true, child: Text(text.toUpperCase(), style: context.jw.text.eyebrow.copyWith(fontSize: 13))),
+        child: Semantics(header: true, child: Text(upperCaseFor(context, text), style: context.jw.text.eyebrow.copyWith(fontSize: 13))),
       );
 }
 

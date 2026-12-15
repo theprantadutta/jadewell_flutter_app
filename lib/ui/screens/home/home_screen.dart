@@ -13,6 +13,7 @@ import '../../../state/data_providers.dart';
 import '../../../state/platform_providers.dart';
 import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../l10n/locale_text.dart';
 import '../../router.dart';
 import '../../theme/clay.dart';
 import '../../theme/jw_background.dart';
@@ -575,7 +576,7 @@ class _StartHereCard extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(l.homeStartHere.toUpperCase(), style: jw.text.eyebrow.copyWith(color: fill.on, fontSize: 13)),
+                  Text(upperCaseFor(context, l.homeStartHere), style: jw.text.eyebrow.copyWith(color: fill.on, fontSize: 13)),
                   const SizedBox(height: 6),
                   Text(LayoutLabels.layoutName(l, info), style: jw.text.h1.copyWith(fontSize: 30, height: 1.15, color: fill.on)),
                   const SizedBox(height: 2),

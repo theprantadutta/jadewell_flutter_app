@@ -13,19 +13,23 @@ export 'jw_palette.dart';
 ///
 /// Every style carries `textPrimary`; use `copyWith(color: …)` for others.
 /// Mono styles (num*) use JetBrains Mono with tabular figures and −0.02em.
+///
+/// UI styles fall back to Noto Sans Arabic for Arabic glyphs. With [tracked]
+/// false (the Arabic UI) they carry no letter spacing: Arabic is cursive, and
+/// spacing between its glyphs breaks the joins.
 @immutable
 class JwTextStyles {
-  JwTextStyles(JwColors c)
-    : display = _ui(40, 44, FontWeight.w700, -0.02, c.textPrimary),
-      h1 = _ui(28, 32, FontWeight.w700, -0.02, c.textPrimary),
-      h2 = _ui(26, 29, FontWeight.w700, -0.02, c.textPrimary),
-      h3 = _ui(19, 24, FontWeight.w700, -0.01, c.textPrimary),
-      title = _ui(21, 23, FontWeight.w700, -0.01, c.textPrimary),
+  JwTextStyles(JwColors c, {bool tracked = true})
+    : display = _ui(40, 44, FontWeight.w700, tracked ? -0.02 : 0, c.textPrimary),
+      h1 = _ui(28, 32, FontWeight.w700, tracked ? -0.02 : 0, c.textPrimary),
+      h2 = _ui(26, 29, FontWeight.w700, tracked ? -0.02 : 0, c.textPrimary),
+      h3 = _ui(19, 24, FontWeight.w700, tracked ? -0.01 : 0, c.textPrimary),
+      title = _ui(21, 23, FontWeight.w700, tracked ? -0.01 : 0, c.textPrimary),
       body = _ui(15, 22, FontWeight.w400, 0, c.textPrimary),
       callout = _ui(14, 19, FontWeight.w500, 0, c.textPrimary),
       button = _ui(16, 20, FontWeight.w700, 0, c.textPrimary),
       caption = _ui(12.5, 16, FontWeight.w500, 0, c.textMuted),
-      eyebrow = _ui(12, 14, FontWeight.w700, 0.14, c.textMuted),
+      eyebrow = _ui(12, 14, FontWeight.w700, tracked ? 0.14 : 0, c.textMuted),
       numXl = mono(52, FontWeight.w700, c.textPrimary),
       numL = mono(24, FontWeight.w700, c.textPrimary),
       numM = mono(15, FontWeight.w600, c.textPrimary),
@@ -58,6 +62,7 @@ class JwTextStyles {
   static TextStyle _ui(double size, double lh, FontWeight w, double em, Color color) =>
       TextStyle(
         fontFamily: JwFonts.ui,
+        fontFamilyFallback: const [JwFonts.arabic],
         fontSize: size,
         height: lh / size,
         fontWeight: w,
@@ -120,12 +125,22 @@ class JwRadii {
 /// `context.jw`.
 @immutable
 class JwTheme extends ThemeExtension<JwTheme> {
-  JwTheme._(this.brightness, this.colors) : text = JwTextStyles(colors);
+  JwTheme._(this.brightness, this.colors, {bool tracked = true}) : text = JwTextStyles(colors, tracked: tracked);
 
   static final JwTheme light = JwTheme._(Brightness.light, JwColors.light);
   static final JwTheme dark = JwTheme._(Brightness.dark, JwColors.dark);
 
-  static JwTheme forBrightness(Brightness b) => b == Brightness.dark ? dark : light;
+  /// The Arabic UI's themes: same colours, text without letter spacing.
+  static final JwTheme lightCursive = JwTheme._(Brightness.light, JwColors.light, tracked: false);
+  static final JwTheme darkCursive = JwTheme._(Brightness.dark, JwColors.dark, tracked: false);
+
+  /// The theme for [b]; [cursive] for a cursive script (Arabic).
+  static JwTheme forBrightness(Brightness b, {bool cursive = false}) => cursive
+      ? (b == Brightness.dark ? darkCursive : lightCursive)
+      : (b == Brightness.dark ? dark : light);
+
+  /// Whether text in [locale] is a cursive script that must not be tracked.
+  static bool isCursive(Locale? locale) => locale?.languageCode == 'ar';
 
   /// The nearest [JwTheme]; falls back to the light theme.
   static JwTheme of(BuildContext context) =>
@@ -255,9 +270,10 @@ extension JwThemeContext on BuildContext {
 }
 
 /// The app [ThemeData] for [brightness], with [JwTheme] attached, bundled
-/// fonts and no ink splashes (clay presses instead).
-ThemeData buildJwThemeData(Brightness brightness) {
-  final jw = JwTheme.forBrightness(brightness);
+/// fonts and no ink splashes (clay presses instead). [cursive] drops letter
+/// spacing for Arabic ([JwTheme.isCursive]).
+ThemeData buildJwThemeData(Brightness brightness, {bool cursive = false}) {
+  final jw = JwTheme.forBrightness(brightness, cursive: cursive);
   final c = jw.colors;
   final t = jw.text;
   final scheme = ColorScheme(
@@ -282,6 +298,7 @@ ThemeData buildJwThemeData(Brightness brightness) {
     brightness: brightness,
     colorScheme: scheme,
     fontFamily: JwFonts.ui,
+    fontFamilyFallback: const [JwFonts.arabic],
     scaffoldBackgroundColor: c.surface,
     canvasColor: c.surface,
     splashFactory: NoSplash.splashFactory,

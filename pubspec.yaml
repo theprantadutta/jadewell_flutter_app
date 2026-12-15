@@ -128,3 +128,11 @@ flutter:
           weight: 700
         - asset: assets/fonts/NotoSansSC-Black.ttf
           weight: 900
+    # Arabic UI text (Outfit is Latin only): the fallback family of every UI
+    # style, subset to the Arabic blocks. 500 renders as 400 and 600 as 700.
+    - family: NotoSansArabic
+      fonts:
+        - asset: assets/fonts/NotoSansArabic-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/NotoSansArabic-Bold.ttf
+          weight: 700

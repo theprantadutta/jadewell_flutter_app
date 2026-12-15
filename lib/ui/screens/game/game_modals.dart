@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../l10n/locale_text.dart';
 import '../../theme/clay.dart';
 import '../../theme/jw_theme.dart';
 import '../../theme/jw_tokens.dart';
@@ -38,7 +39,7 @@ class PausedCard extends StatelessWidget {
             children: [
               const Center(child: GameIconWell(icon: JwIcons.pause, fill: JwFill.yellow)),
               const SizedBox(height: 14),
-              Text(l.gamePausedEyebrow.toUpperCase(), textAlign: TextAlign.center, style: jw.text.eyebrow),
+              Text(upperCaseFor(context, l.gamePausedEyebrow), textAlign: TextAlign.center, style: jw.text.eyebrow),
               const SizedBox(height: 4),
               Text(time, textAlign: TextAlign.center, style: jw.text.numXl.copyWith(fontSize: 52, height: 1.2)),
               const SizedBox(height: 4),

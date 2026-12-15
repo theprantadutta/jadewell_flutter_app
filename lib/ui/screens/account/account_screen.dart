@@ -15,6 +15,7 @@ import '../../../state/platform_providers.dart';
 import '../../../state/session_controller.dart';
 import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../l10n/locale_text.dart';
 import '../../router.dart';
 import '../../theme/clay.dart';
 import '../../theme/jw_theme.dart';
@@ -530,7 +531,7 @@ class FriendCodeRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(l.friendCodeLabel.toUpperCase(), style: jw.text.eyebrow.copyWith(fontSize: 11)),
+                  Text(upperCaseFor(context, l.friendCodeLabel), style: jw.text.eyebrow.copyWith(fontSize: 11)),
                   const SizedBox(height: 2),
                   Semantics(
                     label: l.friendCodeSemantics(code.split('').join(' ')),

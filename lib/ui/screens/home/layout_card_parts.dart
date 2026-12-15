@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../components/components.dart';
+import '../../l10n/locale_text.dart';
 import '../../theme/clay.dart';
 import '../../theme/jw_theme.dart';
 import '../../theme/jw_tokens.dart';
@@ -157,8 +158,8 @@ class NewPill extends StatelessWidget {
           child: Center(
             widthFactor: 1,
             child: Text(
-              label.toUpperCase(),
-              style: jw.text.caption.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: fill.on, letterSpacing: 0.4),
+              upperCaseFor(context, label),
+              style: jw.text.caption.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: fill.on, letterSpacing: trackingFor(context, 0.4)),
             ),
           ),
         ),

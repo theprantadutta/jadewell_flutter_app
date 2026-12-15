@@ -14,6 +14,10 @@ abstract final class JwFonts {
   /// Weights 700 and 900.
   static const glyph = 'NotoSansSC';
 
+  /// Arabic UI text: the fallback of every [ui] style (Outfit has no Arabic
+  /// glyphs). Weights 400 and 700, subset to the Arabic blocks.
+  static const arabic = 'NotoSansArabic';
+
   /// Asset paths, used by tests to load the real fonts.
   static const assets = <String, List<String>>{
     ui: [
@@ -31,6 +35,10 @@ abstract final class JwFonts {
       'assets/fonts/NotoSansSC-Bold.ttf',
       'assets/fonts/NotoSansSC-Black.ttf',
     ],
+    arabic: [
+      'assets/fonts/NotoSansArabic-Regular.ttf',
+      'assets/fonts/NotoSansArabic-Bold.ttf',
+    ],
   };
 }
 
@@ -45,5 +53,6 @@ void registerFontLicenses() {
     yield const LicenseEntryWithLineBreaks(['Outfit'], outfitOflText);
     yield const LicenseEntryWithLineBreaks(['JetBrains Mono'], jetBrainsMonoOflText);
     yield const LicenseEntryWithLineBreaks(['Noto Sans SC'], notoSansScOflText);
+    yield const LicenseEntryWithLineBreaks(['Noto Sans Arabic'], notoSansArabicOflText);
   });
 }

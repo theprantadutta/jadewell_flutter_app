@@ -13,6 +13,7 @@ import '../../../state/data_providers.dart';
 import '../../../state/platform_providers.dart';
 import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../l10n/locale_text.dart';
 import '../../router.dart';
 import '../../theme/clay.dart';
 import '../../theme/jw_background.dart';
@@ -240,9 +241,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
                             Text(l.appName, style: jw.text.display.copyWith(fontSize: 40, height: 1.1)),
                             const SizedBox(height: 12),
                             Text(
-                              l.splashSubtitle.toUpperCase(),
+                              upperCaseFor(context, l.splashSubtitle),
                               textAlign: TextAlign.center,
-                              style: jw.text.eyebrow.copyWith(fontSize: 13, letterSpacing: 13 * 0.22, color: jw.textMuted),
+                              style: jw.text.eyebrow.copyWith(fontSize: 13, letterSpacing: trackingFor(context, 13 * 0.22), color: jw.textMuted),
                             ),
                           ],
                         ),

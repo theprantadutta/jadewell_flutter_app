@@ -76,7 +76,7 @@ class _JadewellAppState extends ConsumerState<JadewellApp> {
       builder: (context, child) {
         // UI text follows the OS scale up to 130% (DESIGN_SYSTEM §3).
         final mq = MediaQuery.of(context);
-        return MediaQuery(
+        final content = MediaQuery(
           data: mq.copyWith(textScaler: mq.textScaler.clamp(maxScaleFactor: 1.3)),
           // A transparent Material above every route gives all text (splash,
           // custom-painted screens, overlays) a DefaultTextStyle, so nothing
@@ -94,6 +94,9 @@ class _JadewellAppState extends ConsumerState<JadewellApp> {
             ),
           ),
         );
+        // Arabic: the same theme without letter spacing (cursive joins).
+        if (!JwTheme.isCursive(Localizations.maybeLocaleOf(context))) return content;
+        return Theme(data: buildJwThemeData(Theme.of(context).brightness, cursive: true), child: content);
       },
     );
   }
