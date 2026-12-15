@@ -178,6 +178,20 @@ void main() {
       ..didReplace(newRoute: route('home'), oldRoute: home);
     expect(rec.screens, ['home', 'game', 'home']);
   });
+
+  test('AnalyticsRouteObserver names legal screens by document', () {
+    final rec = _Recorder();
+    final obs = AnalyticsRouteObserver(rec);
+    PageRouteBuilder<void> route(String name, [Object? args]) => PageRouteBuilder<void>(
+        pageBuilder: (_, _, _) => const SizedBox(), settings: RouteSettings(name: name, arguments: args));
+    final settings = route('settings');
+    obs
+      ..didPush(settings, null)
+      ..didPush(route('legal', {'doc': 'privacy'}), settings)
+      ..didPush(route('legal', {'doc': 'terms'}), settings)
+      ..didPush(route('legal'), settings);
+    expect(rec.screens, ['settings', 'legal_privacy', 'legal_terms', 'legal']);
+  });
 }
 
 enum _Mode { daily }
