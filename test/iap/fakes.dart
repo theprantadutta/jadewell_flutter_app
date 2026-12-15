@@ -13,13 +13,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// A scriptable store.
 class FakeStore implements StoreAdapter {
-  FakeStore({this.platform = 'android', this.connects = true, this.price = r'$1.99'});
+  FakeStore({this.platform = 'android', this.connects = true, this.price = r'$0.99', this.plusPrice = r'$2.99'});
 
   @override
   final String platform;
   bool connects;
   Object? connectError;
+
+  /// Remove ads' price; null = the store doesn't know the product.
   String? price;
+
+  /// Plus' price; null = the store doesn't know the product.
+  String? plusPrice;
   List<StorePurchase> owned = [];
 
   /// What requestPurchase does (default: nothing; the test emits events).
@@ -50,7 +55,12 @@ class FakeStore implements StoreAdapter {
   }
 
   @override
-  Future<String?> fetchPrice(String productId) async => price;
+  Future<List<StoreProduct>> fetchProducts(List<String> productIds) async => [
+        if (price != null && productIds.contains(ProductIds.removeAds))
+          StoreProduct(id: ProductIds.removeAds, price: price!, priceMicros: 990000, currency: 'USD'),
+        if (plusPrice != null && productIds.contains(ProductIds.plus))
+          StoreProduct(id: ProductIds.plus, price: plusPrice!, priceMicros: 2990000, currency: 'USD'),
+      ];
 
   @override
   Future<void> requestPurchase(String productId, {String? accountId}) async {
@@ -72,13 +82,14 @@ class FakeStore implements StoreAdapter {
 }
 
 StorePurchase androidPurchase({
+  String productId = ProductIds.removeAds,
   String token = 'tok-1',
   StorePurchaseState state = StorePurchaseState.purchased,
   bool acknowledged = false,
   DateTime? at,
 }) =>
     StorePurchase(
-      productId: ProductIds.removeAds,
+      productId: productId,
       state: state,
       platform: 'android',
       purchaseToken: token,
@@ -87,8 +98,9 @@ StorePurchase androidPurchase({
       purchasedAt: at,
     );
 
-StorePurchase iosPurchase({String tx = '2000001', DateTime? at}) => StorePurchase(
-      productId: ProductIds.removeAds,
+StorePurchase iosPurchase({String tx = '2000001', DateTime? at, String productId = ProductIds.removeAds}) =>
+    StorePurchase(
+      productId: productId,
       state: StorePurchaseState.purchased,
       platform: 'ios',
       transactionId: tx,
@@ -111,13 +123,14 @@ class FakeBackend {
         return http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
       });
 
-  void verifyReturns(String state, {bool removeAds = true, int status = 200}) => routes['/purchases/verify'] = (
+  void verifyReturns(String state, {bool removeAds = true, bool plus = false, int status = 200}) =>
+      routes['/purchases/verify'] = (
         status,
         {
           'valid': state == 'verified',
           'product_id': ProductIds.removeAds,
           'state': state,
-          'entitlements': {'remove_ads': removeAds},
+          'entitlements': {'remove_ads': removeAds, 'plus': plus},
         }
       );
 }
@@ -159,12 +172,13 @@ class RecordingAnalytics implements AnalyticsService {
 
 /// A [PurchaseService] whose status the test drives.
 class FakePurchaseService implements PurchaseService {
-  FakePurchaseService([this._current = const StoreReady(r'$1.99')]);
+  FakePurchaseService([this._current = readyBoth]);
 
   StoreStatus _current;
   final _changes = StreamController<StoreStatus>.broadcast();
   RestoreOutcome restoreResult = RestoreOutcome.nothingToRestore;
-  int buys = 0;
+  final bought = <String>[];
+  int get buys => bought.length;
   int restores = 0;
 
   void set(StoreStatus s) {
@@ -186,7 +200,7 @@ class FakePurchaseService implements PurchaseService {
   Future<void> init() async {}
 
   @override
-  Future<void> buyRemoveAds() async => buys++;
+  Future<void> buy(String productId) async => bought.add(productId);
 
   @override
   Future<RestoreOutcome> restore() async {
@@ -203,3 +217,8 @@ class FakePurchaseService implements PurchaseService {
   @override
   Future<void> dispose() async {}
 }
+
+const removeAdsProduct = StoreProduct(id: ProductIds.removeAds, price: r'$0.99', priceMicros: 990000, currency: 'USD');
+const plusProduct = StoreProduct(id: ProductIds.plus, price: r'$2.99', priceMicros: 2990000, currency: 'USD');
+const bothProducts = {ProductIds.removeAds: removeAdsProduct, ProductIds.plus: plusProduct};
+const readyBoth = StoreReady(products: bothProducts);

@@ -39,8 +39,21 @@ class SettingsScreen extends ConsumerWidget {
     final s = ref.watch(settingsProvider).value ?? const AppSettings();
     final session = ref.watch(sessionProvider).value;
     // The entitlement is the truth; the ad service's flag mirrors it.
-    final adsRemoved = ref.watch(entitlementProvider).removeAds || ref.watch(adServiceProvider).adsRemoved;
-    final removeAdsPrice = ref.watch(removeAdsPriceProvider); // null while the store has nothing to sell
+    final owned = ref.watch(entitlementProvider);
+    final adsRemoved = owned.adsRemoved || ref.watch(adServiceProvider).adsRemoved;
+    // The cheapest product still to buy (Plus once Remove ads is owned);
+    // null while the store sells nothing more.
+    final offerPrice = ref.watch(lowestOfferPriceProvider);
+    final String? rowValue;
+    if (owned.plus) {
+      rowValue = l.storePurchased;
+    } else if (owned.adsRemoved) {
+      rowValue = offerPrice ?? l.storePurchased; // the Plus upgrade, when on sale
+    } else if (adsRemoved) {
+      rowValue = l.storePurchased; // the ad service says ads are off (demo builds)
+    } else {
+      rowValue = offerPrice;
+    }
     final ads = ref.watch(adServiceProvider);
     final version = ref.watch(appVersionProvider).value;
     final display = ref.watch(displayServiceProvider);
@@ -243,11 +256,11 @@ class SettingsScreen extends ConsumerWidget {
                 icon: JwIcons.bag,
                 badgeFill: JwFill.yellow,
                 title: l.settingsRemoveAds,
-                value: adsRemoved ? l.storePurchased : removeAdsPrice,
-                monoValue: !adsRemoved,
+                value: rowValue,
+                monoValue: rowValue == offerPrice && offerPrice != null,
                 chevron: true,
                 onHaptic: haptic,
-                onTap: () => context.push(AppRoutes.store),
+                onTap: () => context.push(AppRoutes.storeFrom('settings')),
               ),
               JwListRow(
                 icon: JwIcons.trash,

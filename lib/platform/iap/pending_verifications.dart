@@ -51,25 +51,40 @@ class PendingVerification {
 
 /// Where the verify-later queue lives. Device-only, so SharedPreferences
 /// (ARCHITECTURE §3); purchases never go through the sync outbox.
+///
+/// It also keeps the products whose payment is still pending (product id →
+/// when it was first seen), so "Payment pending" survives a restart instead
+/// of the Buy button coming back while the store is still waiting for cash.
 abstract interface class PendingVerificationStore {
   Future<List<PendingVerification>> load();
   Future<void> save(List<PendingVerification> entries);
+
+  Future<Map<String, DateTime>> loadPendingPayments();
+  Future<void> savePendingPayments(Map<String, DateTime> pending);
 }
 
 class MemoryPendingVerificationStore implements PendingVerificationStore {
   List<PendingVerification> entries = [];
+  Map<String, DateTime> pendingPayments = {};
 
   @override
   Future<List<PendingVerification>> load() async => List.of(entries);
 
   @override
   Future<void> save(List<PendingVerification> entries) async => this.entries = List.of(entries);
+
+  @override
+  Future<Map<String, DateTime>> loadPendingPayments() async => Map.of(pendingPayments);
+
+  @override
+  Future<void> savePendingPayments(Map<String, DateTime> pending) async => pendingPayments = Map.of(pending);
 }
 
 class PrefsPendingVerificationStore implements PendingVerificationStore {
   PrefsPendingVerificationStore(this._prefs);
 
   static const key = 'iap_pending_verifications';
+  static const paymentsKey = 'iap_pending_payments';
   final SharedPreferences _prefs;
 
   @override
@@ -89,4 +104,23 @@ class PrefsPendingVerificationStore implements PendingVerificationStore {
   @override
   Future<void> save(List<PendingVerification> entries) =>
       _prefs.setStringList(key, [for (final e in entries) jsonEncode(e.toJson())]);
+
+  @override
+  Future<Map<String, DateTime>> loadPendingPayments() async {
+    final raw = _prefs.getString(paymentsKey);
+    if (raw == null) return {};
+    try {
+      return {
+        for (final e in (jsonDecode(raw) as Map<String, dynamic>).entries)
+          e.key: DateTime.fromMillisecondsSinceEpoch((e.value as num).toInt(), isUtc: true),
+      };
+    } on Object {
+      return {};
+    }
+  }
+
+  @override
+  Future<void> savePendingPayments(Map<String, DateTime> pending) => pending.isEmpty
+      ? _prefs.remove(paymentsKey)
+      : _prefs.setString(paymentsKey, jsonEncode({for (final e in pending.entries) e.key: e.value.millisecondsSinceEpoch}));
 }

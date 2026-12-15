@@ -5,7 +5,7 @@ import '../tables.dart';
 
 part 'entitlements_dao.g.dart';
 
-/// Remove-ads entitlement (local trust when offline). Used by the IAP layer.
+/// Remove ads and Plus entitlements (local trust when offline). Used by the IAP layer.
 @DriftAccessor(tables: [EntitlementsTable])
 class EntitlementsDao extends DatabaseAccessor<AppDatabase> with _$EntitlementsDaoMixin {
   EntitlementsDao(super.attachedDatabase);
@@ -15,6 +15,7 @@ class EntitlementsDao extends DatabaseAccessor<AppDatabase> with _$EntitlementsD
 
   Future<EntitlementsRow?> read() => select(entitlementsTable).getSingleOrNull();
 
+  /// Writes the Remove ads flag; the Plus columns are left as they are.
   Future<void> setRemoveAds(bool value, {required String source, DateTime? verifiedAt}) =>
       into(entitlementsTable).insertOnConflictUpdate(
         EntitlementsTableCompanion.insert(
@@ -22,6 +23,17 @@ class EntitlementsDao extends DatabaseAccessor<AppDatabase> with _$EntitlementsD
           removeAds: Value(value),
           source: Value(source),
           verifiedAt: Value(verifiedAt),
+        ),
+      );
+
+  /// Writes the Plus flag; the Remove ads columns are left as they are.
+  Future<void> setPlus(bool value, {required String source, DateTime? verifiedAt}) =>
+      into(entitlementsTable).insertOnConflictUpdate(
+        EntitlementsTableCompanion.insert(
+          id: const Value(0),
+          plus: Value(value),
+          source: Value(source),
+          plusVerifiedAt: Value(verifiedAt),
         ),
       );
 

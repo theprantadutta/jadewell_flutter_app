@@ -68,7 +68,9 @@ class DiagnosticsBridge {
   void _attach() {
     _subs
       ..add(_container.listen<Entitlement>(entitlementProvider, (_, next) {
-        _crash.setKey(CrashKeys.adsRemoved, next.removeAds);
+        _crash
+          ..setKey(CrashKeys.adsRemoved, next.adsRemoved)
+          ..setKey(CrashKeys.plus, next.plus);
       }, fireImmediately: true))
       ..add(_container.listen<AsyncValue<BackendSession>>(sessionProvider, (_, next) {
         final identity = next.value?.identity;

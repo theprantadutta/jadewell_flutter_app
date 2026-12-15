@@ -77,15 +77,19 @@ class RecordingAnalytics implements AnalyticsService {
 }
 
 class InstantAdService implements AdService {
-  InstantAdService({this.reward = true});
+  InstantAdService({this.reward = true, this.plus = false});
   final bool reward;
   final shown = <RewardedPlacement>[];
   @override
-  bool get adsRemoved => false;
+  bool get adsRemoved => plus;
+  @override
+  bool plus;
   @override
   Future<void> init() async {}
   @override
   void setAdsRemoved(bool removed) {}
+  @override
+  void setPlus(bool plus) => this.plus = plus;
   @override
   bool get privacyOptionsRequired => false;
   @override

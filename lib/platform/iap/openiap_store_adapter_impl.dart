@@ -33,13 +33,23 @@ class OpenIapStoreAdapter implements StoreAdapter {
   }
 
   @override
-  Future<String?> fetchPrice(String productId) async {
-    final products = await _iap.fetchProducts<Product>(skus: [productId], type: ProductQueryType.InApp);
+  Future<List<StoreProduct>> fetchProducts(List<String> productIds) async {
+    final products = await _iap.fetchProducts<Product>(skus: productIds, type: ProductQueryType.InApp);
+    final out = <StoreProduct>[];
     for (final p in products) {
-      if (p.id == productId && p.displayPrice.isNotEmpty) return p.displayPrice;
-      debugPrint('iap: store returned an unusable product (id: ${p.id}, price: "${p.displayPrice}")');
+      if (productIds.contains(p.id) && p.displayPrice.isNotEmpty) {
+        final price = p.price;
+        out.add(StoreProduct(
+          id: p.id,
+          price: p.displayPrice,
+          priceMicros: price == null || !price.isFinite || price <= 0 ? null : (price * 1000000).round(),
+          currency: p.currency.isEmpty ? null : p.currency.toUpperCase(),
+        ));
+      } else {
+        debugPrint('iap: store returned an unusable product (id: ${p.id}, price: "${p.displayPrice}")');
+      }
     }
-    return null;
+    return out;
   }
 
   @override

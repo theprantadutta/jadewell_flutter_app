@@ -135,7 +135,7 @@ void main() {
     testWidgets('signed in: mentions Restore; Delete deletes, goes home and confirms', (tester) async {
       final fake = await pump(tester, const BackendSession(identity: googleIdentity, user: testUser));
       await openDialog(tester);
-      expect(find.textContaining('use Restore on the Remove ads screen'), findsOneWidget);
+      expect(find.textContaining('use Restore purchase on the Remove ads & Plus screen'), findsOneWidget);
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
       expect(fake.calls, contains('deleteAccount'));

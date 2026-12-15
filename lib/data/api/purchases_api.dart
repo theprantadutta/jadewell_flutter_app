@@ -12,6 +12,8 @@ class PurchaseReceipt {
     this.purchaseToken,
     this.transactionId,
     this.signedTransaction,
+    this.priceMicros,
+    this.currency,
   });
 
   factory PurchaseReceipt.fromJson(Map<String, dynamic> j) => PurchaseReceipt(
@@ -20,6 +22,8 @@ class PurchaseReceipt {
         purchaseToken: j['purchase_token'] as String?,
         transactionId: j['transaction_id'] as String?,
         signedTransaction: j['signed_transaction'] as String?,
+        priceMicros: (j['price_micros'] as num?)?.toInt(),
+        currency: j['currency'] as String?,
       );
 
   /// `android` or `ios`.
@@ -35,6 +39,14 @@ class PurchaseReceipt {
   /// iOS only: the JWS the backend verifies against Apple's certificates.
   final String? signedTransaction;
 
+  /// The price the store showed for the product, in micros (Play Billing
+  /// `priceAmountMicros`), and its ISO 4217 [currency]. Optional: Play's
+  /// purchase record has no price, so the backend's revenue figures need it
+  /// from the client; Apple's signed transaction carries its own (the store
+  /// always wins). Sent only when known.
+  final int? priceMicros;
+  final String? currency;
+
   /// Stable key for de-duplicating the same purchase across replays.
   String get key => purchaseToken ?? transactionId ?? signedTransaction ?? productId;
 
@@ -44,14 +56,30 @@ class PurchaseReceipt {
         'purchase_token': purchaseToken,
         'transaction_id': transactionId,
         'signed_transaction': signedTransaction,
+        'price_micros': ?priceMicros,
+        'currency': ?currency,
       };
 }
 
 /// The backend's verdict on one receipt.
 enum ReceiptState { verified, pending, refunded, invalid }
 
+/// The account's entitlements as the backend reports them. `removeAds` is
+/// true for every Plus owner too (Plus implies it).
+class ServerEntitlements {
+  const ServerEntitlements({required this.removeAds, this.plus = false});
+
+  factory ServerEntitlements.fromJson(Map<String, dynamic> j) =>
+      ServerEntitlements(removeAds: j['remove_ads'] as bool, plus: j['plus'] as bool? ?? false);
+
+  final bool removeAds;
+  final bool plus;
+
+  bool get any => removeAds || plus;
+}
+
 class VerifyResponse {
-  const VerifyResponse({required this.valid, required this.state, this.removeAds});
+  const VerifyResponse({required this.valid, required this.state, this.entitlements});
 
   factory VerifyResponse.fromJson(Map<String, dynamic> j) {
     final ent = j['entitlements'];
@@ -59,15 +87,15 @@ class VerifyResponse {
       valid: j['valid'] as bool? ?? false,
       state: ReceiptState.values.asNameMap()[j['state'] as String? ?? ''] ??
           ((j['valid'] as bool? ?? false) ? ReceiptState.verified : ReceiptState.invalid),
-      removeAds: ent is Map ? ent['remove_ads'] as bool? : null,
+      entitlements: ent is Map<String, dynamic> && ent['remove_ads'] is bool ? ServerEntitlements.fromJson(ent) : null,
     );
   }
 
   final bool valid;
   final ReceiptState state;
 
-  /// The account's remove-ads entitlement after this verify, when sent.
-  final bool? removeAds;
+  /// The account's entitlements after this verify, when sent.
+  final ServerEntitlements? entitlements;
 }
 
 /// `/purchases/*` (backend contract in docs/IAP.md). Every call returns an
@@ -81,20 +109,21 @@ class PurchasesApi {
   Future<ApiResult<VerifyResponse>> verify(PurchaseReceipt receipt) async =>
       _parse(await _client.post('/purchases/verify', body: receipt.toJson()), VerifyResponse.fromJson);
 
-  /// Remove-ads entitlement after the server re-checked [receipts].
-  Future<ApiResult<bool>> restore(String platform, List<PurchaseReceipt> receipts) async => _parse(
+  /// The account's entitlements after the server re-checked [receipts].
+  Future<ApiResult<ServerEntitlements>> restore(String platform, List<PurchaseReceipt> receipts) async => _parse(
         await _client.post('/purchases/restore', body: {
           'platform': platform,
           'purchases': [for (final r in receipts) r.toJson()],
         }),
-        _removeAds,
+        _entitlements,
       );
 
   /// The signed-in account's entitlements (e.g. after signing in on a new device).
-  Future<ApiResult<bool>> entitlements() async => _parse(await _client.get('/purchases/entitlements'), _removeAds);
+  Future<ApiResult<ServerEntitlements>> entitlements() async =>
+      _parse(await _client.get('/purchases/entitlements'), _entitlements);
 
-  static bool _removeAds(Map<String, dynamic> j) =>
-      (j['entitlements'] as Map<String, dynamic>)['remove_ads'] as bool;
+  static ServerEntitlements _entitlements(Map<String, dynamic> j) =>
+      ServerEntitlements.fromJson(j['entitlements'] as Map<String, dynamic>);
 
   static ApiResult<T> _parse<T>(ApiResult<Map<String, dynamic>> raw, T Function(Map<String, dynamic>) parse) {
     if (!raw.isSuccess) return ApiResult.failed(raw.failure!, statusCode: raw.statusCode, message: raw.message);

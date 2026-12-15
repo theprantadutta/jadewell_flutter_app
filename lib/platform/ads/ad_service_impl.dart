@@ -74,6 +74,7 @@ class AdServiceImpl implements AdService {
   bool _consentUpdating = false;
   bool _privacyOptionsRequired = false;
   bool _adsRemoved = false;
+  bool _plus = false;
 
   AdGateCounters _counters = const AdGateCounters();
   bool _countersLoaded = false;
@@ -149,6 +150,31 @@ class AdServiceImpl implements AdService {
   }
 
   @override
+  bool get plus => _plus;
+
+  @override
+  void setPlus(bool plus) => _plus = plus;
+
+  /// Plus: the reward without an ad. Hints + shuffles keep the per-board
+  /// cap (the board plays exactly as hard as with videos); nothing counts
+  /// toward the daily ad cap, and no ad event is logged (callers log the
+  /// reward with `plus`).
+  bool _grantPlus(String placement, {required bool boardScoped}) {
+    if (boardScoped && _rewardedThisBoard >= rules.rewardedPerBoard) {
+      _log(AnalyticsEvents.adGate, {
+        'trigger': 'opt_in',
+        'reason': AdGateReason.cap,
+        'scope': 'board',
+        'placement': placement,
+        'plus': 1,
+      });
+      return false;
+    }
+    if (boardScoped) _rewardedThisBoard++;
+    return true;
+  }
+
+  @override
   bool get privacyOptionsRequired => _privacyOptionsRequired;
 
   @override
@@ -192,12 +218,13 @@ class AdServiceImpl implements AdService {
   }
 
   @override
-  bool isRewardedReady(RewardedPlacement placement) => _adsEnabled && _fresh(AdFormat.rewarded) != null;
+  bool isRewardedReady(RewardedPlacement placement) => _plus || _adsEnabled && _fresh(AdFormat.rewarded) != null;
 
   @override
   Future<bool> showRewarded(RewardedPlacement placement) async {
     final name = _snake(placement.name);
     final boardScoped = placement == RewardedPlacement.hint || placement == RewardedPlacement.shuffle;
+    if (_plus) return _grantPlus(name, boardScoped: boardScoped);
     if (_capped(name, boardScoped: boardScoped)) return false;
     if (!await _readyForOnDemand()) {
       _logUnavailable(name, _notReadyReason());
@@ -223,6 +250,7 @@ class AdServiceImpl implements AdService {
   @override
   Future<bool> showRewardedInterstitial(RewardedInterstitialPlacement placement) async {
     final name = _snake(placement.name);
+    if (_plus) return _grantPlus(name, boardScoped: false);
     if (_capped(name, boardScoped: false)) return false;
     if (!await _readyForOnDemand()) {
       _logUnavailable(name, _notReadyReason());

@@ -11,7 +11,7 @@ import 'data_providers.dart';
 import 'platform_providers.dart';
 import 'session_controller.dart';
 
-export '../data/repositories/entitlement_repository.dart' show Entitlement;
+export '../data/repositories/entitlement_repository.dart' show Entitlement, EntitlementKind;
 
 // ---- wiring (main.dart overrides the defaults) ----
 
@@ -32,7 +32,8 @@ final purchaseServiceProvider = Provider<PurchaseService>((ref) => const Unavail
 
 /// What the player owns, synchronously (`Entitlement.none` until the local
 /// row has loaded, a few ms after start). The ad service follows
-/// `removeAds` through [startPurchases]; anything else can `ref.watch` it.
+/// `adsRemoved` and `plus` through [startPurchases]; anything else can
+/// `ref.watch` it.
 final entitlementProvider = NotifierProvider<EntitlementController, Entitlement>(EntitlementController.new);
 
 class EntitlementController extends Notifier<Entitlement> {
@@ -47,8 +48,32 @@ class EntitlementController extends Notifier<Entitlement> {
 /// The Store's status (price, purchasing, verifying, …).
 final storeStatusProvider = StreamProvider<StoreStatus>((ref) => ref.watch(purchaseServiceProvider).status);
 
-/// The localized Remove ads price, or null while the store has none to sell.
-final removeAdsPriceProvider = Provider<String?>((ref) => ref.watch(storeStatusProvider).value?.price);
+/// The cheapest product the player could still buy, by its store price
+/// (Settings shows it next to "Remove ads & Plus"). Null while the store
+/// sells nothing the player doesn't already own. With Remove ads owned that
+/// is Plus (the upgrade).
+final lowestOfferPriceProvider = Provider<String?>((ref) {
+  final products = ref.watch(storeStatusProvider).value?.products ?? const <String, StoreProduct>{};
+  final owned = ref.watch(entitlementProvider);
+  final offers = [
+    for (final p in products.values)
+      if (p.id == ProductIds.plus ? !owned.plus : !owned.adsRemoved) p,
+  ];
+  if (offers.isEmpty) return null;
+  // Remove ads is the cheaper product by design; compare micros when known.
+  offers.sort((a, b) {
+    final am = a.priceMicros, bm = b.priceMicros;
+    if (am != null && bm != null && a.currency == b.currency) return am.compareTo(bm);
+    return a.id == ProductIds.removeAds ? -1 : (b.id == ProductIds.removeAds ? 1 : 0);
+  });
+  return offers.first.price;
+});
+
+/// The localized Plus price, or null while the store doesn't sell it (the
+/// "Get Plus" links hide then).
+final plusPriceProvider = Provider<String?>(
+  (ref) => ref.watch(storeStatusProvider).value?.priceOf(ProductIds.plus),
+);
 
 // ---- start-up ----
 
@@ -59,7 +84,7 @@ final removeAdsPriceProvider = Provider<String?>((ref) => ref.watch(storeStatusP
 ///   unfinished transactions, a stuck "Verifying…");
 /// * whenever the backend session is online for a (new) user, merges that
 ///   account's server entitlements and retries pending verifications;
-/// * feeds `entitlementProvider.removeAds` into the ad service.
+/// * feeds `entitlementProvider` into the ad service (`adsRemoved`, `plus`).
 void startPurchases(ProviderContainer container) {
   final service = container.read(purchaseServiceProvider);
   unawaited(service.init());
@@ -73,7 +98,11 @@ void startPurchases(ProviderContainer container) {
 
   container.listen<Entitlement>(
     entitlementProvider,
-    (_, e) => container.read(adServiceProvider).setAdsRemoved(e.removeAds),
+    (_, e) {
+      container.read(adServiceProvider)
+        ..setAdsRemoved(e.adsRemoved)
+        ..setPlus(e.plus);
+    },
     fireImmediately: true,
   );
 }

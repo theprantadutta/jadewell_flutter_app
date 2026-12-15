@@ -1,95 +1,150 @@
 import 'dart:async';
 
-/// Store product ids (both stores use the same id).
+import '../../data/repositories/entitlement_repository.dart' show EntitlementKind;
+
+export '../../data/repositories/entitlement_repository.dart' show EntitlementKind;
+
+/// Store product ids (both stores use the same ids). Both are non-consumable
+/// one-time purchases (docs/IAP.md).
 abstract final class ProductIds {
   static const prefix = 'com.pranta.jadewell.';
   static const removeAds = '${prefix}remove_ads';
+  static const plus = '${prefix}plus';
 
-  static const all = [removeAds];
+  static const all = [removeAds, plus];
 
   /// `com.pranta.jadewell.remove_ads` → `remove_ads` (analytics, logs).
   static String stripPrefix(String id) => id.startsWith(prefix) ? id.substring(prefix.length) : id;
 
   static String withPrefix(String id) => id.startsWith(prefix) ? id : '$prefix$id';
+
+  /// The entitlement a product grants, or null for an id we don't sell.
+  static EntitlementKind? kindOf(String id) => switch (id) {
+        removeAds => EntitlementKind.removeAds,
+        plus => EntitlementKind.plus,
+        _ => null,
+      };
+
+  static String idOf(EntitlementKind kind) => switch (kind) {
+        EntitlementKind.removeAds => removeAds,
+        EntitlementKind.plus => plus,
+      };
 }
 
-/// What the Store screen shows. Emitted by [PurchaseService.status].
-sealed class StoreStatus {
-  const StoreStatus();
+/// A product the store offers right now, with its localized price.
+class StoreProduct {
+  const StoreProduct({required this.id, required this.price, this.priceMicros, this.currency});
 
-  /// The localized price once the store returned the product.
-  String? get price => null;
+  final String id;
+
+  /// The store's own localized price string ("\$2.99", "2,99 €"). Shown as is.
+  final String price;
+
+  /// The same price in micros of [currency] (analytics revenue, the
+  /// backend's price fields). Null when the store didn't say.
+  final int? priceMicros;
+
+  /// ISO 4217 code, upper case.
+  final String? currency;
+
+  /// [priceMicros] as a decimal amount (GA4 `value`).
+  double? get value => priceMicros == null ? null : priceMicros! / 1000000;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StoreProduct &&
+      other.id == id &&
+      other.price == price &&
+      other.priceMicros == priceMicros &&
+      other.currency == currency;
+
+  @override
+  int get hashCode => Object.hash(id, price, priceMicros, currency);
+}
+
+/// What the Store screen shows. Emitted by [PurchaseService.status]. Every
+/// status carries the [products] the store sells right now and the products
+/// with a [pending] payment, so the screen can show both cards whatever is
+/// happening to one of them.
+sealed class StoreStatus {
+  const StoreStatus({this.products = const {}, this.pending = const {}});
+
+  /// Sellable products by id (only those the store returned with a price).
+  final Map<String, StoreProduct> products;
+
+  /// Product ids whose payment has not cleared yet (cash, carrier billing,
+  /// parental approval). Nothing is granted for them until it does.
+  final Set<String> pending;
+
+  /// The localized price of [productId], or null when the store doesn't sell it.
+  String? priceOf(String productId) => products[productId]?.price;
+
+  /// The product this status is about (purchasing / verifying / purchased /
+  /// error); null for the idle statuses.
+  String? get productId => null;
 }
 
 /// Billing is not available here (no Play Store, sideloaded build, simulator
 /// without StoreKit config, or the connection failed). "Not available yet".
 class StoreUnavailable extends StoreStatus {
-  const StoreUnavailable();
+  const StoreUnavailable({super.pending});
 }
 
-/// The store answered but does not know the product (not created in the
+/// The store answered but knows neither product (not created in the
 /// console yet). Shown exactly like [StoreUnavailable].
 class StoreProductMissing extends StoreStatus {
-  const StoreProductMissing();
+  const StoreProductMissing({super.pending});
 }
 
-/// Connecting / fetching the product.
+/// Connecting / fetching the products.
 class StoreLoading extends StoreStatus {
   const StoreLoading();
 }
 
-/// Ready to buy.
+/// Ready to buy whatever is in [products].
 class StoreReady extends StoreStatus {
-  const StoreReady(this.price);
-  @override
-  final String price;
+  const StoreReady({required super.products, super.pending});
 }
 
-/// The store's purchase sheet is up.
+/// The store's purchase sheet is up for [productId].
 class StorePurchasing extends StoreStatus {
-  const StorePurchasing(this.price);
+  const StorePurchasing(this.productId, {super.products, super.pending});
   @override
-  final String? price;
+  final String productId;
 }
 
-/// The store confirmed payment; our backend is checking the receipt.
+/// The store confirmed payment for [productId]; our backend is checking the receipt.
 class StoreVerifying extends StoreStatus {
-  const StoreVerifying(this.price);
+  const StoreVerifying(this.productId, {super.products, super.pending});
   @override
-  final String? price;
+  final String productId;
 }
 
-/// The store accepted the order but the payment has not cleared (cash,
-/// carrier billing, parental approval). Nothing is granted until it does.
-class StorePending extends StoreStatus {
-  const StorePending(this.price);
-  @override
-  final String? price;
-}
-
-/// Owned. [restored] when it came from Restore rather than a new purchase.
+/// [productId] is owned. [restored] when it came from Restore / a resume
+/// rather than a purchase made just now (no celebration then).
 class StorePurchased extends StoreStatus {
-  const StorePurchased({this.restored = false, this.price});
-  final bool restored;
+  const StorePurchased(this.productId, {this.restored = false, super.products, super.pending});
   @override
-  final String? price;
+  final String? productId;
+  final bool restored;
 }
 
 /// A purchase or restore failed. [code] is a short machine code (analytics).
 class StoreError extends StoreStatus {
-  const StoreError(this.code, {this.price});
+  const StoreError(this.code, {this.productId, super.products, super.pending});
   final String code;
   @override
-  final String? price;
+  final String? productId;
 }
 
 /// What a restore found.
 enum RestoreOutcome { restored, nothingToRestore, unavailable, failed }
 
-/// In-app purchases (Remove ads). Implementations: [UnavailablePurchaseService]
-/// (default, tests) and `PurchaseServiceImpl` (flutter_inapp_purchase).
+/// In-app purchases (Remove ads, Jadewell Plus). Implementations:
+/// [UnavailablePurchaseService] (default, tests) and `PurchaseServiceImpl`
+/// (flutter_inapp_purchase).
 abstract interface class PurchaseService {
-  /// Connects to the store and fetches the product. Never throws; never
+  /// Connects to the store and fetches the products. Never throws; never
   /// blocks start-up (call it unawaited).
   Future<void> init();
 
@@ -97,8 +152,9 @@ abstract interface class PurchaseService {
   Stream<StoreStatus> get status;
   StoreStatus get current;
 
-  /// Opens the store sheet. The outcome arrives on [status].
-  Future<void> buyRemoveAds();
+  /// Opens the store sheet for [productId] (one of [ProductIds.all]). The
+  /// outcome arrives on [status].
+  Future<void> buy(String productId);
 
   /// Restore purchases (iOS requires a visible button; Android too).
   Future<RestoreOutcome> restore();
@@ -128,7 +184,7 @@ class UnavailablePurchaseService implements PurchaseService {
   StoreStatus get current => const StoreUnavailable();
 
   @override
-  Future<void> buyRemoveAds() async {}
+  Future<void> buy(String productId) async {}
 
   @override
   Future<RestoreOutcome> restore() async => RestoreOutcome.unavailable;
@@ -215,8 +271,9 @@ abstract interface class StoreAdapter {
   /// True when billing is available.
   Future<bool> connect();
 
-  /// The localized price, or null when the store doesn't know [productId].
-  Future<String?> fetchPrice(String productId);
+  /// The products of [productIds] the store sells, with their localized
+  /// prices. A product the store doesn't know is left out.
+  Future<List<StoreProduct>> fetchProducts(List<String> productIds);
 
   /// Launches the store sheet. Throws [StoreFailure] on a synchronous refusal.
   Future<void> requestPurchase(String productId, {String? accountId});

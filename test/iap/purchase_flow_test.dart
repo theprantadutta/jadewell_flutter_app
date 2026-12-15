@@ -56,19 +56,34 @@ void main() {
   Future<void> settle() => pumpEventQueue(times: 50);
 
   group('store availability', () {
-    test('ready with the localized price from the store', () async {
+    test('ready with both localized prices from the store', () async {
       final s = build();
-      store.price = '1,99 €';
+      store.price = '0,99 €';
       await s.init();
-      expect(s.current, isA<StoreReady>().having((r) => r.price, 'price', '1,99 €'));
+      expect(s.current, isA<StoreReady>());
+      expect(s.current.priceOf(ProductIds.removeAds), '0,99 €');
+      expect(s.current.priceOf(ProductIds.plus), r'$2.99');
+    });
+
+    test('only one product in the store: that one is sold, the other is not', () async {
+      final s = build();
+      store.price = null;
+      await s.init();
+      expect(s.current, isA<StoreReady>());
+      expect(s.current.products.keys, [ProductIds.plus]);
+      await s.buy(ProductIds.removeAds);
+      expect(store.requested, isEmpty);
+      await s.buy(ProductIds.plus);
+      expect(store.requested, [ProductIds.plus]);
     });
 
     test('product not in the store yet → productMissing, buying does nothing', () async {
       final s = build();
       store.price = null;
+      store.plusPrice = null;
       await s.init();
       expect(s.current, isA<StoreProductMissing>());
-      await s.buyRemoveAds();
+      await s.buy(ProductIds.removeAds);
       expect(store.requested, isEmpty);
       expect(analytics.names, isNot(contains(AnalyticsEvents.iapStart)));
     });
@@ -89,9 +104,10 @@ void main() {
     test('a product created later is picked up on resume', () async {
       final s = build();
       store.price = null;
+      store.plusPrice = null;
       await s.init();
       expect(s.current, isA<StoreProductMissing>());
-      store.price = r'$1.99';
+      store.price = r'$0.99';
       await s.reconcile();
       expect(s.current, isA<StoreReady>());
     });
@@ -102,7 +118,7 @@ void main() {
       final s = build();
       backend.verifyReturns('verified');
       await s.init();
-      await s.buyRemoveAds();
+      await s.buy(ProductIds.removeAds);
       expect(s.current, isA<StorePurchasing>());
 
       store.emit(androidPurchase(at: t0));
@@ -121,15 +137,24 @@ void main() {
         'purchase_token': 'tok-1',
         'transaction_id': null,
         'signed_transaction': null,
+        'price_micros': 990000,
+        'currency': 'USD',
       });
       expect(analytics.names, containsAllInOrder([AnalyticsEvents.iapStart, AnalyticsEvents.iapSuccess]));
+      expect(analytics.events.firstWhere((e) => e.$1 == AnalyticsEvents.iapStart).$2, {'product': 'remove_ads'});
+      expect(analytics.events.firstWhere((e) => e.$1 == AnalyticsEvents.iapSuccess).$2, {
+        'product': 'remove_ads',
+        'verified': 1,
+        'value': 0.99,
+        'currency': 'USD',
+      });
     });
 
     test('iOS sends the transaction id and signed transaction', () async {
       final s = build(platform: 'ios');
       backend.verifyReturns('verified');
       await s.init();
-      await s.buyRemoveAds();
+      await s.buy(ProductIds.removeAds);
       store.emit(iosPurchase());
       await settle();
       expect(backend.lastBody('/purchases/verify'), {
@@ -138,6 +163,8 @@ void main() {
         'purchase_token': null,
         'transaction_id': '2000001',
         'signed_transaction': 'jws.2000001',
+        'price_micros': 990000,
+        'currency': 'USD',
       });
       expect(store.finished, ['2000001']);
     });
@@ -145,14 +172,14 @@ void main() {
     test('404 (backend not deployed): granted locally, verify later, acknowledged by the 2-day deadline', () async {
       final s = build(); // no /purchases/verify route → 404
       await s.init();
-      await s.buyRemoveAds();
+      await s.buy(ProductIds.removeAds);
       final purchase = androidPurchase(at: t0);
       store.emit(purchase);
       await settle();
 
       expect(s.current, isA<StorePurchased>());
       expect((await entitlements.read()).removeAds, isTrue);
-      expect((await entitlements.read()).isVerified, isFalse);
+      expect((await entitlements.read()).isVerifiedFor(EntitlementKind.removeAds), isFalse);
       expect(store.finished, isEmpty, reason: 'not acknowledged before verification');
       expect(pending.entries.single.key, 'tok-1');
       expect(pending.entries.single.purchasedAt, t0);
@@ -175,7 +202,7 @@ void main() {
       backend.verifyReturns('verified');
       store.owned = [androidPurchase(at: t0, acknowledged: true)];
       await s.reconcile();
-      expect((await entitlements.read()).isVerified, isTrue);
+      expect((await entitlements.read()).isVerifiedFor(EntitlementKind.removeAds), isTrue);
       expect(pending.entries, isEmpty);
       expect(store.finished, ['tok-1'], reason: 'already acknowledged, not again');
     });
@@ -184,7 +211,7 @@ void main() {
       final s = build();
       hasSession = false;
       await s.init();
-      await s.buyRemoveAds();
+      await s.buy(ProductIds.removeAds);
       store.emit(androidPurchase(at: t0));
       await settle();
       expect(backend.count('/purchases/verify'), 0);
@@ -197,18 +224,20 @@ void main() {
       backend.routes['/purchases/entitlements'] = (200, {'entitlements': {'remove_ads': false}});
       await s.onSessionChanged('user-1');
       expect(pending.entries, isEmpty);
-      expect((await entitlements.read()).isVerified, isTrue);
+      expect((await entitlements.read()).isVerifiedFor(EntitlementKind.removeAds), isTrue);
     });
 
     test('pending payment: shown, nothing granted or finished until PURCHASED', () async {
       final s = build();
       backend.verifyReturns('verified');
       await s.init();
-      await s.buyRemoveAds();
+      await s.buy(ProductIds.removeAds);
       store.emit(androidPurchase(state: StorePurchaseState.pending));
       await settle();
 
-      expect(s.current, isA<StorePending>());
+      expect(s.current, isA<StoreReady>());
+      expect(s.current.pending, {ProductIds.removeAds});
+      expect(pending.pendingPayments.keys, [ProductIds.removeAds], reason: 'remembered across restarts');
       expect((await entitlements.read()).removeAds, isFalse);
       expect(store.finished, isEmpty);
       expect(analytics.names, contains(AnalyticsEvents.iapPending));
@@ -217,13 +246,40 @@ void main() {
       await settle();
       expect((await entitlements.read()).removeAds, isTrue);
       expect(s.current, isA<StorePurchased>().having((p) => p.restored, 'restored', false));
+      expect(s.current.pending, isEmpty);
+      expect(pending.pendingPayments, isEmpty);
+    });
+
+    test('a pending payment survives a restart, and Play dropping it clears it', () async {
+      pending.pendingPayments = {ProductIds.plus: t0};
+      var s = build();
+      store.owned = [androidPurchase(productId: ProductIds.plus, state: StorePurchaseState.pending, at: t0)];
+      await s.init();
+      expect(s.current.pending, {ProductIds.plus}, reason: 'Play still lists it as pending');
+
+      // Next launch: Play no longer lists it (cancelled): forgotten.
+      await s.dispose();
+      s = build();
+      await s.init();
+      expect(s.current.pending, isEmpty);
+      expect(pending.pendingPayments, isEmpty);
+    });
+
+    test('a remembered pending payment expires after 3 days (iOS Ask to Buy is never listed)', () async {
+      pending.pendingPayments = {ProductIds.plus: t0};
+      final s = build(platform: 'ios');
+      await s.init();
+      expect(s.current.pending, {ProductIds.plus});
+      now = t0.add(const Duration(days: 3, minutes: 1));
+      await s.reconcile();
+      expect(s.current.pending, isEmpty);
     });
 
     test('cancel is silent: back to ready, nothing granted', () async {
       final s = build();
       await s.init();
       store.onRequest = (_) => throw const StoreFailure(StoreErrorKind.cancelled, code: 'user_cancelled');
-      await s.buyRemoveAds();
+      await s.buy(ProductIds.removeAds);
       await settle();
       expect(s.current, isA<StoreReady>());
       expect(statuses.whereType<StoreError>(), isEmpty);
@@ -239,12 +295,13 @@ void main() {
     test('a store error shows error with retry and logs the code only', () async {
       final s = build();
       await s.init();
-      await s.buyRemoveAds();
+      await s.buy(ProductIds.removeAds);
       store.fail(const StoreFailure(StoreErrorKind.other, code: 'network_error'));
       await settle();
-      expect(s.current, isA<StoreError>().having((e) => e.price, 'price', r'$1.99'));
+      expect(s.current, isA<StoreError>().having((e) => e.productId, 'productId', ProductIds.removeAds));
+      expect(s.current.priceOf(ProductIds.removeAds), r'$0.99');
       expect(analytics.events.last.$1, AnalyticsEvents.iapError);
-      expect(analytics.events.last.$2, {'code': 'network_error'});
+      expect(analytics.events.last.$2, {'code': 'network_error', 'product': 'remove_ads'});
     });
 
     test('already owned is treated as a restore', () async {
@@ -253,7 +310,7 @@ void main() {
       await s.init();
       store.owned = [androidPurchase(acknowledged: true)];
       store.onRequest = (_) => throw const StoreFailure(StoreErrorKind.alreadyOwned, code: 'already_owned');
-      await s.buyRemoveAds();
+      await s.buy(ProductIds.removeAds);
       await settle();
       expect((await entitlements.read()).removeAds, isTrue);
       expect(s.current, isA<StorePurchased>().having((p) => p.restored, 'restored', true));
@@ -264,7 +321,7 @@ void main() {
       final s = build();
       backend.routes['/purchases/verify'] = (422, {'error': 'invalid purchase token'});
       await s.init();
-      await s.buyRemoveAds();
+      await s.buy(ProductIds.removeAds);
       store.emit(androidPurchase());
       await settle();
       expect((await entitlements.read()).removeAds, isFalse);
@@ -277,7 +334,7 @@ void main() {
       final s = build(platform: 'ios');
       backend.verifyReturns('invalid', removeAds: false);
       await s.init();
-      await s.buyRemoveAds();
+      await s.buy(ProductIds.removeAds);
       store.emit(iosPurchase());
       await settle();
       expect((await entitlements.read()).removeAds, isFalse);
@@ -286,7 +343,7 @@ void main() {
 
     test('refunded revokes even a verified entitlement', () async {
       final s = build();
-      await entitlements.markVerified(at: t0);
+      await entitlements.markVerified(EntitlementKind.removeAds, at: t0);
       await pending.save([PendingVerification(receipt: const PurchaseReceipt(platform: 'android', productId: ProductIds.removeAds, purchaseToken: 'tok-1'), purchasedAt: t0)]);
       backend.verifyReturns('refunded', removeAds: false);
       await s.init();
@@ -297,7 +354,7 @@ void main() {
     test('resume with no store event clears a stuck purchasing spinner', () async {
       final s = build();
       await s.init();
-      await s.buyRemoveAds();
+      await s.buy(ProductIds.removeAds);
       expect(s.current, isA<StorePurchasing>());
       await s.reconcile();
       await Future<void>.delayed(const Duration(milliseconds: 40));
@@ -322,7 +379,7 @@ void main() {
       await s.init();
       store.owned = [androidPurchase()];
       expect(await s.restore(), RestoreOutcome.restored);
-      expect((await entitlements.read()).isVerified, isTrue);
+      expect((await entitlements.read()).isVerifiedFor(EntitlementKind.removeAds), isTrue);
       expect((await entitlements.read()).source, 'server');
       expect(store.finished, ['tok-1']);
       expect(s.current, isA<StorePurchased>().having((p) => p.restored, 'restored', true));
@@ -330,9 +387,12 @@ void main() {
 
     test('restore on a new platform comes from the account', () async {
       final s = build(platform: 'ios');
-      backend.routes['/purchases/restore'] = (200, {'entitlements': {'remove_ads': true}});
+      backend.routes['/purchases/restore'] = (200, {'entitlements': {'remove_ads': true, 'plus': true}});
       await s.init();
       expect(await s.restore(), RestoreOutcome.restored);
+      final e = await entitlements.read();
+      expect(e.plus, isTrue);
+      expect(e.adsRemoved, isTrue);
     });
 
     test('signing in merges the account entitlements; 404 changes nothing', () async {
@@ -344,7 +404,7 @@ void main() {
       backend.routes['/purchases/entitlements'] = (200, {'entitlements': {'remove_ads': true}});
       await s.onSessionChanged('user-2');
       expect((await entitlements.read()).removeAds, isTrue);
-      expect((await entitlements.read()).isVerified, isTrue);
+      expect((await entitlements.read()).isVerifiedFor(EntitlementKind.removeAds), isTrue);
 
       // Same user again: no second fetch.
       final before = backend.count('/purchases/entitlements');
@@ -354,12 +414,112 @@ void main() {
 
     test('a replayed, verified, acknowledged purchase costs no request', () async {
       final s = build();
-      await entitlements.markVerified(at: t0);
+      await entitlements.markVerified(EntitlementKind.removeAds, at: t0);
       await s.init();
       store.owned = [androidPurchase(acknowledged: true)];
       await s.reconcile();
       expect(backend.count('/purchases/verify'), 0);
       expect(store.finished, isEmpty);
+    });
+  });
+
+  group('plus', () {
+    test('buying Plus: verified with its own price, granted as Plus (which removes ads)', () async {
+      final s = build();
+      backend.verifyReturns('verified', plus: true);
+      await s.init();
+      await s.buy(ProductIds.plus);
+      expect(s.current, isA<StorePurchasing>().having((p) => p.productId, 'productId', ProductIds.plus));
+      store.emit(androidPurchase(productId: ProductIds.plus, token: 'tok-plus', at: t0));
+      await settle();
+
+      final e = await entitlements.read();
+      expect(e.plus, isTrue);
+      expect(e.removeAds, isFalse);
+      expect(e.adsRemoved, isTrue);
+      expect(e.isVerifiedFor(EntitlementKind.plus), isTrue);
+      expect(store.finished, ['tok-plus']);
+      expect(s.current, isA<StorePurchased>().having((p) => p.productId, 'productId', ProductIds.plus));
+      expect(backend.lastBody('/purchases/verify')!['product_id'], ProductIds.plus);
+      expect(backend.lastBody('/purchases/verify')!['price_micros'], 2990000);
+      expect(analytics.events.firstWhere((e) => e.$1 == AnalyticsEvents.iapSuccess).$2, {
+        'product': 'plus',
+        'verified': 1,
+        'value': 2.99,
+        'currency': 'USD',
+      });
+    });
+
+    test('owning Remove ads still allows buying Plus; owning Plus blocks both', () async {
+      final s = build();
+      await entitlements.markVerified(EntitlementKind.removeAds, at: t0);
+      await s.init();
+      await s.buy(ProductIds.removeAds);
+      expect(store.requested, isEmpty, reason: 'already owned');
+      await s.buy(ProductIds.plus);
+      expect(store.requested, [ProductIds.plus]);
+      store.fail(const StoreFailure(StoreErrorKind.cancelled, productId: ProductIds.plus));
+      await settle();
+      expect(analytics.events.lastWhere((e) => e.$1 == AnalyticsEvents.iapCancel).$2, {'product': 'plus'});
+
+      await entitlements.markVerified(EntitlementKind.plus, at: t0);
+      await s.buy(ProductIds.plus);
+      await s.buy(ProductIds.removeAds);
+      expect(store.requested, [ProductIds.plus]);
+    });
+
+    test('an invalid Plus receipt revokes Plus only', () async {
+      final s = build();
+      await entitlements.markVerified(EntitlementKind.removeAds, at: t0);
+      backend.routes['/purchases/verify'] = (422, {'error': 'invalid purchase token'});
+      await s.init();
+      await s.buy(ProductIds.plus);
+      store.emit(androidPurchase(productId: ProductIds.plus, token: 'tok-plus'));
+      await settle();
+      final e = await entitlements.read();
+      expect(e.plus, isFalse);
+      expect(e.removeAds, isTrue);
+      expect(s.current, isA<StoreError>().having((e) => e.productId, 'productId', ProductIds.plus));
+    });
+
+    test('restore picks up both products', () async {
+      final s = build();
+      backend.verifyReturns('verified');
+      await s.init();
+      store.owned = [
+        androidPurchase(token: 'tok-1'),
+        androidPurchase(productId: ProductIds.plus, token: 'tok-plus'),
+      ];
+      expect(await s.restore(), RestoreOutcome.restored);
+      final e = await entitlements.read();
+      expect(e.removeAds && e.plus, isTrue);
+      expect(store.finished, containsAll(['tok-1', 'tok-plus']));
+    });
+
+    test('signing in merges Plus from the account', () async {
+      final s = build();
+      backend.routes['/purchases/entitlements'] = (200, {'entitlements': {'remove_ads': true, 'plus': true}});
+      await s.init();
+      await s.onSessionChanged('user-1');
+      final e = await entitlements.read();
+      expect(e.plus, isTrue);
+      expect(e.isVerifiedFor(EntitlementKind.plus), isTrue);
+    });
+
+    test('a queued Plus receipt (verify later) is retried and verified as Plus', () async {
+      final s = build(); // 404
+      await s.init();
+      await s.buy(ProductIds.plus);
+      store.emit(androidPurchase(productId: ProductIds.plus, token: 'tok-plus', at: t0));
+      await settle();
+      expect((await entitlements.read()).plus, isTrue);
+      expect(pending.entries.single.receipt.priceMicros, 2990000);
+
+      backend.verifyReturns('verified', plus: true);
+      store.owned = [];
+      await s.reconcile();
+      expect((await entitlements.read()).isVerifiedFor(EntitlementKind.plus), isTrue);
+      expect(pending.entries, isEmpty);
     });
   });
 

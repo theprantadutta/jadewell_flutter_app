@@ -14,7 +14,8 @@ abstract interface class AnalyticsService {
 /// custom dimension in GA4 (docs/ANALYTICS.md).
 abstract final class AnalyticsUserProperties {
   static const account = 'account'; // guest, google, apple, other
-  static const adsRemoved = 'ads_removed'; // 0, 1
+  static const adsRemoved = 'ads_removed'; // 0, 1 (Remove ads or Plus)
+  static const plus = 'plus'; // 0, 1
   static const onboardingDone = 'onboarding_done'; // 0, 1
   static const theme = 'theme'; // system, light, dark
   static const reminders = 'reminders'; // on, off, blocked
@@ -48,7 +49,7 @@ abstract final class AnalyticsEvents {
   static const secondChance = 'second_chance';
 
   // Funnels around offers and dead ends (docs/ANALYTICS.md).
-  static const rewardOffer = 'reward_offer'; // layout_id?, kind, result (shown / accepted / declined / unavailable)
+  static const rewardOffer = 'reward_offer'; // layout_id?, kind, result (shown / accepted / declined / unavailable / plus)
   static const noMovesChoice = 'no_moves_choice'; // layout_id, choice, source, tiles_left
   static const streakLost = 'streak_lost'; // streak (the length lost)
   static const rateTap = 'rate_tap'; // result (opened / failed)
@@ -63,14 +64,16 @@ abstract final class AnalyticsEvents {
   static const reminderScheduled = 'reminder_scheduled'; // hours_ahead, variant
   static const reminderOpen = 'reminder_open'; // day, variant
 
-  // Remove ads (IAP). iap_error carries a short `code` only.
-  static const iapView = 'iap_view';
-  static const iapStart = 'iap_start';
-  static const iapSuccess = 'iap_success';
-  static const iapCancel = 'iap_cancel';
-  static const iapPending = 'iap_pending';
+  // Remove ads and Plus (IAP, docs/IAP.md). `product` is `remove_ads` / `plus`;
+  // iap_error carries a short `code`; no tokens or ids.
+  static const iapView = 'iap_view'; // source, state (ready / unavailable / owned)
+  static const iapStart = 'iap_start'; // product
+  static const iapSuccess = 'iap_success'; // product, verified, value, currency
+  static const iapCancel = 'iap_cancel'; // product
+  static const iapPending = 'iap_pending'; // product
+  static const iapDismiss = 'iap_dismiss'; // source, selected: the Store screen closed without buying
   static const iapRestore = 'iap_restore';
-  static const iapError = 'iap_error';
+  static const iapError = 'iap_error'; // code, product
 
   // Ads (docs/ADS.md). `ad_reward` is reserved by Firebase, hence the prefix.
   static const adGate = 'ad_gate'; // trigger, reason: every gate decision

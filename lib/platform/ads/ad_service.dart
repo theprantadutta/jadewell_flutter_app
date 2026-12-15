@@ -16,8 +16,18 @@ abstract interface class AdService {
   /// automatic rewarded interstitials stop; opt-in rewarded stays).
   bool get adsRemoved;
 
-  /// Fed from the Remove ads entitlement (the IAP layer).
+  /// Fed from the entitlements (the IAP layer): true with Remove ads or Plus.
   void setAdsRemoved(bool removed);
+
+  /// True once the player owns Jadewell Plus: every rewarded placement
+  /// grants its reward at once, without an ad ([showRewarded] and
+  /// [showRewardedInterstitial] complete true immediately). The per-board
+  /// cap on hints + shuffles still applies (same difficulty as with
+  /// videos); the daily ad cap does not (no ad is shown). docs/ADS.md.
+  bool get plus;
+
+  /// Fed from the Plus entitlement (the IAP layer).
+  void setPlus(bool plus);
 
   /// UMP says a privacy options entry point must be offered (Settings shows
   /// "Ad privacy choices" only then).
@@ -33,7 +43,8 @@ abstract interface class AdService {
   bool isRewardedReady(RewardedPlacement placement);
 
   /// Shows a rewarded ad. Completes true ONLY if the SDK's reward callback
-  /// fired (never on open). Callers grant the reward themselves.
+  /// fired (never on open), or at once with [plus]. Callers grant the reward
+  /// themselves.
   Future<bool> showRewarded(RewardedPlacement placement);
 
   Future<bool> showRewardedInterstitial(RewardedInterstitialPlacement placement);
@@ -48,10 +59,16 @@ abstract interface class AdService {
 
 /// Debug stand-in: rewarded ads "play" for 600 ms and always reward.
 class FakeAdService implements AdService {
-  FakeAdService({this.adsRemoved = false, this.privacyOptionsRequired = true});
+  FakeAdService({this.adsRemoved = false, this.plus = false, this.privacyOptionsRequired = true});
 
   @override
   bool adsRemoved;
+
+  @override
+  bool plus;
+
+  /// Placements granted through [plus] (no "video" played).
+  final plusGrants = <Object>[];
 
   @override
   bool privacyOptionsRequired;
@@ -66,6 +83,9 @@ class FakeAdService implements AdService {
   void setAdsRemoved(bool removed) => adsRemoved = removed;
 
   @override
+  void setPlus(bool plus) => this.plus = plus;
+
+  @override
   Future<void> showPrivacyOptions() async => privacyOptionsShown++;
 
   @override
@@ -76,12 +96,20 @@ class FakeAdService implements AdService {
 
   @override
   Future<bool> showRewarded(RewardedPlacement placement) async {
+    if (plus) {
+      plusGrants.add(placement);
+      return true;
+    }
     await Future<void>.delayed(const Duration(milliseconds: 600));
     return true;
   }
 
   @override
   Future<bool> showRewardedInterstitial(RewardedInterstitialPlacement placement) async {
+    if (plus) {
+      plusGrants.add(placement);
+      return true;
+    }
     await Future<void>.delayed(const Duration(milliseconds: 600));
     return true;
   }

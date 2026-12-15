@@ -28,12 +28,19 @@ void main() {
   late RecordingAnalytics analytics;
   late _Haptics haptics;
 
+  final t0 = DateTime.utc(2026, 12, 15);
+  const removeAdsOwned = Entitlement(removeAds: true, source: 'play');
+  const plusOwned = Entitlement(plus: true, source: 'play');
+  const onlyPlus = StoreReady(products: {ProductIds.plus: plusProduct});
+  const onlyRemoveAds = StoreReady(products: {ProductIds.removeAds: removeAdsProduct});
+
   Future<void> pump(
     WidgetTester tester,
     StoreStatus status, {
     Entitlement owned = Entitlement.none,
     Size size = const Size(390, 844),
     Brightness brightness = Brightness.light,
+    String source = 'settings',
   }) async {
     service = FakePurchaseService(status);
     entitlements = MemoryEntitlementRepository(owned);
@@ -41,7 +48,7 @@ void main() {
     haptics = _Haptics();
     await pumpScreen(
       tester,
-      const StoreScreen(),
+      StoreScreen(source: source),
       size: size,
       brightness: brightness,
       overrides: [
@@ -56,38 +63,81 @@ void main() {
 
   Future<void> drainToasts(WidgetTester tester) => tester.pump(const Duration(seconds: 4));
 
-  testWidgets('ready: hero, benefits, the store price and restore', (tester) async {
-    await pump(tester, const StoreReady('1,99 €'));
-    expect(find.text('Play without interruptions'), findsOneWidget);
-    expect(find.text('No ads between boards'), findsOneWidget);
-    expect(find.text('1,99 €'), findsOneWidget);
-    expect(find.text('Restore'), findsOneWidget);
-    expect(analytics.names, [AnalyticsEvents.iapView]);
+  Finder cta() => find.byKey(const ValueKey('store-cta'));
+  Finder card(String name) => find.byKey(ValueKey('store-offer-$name'));
+  Map<String, Object> params(String event) => analytics.events.lastWhere((e) => e.$1 == event).$2;
 
-    await tester.tap(find.text('1,99 €'));
+  testWidgets('ready: value first, two cards with Plus pre-selected, CTA follows the selection', (tester) async {
+    await pump(tester, readyBoth);
+    expect(find.text('Play without interruptions'), findsOneWidget);
+    expect(find.text('Jadewell Plus'), findsOneWidget);
+    expect(find.text('Remove ads'), findsOneWidget);
+    expect(find.text('Best value'), findsOneWidget);
+    expect(find.text(r'$2.99'), findsWidgets);
+    expect(find.text(r'$0.99'), findsOneWidget);
+    expect(find.text('Restore purchase'), findsOneWidget);
+    expect(find.text('One-time purchase. No subscription, nothing renews.'), findsOneWidget);
+    expect(find.text('Not now'), findsOneWidget);
+    expect(find.text('Get Plus'), findsOneWidget);
+    expect(params(AnalyticsEvents.iapView), {'source': 'settings', 'state': 'ready'});
+
+    await tester.tap(cta());
     await tester.pump();
-    expect(service.buys, 1);
+    expect(service.bought, [ProductIds.plus]);
+
+    await tester.ensureVisible(card('remove_ads'));
+    await tester.pump();
+    await tester.tap(card('remove_ads'));
+    await tester.pump();
+    expect(find.text('Get Plus'), findsNothing);
+    // The card title and the CTA label.
+    expect(find.text('Remove ads'), findsNWidgets(2));
+    await tester.tap(cta());
+    await tester.pump();
+    expect(service.bought, [ProductIds.plus, ProductIds.removeAds]);
   });
 
-  testWidgets('fine print links to the terms and refund policy', (tester) async {
-    await pump(tester, const StoreReady(r'$1.99'));
+  testWidgets('fine print links to the terms, privacy and refund policy', (tester) async {
+    await pump(tester, readyBoth);
     await tester.scrollUntilVisible(find.text('Refund policy'), 200);
     expect(find.text('Terms of use'), findsOneWidget);
+    expect(find.text('Privacy policy'), findsOneWidget);
     await tester.tap(find.text('Refund policy'));
     await tester.pumpAndSettle();
     expect(find.text('route:/legal/refund'), findsOneWidget);
+  });
+
+  testWidgets('Not now closes and logs iap_dismiss with the selection', (tester) async {
+    await pump(tester, readyBoth, source: 'cleared');
+    await tester.ensureVisible(card('remove_ads'));
+    await tester.pump();
+    await tester.tap(card('remove_ads'));
+    await tester.pump();
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(params(AnalyticsEvents.iapDismiss), {'source': 'cleared', 'selected': 'remove_ads'});
+    expect(params(AnalyticsEvents.iapView), {'source': 'cleared', 'state': 'ready'});
+  });
+
+  testWidgets('only one product in the store: only that card', (tester) async {
+    await pump(tester, onlyRemoveAds);
+    expect(find.text('Jadewell Plus'), findsNothing);
+    expect(card('remove_ads'), findsOneWidget);
+    await tester.tap(cta());
+    await tester.pump();
+    expect(service.bought, [ProductIds.removeAds]);
   });
 
   testWidgets('not available yet: calm card, no price, restore still offered', (tester) async {
     await pump(tester, const StoreProductMissing());
     expect(find.text('Not available yet'), findsOneWidget);
     expect(find.textContaining('Check back soon'), findsOneWidget);
-    expect(find.text(r'$1.99'), findsNothing);
-    expect(find.text('Remove ads'), findsNothing);
-    expect(find.text('Restore'), findsOneWidget);
+    expect(cta(), findsNothing);
+    expect(find.text('Restore purchase'), findsOneWidget);
+    expect(params(AnalyticsEvents.iapView), {'source': 'settings', 'state': 'unavailable'});
 
     service.restoreResult = RestoreOutcome.unavailable;
-    await tester.tap(find.text('Restore'));
+    await tester.tap(find.text('Restore purchase'));
     await tester.pump();
     await tester.pump();
     expect(find.text("Purchases aren't available right now"), findsOneWidget);
@@ -102,103 +152,148 @@ void main() {
   testWidgets('loading and purchasing show a spinner, verifying says so', (tester) async {
     await pump(tester, const StoreLoading());
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(analytics.names, isNot(contains(AnalyticsEvents.iapView)), reason: 'logged once the store answers');
 
-    service.set(const StorePurchasing(r'$1.99'));
+    service.set(const StorePurchasing(ProductIds.plus, products: bothProducts));
+    await tester.pump();
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text(r'$1.99'), findsNothing);
+    expect(analytics.names, contains(AnalyticsEvents.iapView));
 
-    service.set(const StoreVerifying(r'$1.99'));
+    service.set(const StoreVerifying(ProductIds.plus, products: bothProducts));
+    await tester.pump();
     await tester.pump();
     expect(find.text('Verifying purchase…'), findsOneWidget);
     await tester.tap(find.text('Verifying purchase…'));
+    await tester.ensureVisible(card('remove_ads'));
     await tester.pump();
-    expect(service.buys, 0, reason: 'busy buttons do nothing');
+    await tester.tap(card('remove_ads'));
+    await tester.pump();
+    expect(service.buys, 0, reason: 'busy: nothing buys, the selection is locked');
   });
 
-  testWidgets('pending payment and error with retry', (tester) async {
-    await pump(tester, const StorePending(r'$1.99'));
-    expect(find.text('Payment pending'), findsOneWidget);
+  testWidgets('pending payment: notice instead of the CTA for that product only', (tester) async {
+    await pump(tester, const StoreReady(products: bothProducts, pending: {ProductIds.plus}));
+    expect(find.text('Payment pending'), findsNWidgets(2)); // the card badge and the notice
+    expect(cta(), findsNothing);
+    await tester.ensureVisible(card('remove_ads'));
+    await tester.pump();
+    await tester.tap(card('remove_ads'));
+    await tester.pump();
+    expect(cta(), findsOneWidget);
+  });
 
-    service.set(const StoreError('network_error', price: r'$1.99'));
-    // One more frame for the store event to reach the screen.
+  testWidgets('error with retry', (tester) async {
+    await pump(tester, readyBoth);
+    service.set(const StoreError('network_error', productId: ProductIds.plus, products: bothProducts));
     await tester.pump();
     await tester.pump();
     expect(find.textContaining("didn't go through"), findsOneWidget);
-    await tester.ensureVisible(find.text('Try again'));
+    expect(find.text('Try again'), findsOneWidget);
+    await tester.tap(cta());
     await tester.pump();
-    await tester.tap(find.text('Try again'));
-    await tester.pump();
-    expect(service.buys, 1);
+    expect(service.bought, [ProductIds.plus]);
   });
 
-  testWidgets('a fresh purchase celebrates once', (tester) async {
-    await pump(tester, const StoreReady(r'$1.99'));
-    service.set(const StorePurchasing(r'$1.99'));
+  testWidgets('a fresh Plus purchase celebrates once and thanks', (tester) async {
+    await pump(tester, readyBoth);
+    service.set(const StorePurchasing(ProductIds.plus, products: bothProducts));
     await tester.pump();
-    service.set(const StoreVerifying(r'$1.99'));
+    service.set(const StoreVerifying(ProductIds.plus, products: bothProducts));
     await tester.pump();
-    await entitlements.grantRemoveAds(source: 'play');
-    service.set(const StorePurchased(price: r'$1.99'));
+    await entitlements.grant(EntitlementKind.plus, source: 'play');
+    service.set(const StorePurchased(ProductIds.plus, products: bothProducts));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 800));
 
-    expect(find.text('Ads are off'), findsOneWidget);
-    expect(find.text('Purchased'), findsOneWidget);
-    expect(find.text('Thank you! Ads are off'), findsOneWidget);
-    expect(find.text('Restore'), findsNothing);
+    expect(find.text('Plus is on'), findsOneWidget);
+    expect(find.text('Thank you! Plus is on'), findsOneWidget);
+    expect(find.text('Restore purchase'), findsNothing);
+    expect(find.text('Done'), findsOneWidget);
     expect(haptics.successes, 1);
     await drainToasts(tester);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(analytics.names, isNot(contains(AnalyticsEvents.iapDismiss)), reason: 'bought, not dismissed');
   });
 
-  testWidgets('already owned (restored) shows Purchased without a celebration', (tester) async {
-    await pump(tester, const StoreReady(r'$1.99'), owned: const Entitlement(removeAds: true, source: 'play'));
+  testWidgets('Remove ads owned: Plus is offered as an upgrade that includes it', (tester) async {
+    await pump(tester, readyBoth, owned: removeAdsOwned);
+    expect(card('remove_ads'), findsNothing);
+    expect(card('plus'), findsOneWidget);
+    expect(find.text('Upgrade'), findsOneWidget);
+    expect(find.text('Includes Remove ads, which you already have'), findsOneWidget);
+    await tester.tap(cta());
+    await tester.pump();
+    expect(service.bought, [ProductIds.plus]);
+  });
+
+  testWidgets('Remove ads owned and Plus not on sale: thank-you', (tester) async {
+    await pump(tester, onlyRemoveAds, owned: removeAdsOwned);
     expect(find.text('Ads are off'), findsOneWidget);
-    expect(find.text('Purchased'), findsOneWidget);
-    expect(find.text(r'$1.99'), findsNothing);
+    expect(cta(), findsNothing);
     expect(haptics.successes, 0);
   });
 
+  testWidgets('Plus owned (restored) shows the thank-you without a celebration', (tester) async {
+    await pump(tester, readyBoth, owned: plusOwned);
+    expect(find.text('Plus is on'), findsOneWidget);
+    expect(find.text(r'$2.99'), findsNothing);
+    expect(haptics.successes, 0);
+    expect(params(AnalyticsEvents.iapView), {'source': 'settings', 'state': 'owned'});
+  });
+
   group('StoreController.derive', () {
-    StoreView view(StoreStatus s, {bool owned = false}) => StoreController.derive(s, owned: owned).view;
+    StoreState derive(StoreStatus s, [Entitlement owned = Entitlement.none]) =>
+        StoreController.derive(s, owned: owned);
 
     test('maps every status', () {
-      expect(view(const StoreLoading()), StoreView.loading);
-      expect(view(const StoreUnavailable()), StoreView.notAvailable);
-      expect(view(const StoreProductMissing()), StoreView.notAvailable);
-      expect(view(const StoreReady('x')), StoreView.ready);
-      expect(view(const StorePurchasing('x')), StoreView.purchasing);
-      expect(view(const StoreVerifying('x')), StoreView.verifying);
-      expect(view(const StorePending('x')), StoreView.pending);
-      expect(view(const StoreError('e', price: 'x')), StoreView.error);
-      expect(view(const StoreError('e')), StoreView.notAvailable);
+      expect(derive(const StoreLoading()).view, StoreView.loading);
+      expect(derive(const StoreUnavailable()).view, StoreView.notAvailable);
+      expect(derive(const StoreProductMissing()).view, StoreView.notAvailable);
+      expect(derive(readyBoth).view, StoreView.choose);
+      expect(derive(readyBoth).offers.map((o) => o.id), [ProductIds.plus, ProductIds.removeAds]);
+      expect(derive(onlyPlus).offers.map((o) => o.id), [ProductIds.plus]);
+      expect(derive(const StorePurchasing(ProductIds.plus, products: bothProducts)).purchasingId, ProductIds.plus);
+      expect(derive(const StoreVerifying(ProductIds.plus, products: bothProducts)).verifyingId, ProductIds.plus);
+      expect(derive(const StoreError('e', productId: ProductIds.plus, products: bothProducts)).errorCode, 'e');
+      expect(derive(const StoreError('e')).view, StoreView.notAvailable);
     });
 
-    test('the entitlement wins unless a purchase is in flight', () {
-      expect(view(const StoreUnavailable(), owned: true), StoreView.purchased);
-      expect(view(const StorePending('x'), owned: true), StoreView.purchased);
-      expect(view(const StoreVerifying('x'), owned: true), StoreView.verifying);
-      // Revoked after a purchase: selling again.
-      expect(view(const StorePurchased(price: 'x')), StoreView.ready);
-      expect(StoreController.derive(const StorePurchased(), owned: true).restoredOnly, isFalse);
-      expect(StoreController.derive(const StoreReady('x'), owned: true).restoredOnly, isTrue);
+    test('the entitlement decides what is for sale, unless that purchase is in flight', () {
+      expect(derive(readyBoth, removeAdsOwned).offers.single.upgrade, isTrue);
+      expect(derive(readyBoth, plusOwned).view, StoreView.thanks);
+      expect(derive(const StoreUnavailable(), removeAdsOwned).view, StoreView.thanks);
+      // Granted the moment the store says paid: the card stays while verifying.
+      final verifying = derive(const StoreVerifying(ProductIds.plus, products: bothProducts), plusOwned);
+      expect(verifying.view, StoreView.choose);
+      expect(verifying.offer(ProductIds.plus), isNotNull);
+      expect(derive(const StorePurchased(ProductIds.plus, products: bothProducts), plusOwned).restoredOnly, isFalse);
+      expect(derive(readyBoth, plusOwned).restoredOnly, isTrue);
+      expect(derive(StoreReady(products: bothProducts, pending: {ProductIds.removeAds})).offer(ProductIds.removeAds)!.pending,
+          isTrue);
     });
   });
 
   final states = <String, (StoreStatus, Entitlement)>{
-    'ready': (const StoreReady(r'$1.99'), Entitlement.none),
+    'ready': (readyBoth, Entitlement.none),
+    'error': (const StoreError('network_error', productId: ProductIds.plus, products: bothProducts), Entitlement.none),
+    'pending': (const StoreReady(products: bothProducts, pending: {ProductIds.plus}), Entitlement.none),
     'not_available': (const StoreUnavailable(), Entitlement.none),
-    'purchased': (const StoreReady(r'$1.99'), const Entitlement(removeAds: true, source: 'play')),
+    'upgrade': (readyBoth, removeAdsOwned),
+    'plus_owned': (readyBoth, Entitlement(plus: true, plusVerifiedAt: t0)),
   };
   for (final size in layoutSizes.entries) {
     for (final scale in textScales) {
       testWidgets('store layout · ${size.key} · text ${scale}x: no overflow', (tester) async {
         setTextScale(tester, scale);
-        for (final st in states.values) {
-          await resetApp(tester);
-          await pump(tester, st.$1, owned: st.$2, size: size.value);
-          await tester.pumpAndSettle();
-          await expectNoOverflow(tester);
+        for (final b in Brightness.values) {
+          for (final st in states.values) {
+            await resetApp(tester);
+            await pump(tester, st.$1, owned: st.$2, size: size.value, brightness: b);
+            await tester.pump(const Duration(milliseconds: 400));
+            await expectNoOverflow(tester);
+          }
         }
       });
     }
@@ -208,8 +303,8 @@ void main() {
       for (final st in states.entries) {
         await resetApp(tester);
         await pump(tester, st.value.$1, owned: st.value.$2, brightness: b);
-        await tester.pumpAndSettle();
-        await maybeShot(tester, 'store_${st.key}_${b.name}', depth: 2);
+        await tester.pump(const Duration(milliseconds: 400));
+        await maybeShot(tester, 'store_${st.key}_${b.name}', depth: 2, settle: false);
       }
     });
   }

@@ -84,7 +84,8 @@ class PlatformBridge {
     }, fireImmediately: true);
 
     _entitlement = _container.listen<Entitlement>(entitlementProvider, (_, next) {
-      _setUserProperty(AnalyticsUserProperties.adsRemoved, next.removeAds ? '1' : '0');
+      _setUserProperty(AnalyticsUserProperties.adsRemoved, next.adsRemoved ? '1' : '0');
+      _setUserProperty(AnalyticsUserProperties.plus, next.plus ? '1' : '0');
     }, fireImmediately: true);
 
     _lifecycle = AppLifecycleListener(onStateChange: (state) {

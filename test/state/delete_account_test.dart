@@ -161,7 +161,7 @@ void main() {
     await progress.recordResult(result());
     await progress.recordResult(result(layoutId: 'lotus', dailyDate: '2026-11-16', moveLog: 'AQ'));
     await progress.saveGame('crab', stateJson: const {'x': 1}, elapsedMs: 1000, fractionCleared: 0.2);
-    await DriftEntitlementRepository(db).grantRemoveAds(source: 'play');
+    await DriftEntitlementRepository(db).grant(EntitlementKind.removeAds, source: 'play');
     await DriftSettingsRepository(db).write(const AppSettings(theme: ThemePreference.dark, onboardingDone: true));
   }
 

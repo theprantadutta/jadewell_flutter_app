@@ -63,9 +63,14 @@ class TestAds implements AdService {
   bool adsRemoved = false;
 
   @override
+  bool plus = false;
+
+  @override
   Future<void> init() async {}
   @override
   void setAdsRemoved(bool removed) {}
+  @override
+  void setPlus(bool plus) => this.plus = plus;
   @override
   bool get privacyOptionsRequired => false;
   @override

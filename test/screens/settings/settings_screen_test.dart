@@ -61,7 +61,7 @@ void main() {
           audioProvider.overrideWithValue(audio),
           hapticsProvider.overrideWithValue(haptics),
           adServiceProvider.overrideWithValue(FakeAdService(adsRemoved: adsRemoved)),
-          purchaseServiceProvider.overrideWithValue(FakePurchaseService()), // store price $1.99
+          purchaseServiceProvider.overrideWithValue(FakePurchaseService()), // store prices $0.99 / $2.99
           sessionProvider.overrideWith(() => FakeSession(const BackendSession(identity: guestIdentity, user: testUser))),
           appVersionProvider.overrideWith((ref) async => '1.0.0 (1)'),
           displayServiceProvider.overrideWithValue(display),
@@ -81,7 +81,7 @@ void main() {
     await tester.scrollUntilVisible(find.text('Reset progress'), 200);
     expect(find.text('Account'), findsWidgets);
     expect(find.text('Guest'), findsOneWidget);
-    expect(find.text(r'$1.99'), findsOneWidget);
+    expect(find.text(r'$0.99'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Ad privacy choices'), 200);
     expect(find.text('LEGAL'), findsOneWidget);
     expect(find.text('Ad privacy choices'), findsOneWidget);
@@ -349,7 +349,7 @@ void main() {
     await pump(tester, adsRemoved: true);
     await tester.scrollUntilVisible(find.text('Reset progress'), 200);
     expect(find.text('Purchased'), findsOneWidget);
-    expect(find.text(r'$1.99'), findsNothing);
+    expect(find.text(r'$0.99'), findsNothing);
   });
 
   testWidgets('reset progress asks first', (tester) async {

@@ -24,7 +24,8 @@ abstract final class CrashKeys {
   static const daily = 'daily'; // bool
   static const tilesLeft = 'tiles_left';
   static const lifetimeClears = 'lifetime_clears';
-  static const adsRemoved = 'ads_removed'; // bool
+  static const adsRemoved = 'ads_removed'; // bool: Remove ads or Plus
+  static const plus = 'plus'; // bool
   static const account = 'account'; // guest, google, apple, other
   static const locale = 'locale'; // device locale, e.g. en_US
   static const tileSize = 'tile_size'; // small, medium, large

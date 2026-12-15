@@ -36,7 +36,7 @@ void main() {
     await db.settingsDao.write(s.copyWith(highRefreshRate: true));
     expect((await db.settingsDao.read()).highRefreshRate, isTrue);
     expect(s.dailyReminder, isTrue);
-    expect(db.schemaVersion, 3);
+    expect(db.schemaVersion, 4);
   });
 
   test('schema 2 → 3 keeps the saved settings and adds Daily reminder (on), which persists', () async {
@@ -71,6 +71,39 @@ void main() {
     await db.settingsDao.write(s.copyWith(dailyReminder: false));
     expect((await db.settingsDao.read()).dailyReminder, isFalse);
     expect((await db.settingsDao.read()).highRefreshRate, isTrue);
+  });
+
+  test('schema 3 → 4 keeps a bought Remove ads and adds Plus (not owned)', () async {
+    // The entitlements table exactly as schemas 1–3 created it, with a
+    // verified Remove ads purchase in it.
+    final db = AppDatabase.forTesting(NativeDatabase.memory(setup: (raw) {
+      raw.execute('''
+        CREATE TABLE entitlements (
+          id INTEGER NOT NULL DEFAULT 0,
+          remove_ads INTEGER NOT NULL DEFAULT 0 CHECK (remove_ads IN (0, 1)),
+          source TEXT NULL,
+          verified_at INTEGER NULL,
+          PRIMARY KEY (id)
+        )''');
+      raw.execute("INSERT INTO entitlements (id, remove_ads, source, verified_at) VALUES (0, 1, 'play', 1765000000)");
+      raw.userVersion = 3;
+    }));
+    addTearDown(db.close);
+
+    final row = (await db.entitlementsDao.read())!;
+    expect(row.removeAds, isTrue);
+    expect(row.source, 'play');
+    expect(row.verifiedAt, isNotNull);
+    expect(row.plus, isFalse);
+    expect(row.plusVerifiedAt, isNull);
+
+    final at = DateTime.utc(2026, 12, 15);
+    await db.entitlementsDao.setPlus(true, source: 'play', verifiedAt: at);
+    final after = (await db.entitlementsDao.read())!;
+    expect(after.plus, isTrue);
+    expect(after.plusVerifiedAt!.toUtc(), at);
+    expect(after.removeAds, isTrue, reason: 'writing Plus leaves Remove ads alone');
+    expect(after.verifiedAt, row.verifiedAt);
   });
 
   test('a fresh install has Daily reminder on', () async {

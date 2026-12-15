@@ -145,18 +145,29 @@ class StreakTable extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
-/// Single row (id = 0). Written by the IAP layer (Phase 8).
+/// Single row (id = 0). Written by the IAP layer (docs/IAP.md): one flag and
+/// one verification time per product.
 @DataClassName('EntitlementsRow')
 class EntitlementsTable extends Table {
   @override
   String get tableName => 'entitlements';
 
   IntColumn get id => integer().withDefault(const Constant(0))();
+
+  /// The Remove ads product (`com.pranta.jadewell.remove_ads`).
   BoolColumn get removeAds => boolean().withDefault(const Constant(false))();
 
-  /// e.g. `play`, `app_store`, `restore`, `server`.
+  /// e.g. `play`, `app_store`, `restore`, `server`: who last wrote the row.
   TextColumn get source => text().nullable()();
+
+  /// When the backend confirmed Remove ads; null = store-confirmed only.
   DateTimeColumn get verifiedAt => dateTime().nullable()();
+
+  /// Jadewell Plus (`com.pranta.jadewell.plus`), schema 4.
+  BoolColumn get plus => boolean().withDefault(const Constant(false))();
+
+  /// When the backend confirmed Plus; null = store-confirmed only. Schema 4.
+  DateTimeColumn get plusVerifiedAt => dateTime().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};

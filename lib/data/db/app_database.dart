@@ -34,7 +34,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -49,6 +49,19 @@ class AppDatabase extends _$AppDatabase {
           if (from < 2) await m.addColumn(settingsTable, settingsTable.highRefreshRate);
           // 2 → 3: Settings → Daily reminder (on).
           if (from < 3) await m.addColumn(settingsTable, settingsTable.dailyReminder);
+          // 3 → 4: Jadewell Plus (a second product; an existing Remove ads row keeps its values).
+          // (Created whole if it is somehow missing, e.g. a partial test database.)
+          if (from < 4) {
+            final exists = await customSelect(
+              "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'entitlements'",
+            ).get();
+            if (exists.isEmpty) {
+              await m.createTable(entitlementsTable);
+            } else {
+              await m.addColumn(entitlementsTable, entitlementsTable.plus);
+              await m.addColumn(entitlementsTable, entitlementsTable.plusVerifiedAt);
+            }
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');

@@ -33,6 +33,9 @@ abstract final class AppRoutes {
   static const stats = '/stats';
   static const settings = '/settings';
   static const store = '/store';
+
+  /// The store with the entry point for `iap_view` / `iap_dismiss` `source`.
+  static String storeFrom(String source) => '$store?source=$source';
   static const account = '/account';
   static const friends = '/friends';
   static String legal(LegalDoc doc) => '/legal/${doc.name}';
@@ -68,7 +71,11 @@ GoRouter createAppRouter({List<NavigatorObserver> observers = const []}) => GoRo
         GoRoute(path: AppRoutes.leaderboard, name: 'leaderboard', builder: (_, _) => const LeaderboardScreen()),
         GoRoute(path: AppRoutes.stats, name: 'stats', builder: (_, _) => const StatsScreen()),
         GoRoute(path: AppRoutes.settings, name: 'settings', builder: (_, _) => const SettingsScreen()),
-        GoRoute(path: AppRoutes.store, name: 'store', builder: (_, _) => const StoreScreen()),
+        GoRoute(
+          path: AppRoutes.store,
+          name: 'store',
+          builder: (_, s) => StoreScreen(source: s.uri.queryParameters['source'] ?? 'direct'),
+        ),
         GoRoute(path: AppRoutes.account, name: 'account', builder: (_, _) => const AccountScreen()),
         GoRoute(path: AppRoutes.friends, name: 'friends', builder: (_, _) => const FriendsScreen()),
         GoRoute(
