@@ -13,6 +13,8 @@ class SharedPrefsAdGateStore implements AdGateStore {
   static const kBoardsSinceInterstitial = 'ads.boards_since_interstitial';
   static const kLastInterstitialMs = 'ads.last_interstitial_ms';
   static const kLastFullScreenMs = 'ads.last_fullscreen_ms';
+  static const kRewardedDay = 'ads.rewarded_day';
+  static const kRewardedToday = 'ads.rewarded_today';
 
   @override
   AdGateCounters read() => AdGateCounters(
@@ -20,6 +22,8 @@ class SharedPrefsAdGateStore implements AdGateStore {
         boardsSinceInterstitial: _prefs.getInt(kBoardsSinceInterstitial) ?? 0,
         lastInterstitialMs: _prefs.getInt(kLastInterstitialMs),
         lastFullScreenMs: _prefs.getInt(kLastFullScreenMs),
+        rewardedDay: _prefs.getInt(kRewardedDay),
+        rewardedToday: _prefs.getInt(kRewardedToday) ?? 0,
       );
 
   @override
@@ -28,6 +32,8 @@ class SharedPrefsAdGateStore implements AdGateStore {
     await _prefs.setInt(kBoardsSinceInterstitial, c.boardsSinceInterstitial);
     await _setOrRemove(kLastInterstitialMs, c.lastInterstitialMs);
     await _setOrRemove(kLastFullScreenMs, c.lastFullScreenMs);
+    await _setOrRemove(kRewardedDay, c.rewardedDay);
+    await _prefs.setInt(kRewardedToday, c.rewardedToday);
   }
 
   Future<void> _setOrRemove(String key, int? value) =>

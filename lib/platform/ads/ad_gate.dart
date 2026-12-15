@@ -40,6 +40,8 @@ class AdGateRules {
     this.fullScreenMinGap = const Duration(minutes: 2),
     this.appOpenMinAway = const Duration(minutes: 30),
     this.appOpenMinGap = const Duration(minutes: 30),
+    this.rewardedPerBoard = 3,
+    this.rewardedPerDay = 20,
   });
 
   /// A new install's first N completed boards never get an interstitial
@@ -62,6 +64,12 @@ class AdGateRules {
 
   /// App open: at most one per this interval.
   final Duration appOpenMinGap;
+
+  /// Opt-in rewarded hints + shuffles per board attempt.
+  final int rewardedPerBoard;
+
+  /// Opt-in rewarded ads (every placement) per local day.
+  final int rewardedPerDay;
 }
 
 /// Counters the gate needs across launches (persisted through [AdGateStore]).
@@ -72,6 +80,8 @@ class AdGateCounters {
     this.boardsSinceInterstitial = 0,
     this.lastInterstitialMs,
     this.lastFullScreenMs,
+    this.rewardedDay,
+    this.rewardedToday = 0,
   });
 
   /// Every board this install has completed.
@@ -86,12 +96,33 @@ class AdGateCounters {
   /// Wall-clock ms of the last full-screen ad of any format; null = never.
   final int? lastFullScreenMs;
 
+  /// The local day ([AdGate.dayKey]) [rewardedToday] counts; null = never.
+  final int? rewardedDay;
+
+  /// Opt-in rewarded ads shown on [rewardedDay].
+  final int rewardedToday;
+
+  /// Opt-in rewarded ads shown on the day of [nowMs].
+  int rewardedOn(int nowMs) => rewardedDay == AdGate.dayKey(nowMs) ? rewardedToday : 0;
+
+  /// An opt-in rewarded ad was shown at [nowMs] (also a full-screen ad).
+  AdGateCounters rewardedShown(int nowMs) => AdGateCounters(
+        completedBoards: completedBoards,
+        boardsSinceInterstitial: boardsSinceInterstitial,
+        lastInterstitialMs: lastInterstitialMs,
+        lastFullScreenMs: nowMs,
+        rewardedDay: AdGate.dayKey(nowMs),
+        rewardedToday: rewardedOn(nowMs) + 1,
+      );
+
   /// A board was completed: count it (before asking the gate).
   AdGateCounters boardCompleted() => AdGateCounters(
         completedBoards: completedBoards + 1,
         boardsSinceInterstitial: boardsSinceInterstitial + 1,
         lastInterstitialMs: lastInterstitialMs,
         lastFullScreenMs: lastFullScreenMs,
+        rewardedDay: rewardedDay,
+        rewardedToday: rewardedToday,
       );
 
   /// An interstitial was actually shown (not merely decided).
@@ -99,6 +130,8 @@ class AdGateCounters {
         completedBoards: completedBoards,
         lastInterstitialMs: nowMs,
         lastFullScreenMs: nowMs,
+        rewardedDay: rewardedDay,
+        rewardedToday: rewardedToday,
       );
 
   /// Any other full-screen ad was shown.
@@ -107,6 +140,8 @@ class AdGateCounters {
         boardsSinceInterstitial: boardsSinceInterstitial,
         lastInterstitialMs: lastInterstitialMs,
         lastFullScreenMs: nowMs,
+        rewardedDay: rewardedDay,
+        rewardedToday: rewardedToday,
       );
 
   @override
@@ -115,14 +150,18 @@ class AdGateCounters {
       other.completedBoards == completedBoards &&
       other.boardsSinceInterstitial == boardsSinceInterstitial &&
       other.lastInterstitialMs == lastInterstitialMs &&
-      other.lastFullScreenMs == lastFullScreenMs;
+      other.lastFullScreenMs == lastFullScreenMs &&
+      other.rewardedDay == rewardedDay &&
+      other.rewardedToday == rewardedToday;
 
   @override
-  int get hashCode => Object.hash(completedBoards, boardsSinceInterstitial, lastInterstitialMs, lastFullScreenMs);
+  int get hashCode => Object.hash(
+      completedBoards, boardsSinceInterstitial, lastInterstitialMs, lastFullScreenMs, rewardedDay, rewardedToday);
 
   @override
   String toString() => 'AdGateCounters(completed: $completedBoards, since: $boardsSinceInterstitial, '
-      'lastInterstitial: $lastInterstitialMs, lastFullScreen: $lastFullScreenMs)';
+      'lastInterstitial: $lastInterstitialMs, lastFullScreen: $lastFullScreenMs, '
+      'rewarded: $rewardedToday on $rewardedDay)';
 }
 
 /// Where [AdGateCounters] live (SharedPreferences in the app, memory in tests).
@@ -158,6 +197,7 @@ class AdGateContext {
     this.backgroundedAtMs,
     this.suppressed = false,
     this.lastAppOpenMs,
+    this.boardActive = false,
     this.rules = const AdGateRules(),
   });
 
@@ -199,6 +239,10 @@ class AdGateContext {
   /// App open: when the last one showed; null = never.
   final int? lastAppOpenMs;
 
+  /// App open: a board (collection or daily) is the screen in front. An
+  /// app open ad never covers a board in progress.
+  final bool boardActive;
+
   final AdGateRules rules;
 }
 
@@ -223,6 +267,10 @@ abstract final class AdGateReason {
   static const suppressed = 'suppressed';
   static const shortAway = 'short_away';
   static const appOpenGap = 'app_open_gap';
+  static const boardActive = 'board_active'; // app open: a board is on screen
+
+  // Opt-in rewarded caps (AdGate.rewardedCap), logged with trigger `opt_in`.
+  static const cap = 'cap';
 
   // Logged by AdServiceImpl after a decision to show, when the show did not happen.
   static const boardStarted = 'board_started'; // the player moved on to a new board first
@@ -235,6 +283,29 @@ abstract final class AdGate {
         AdTrigger.boardCleared => _interstitial(c),
         AdTrigger.appResumed => _appOpen(c),
       };
+
+  /// Local calendar day of [ms] as yyyymmdd (the daily rewarded cap resets
+  /// at local midnight).
+  static int dayKey(int ms) {
+    final d = DateTime.fromMillisecondsSinceEpoch(ms);
+    return d.year * 10000 + d.month * 100 + d.day;
+  }
+
+  /// Opt-in rewarded caps: null when one more may show, else the cap hit,
+  /// `board` ([AdGateRules.rewardedPerBoard] hints + shuffles this board
+  /// attempt; only when [boardScoped]) or `day` ([AdGateRules.rewardedPerDay]
+  /// opt-in rewarded ads of any placement today).
+  static String? rewardedCap({
+    required bool boardScoped,
+    required int shownThisBoard,
+    required AdGateCounters counters,
+    required int nowMs,
+    AdGateRules rules = const AdGateRules(),
+  }) {
+    if (boardScoped && shownThisBoard >= rules.rewardedPerBoard) return 'board';
+    if (counters.rewardedOn(nowMs) >= rules.rewardedPerDay) return 'day';
+    return null;
+  }
 
   static AdDecision _none(String reason) => (format: null, reason: reason);
 
@@ -271,6 +342,7 @@ abstract final class AdGate {
     final away = c.backgroundedAtMs;
     if (away == null) return _none(AdGateReason.coldStart);
     if (c.suppressed) return _none(AdGateReason.suppressed);
+    if (c.boardActive) return _none(AdGateReason.boardActive);
     if (c.counters.completedBoards < r.freeBoards) return _none(AdGateReason.firstBoards);
     final awayMs = c.nowMs - away;
     if (awayMs >= 0 && awayMs < r.appOpenMinAway.inMilliseconds) return _none(AdGateReason.shortAway);
