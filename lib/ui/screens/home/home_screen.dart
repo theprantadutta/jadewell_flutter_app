@@ -337,7 +337,7 @@ class _DailyHeroCard extends ConsumerWidget {
       return const JwSkeletonScope(child: JwSkeletonBox(height: 172, radius: 30));
     }
     final date = DateTime.parse(daily.date);
-    final dateLabel = DateFormat('EEE d MMM', l.localeName).format(date);
+    final dateLabel = latinDigits(DateFormat('EEE d MMM', l.localeName).format(date));
     final on = JwFill.purple.on;
     final jw = context.jw;
     void open() => context.push(AppRoutes.daily);

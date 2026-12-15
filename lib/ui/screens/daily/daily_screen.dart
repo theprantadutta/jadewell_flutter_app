@@ -9,6 +9,7 @@ import '../../../state/data_providers.dart';
 import '../../../state/platform_providers.dart';
 import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../l10n/locale_text.dart';
 import '../../router.dart';
 import '../../theme/clay.dart';
 import '../../theme/jw_background.dart';
@@ -52,7 +53,7 @@ class DailyScreen extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                     child: _TopBar(
                       title: l.dailyTitle,
-                      subtitle: date == null ? '' : DateFormat('EEEE d MMMM', l.localeName).format(date),
+                      subtitle: date == null ? '' : latinDigits(DateFormat('EEEE d MMMM', l.localeName).format(date)),
                       trailing: JwIconButton(
                         icon: JwIcons.trophy,
                         semanticLabel: l.dailyLeaderboard,

@@ -39,11 +39,14 @@ class OdometerText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (JwReduceMotion.of(context, reduceMotion)) {
-      return Text(text, style: style, maxLines: 1, softWrap: false);
+      return Text(text, style: style, maxLines: 1, softWrap: false, textDirection: TextDirection.ltr);
     }
     final n = text.length;
+    // Always left to right: the characters are laid out one widget each, so
+    // an RTL Row (Arabic) would reverse them ("0:05" would read "50:0").
     return Row(
       mainAxisSize: MainAxisSize.min,
+      textDirection: TextDirection.ltr,
       children: [
         for (var i = 0; i < n; i++)
           _OdometerChar(

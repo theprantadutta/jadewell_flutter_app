@@ -12,6 +12,7 @@ import '../../../state/data_providers.dart';
 import '../../../state/platform_providers.dart';
 import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../l10n/locale_text.dart';
 import '../../router.dart';
 import '../../theme/clay.dart';
 import '../../theme/jw_background.dart';
@@ -213,15 +214,16 @@ class _StatGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final n = NumberFormat.decimalPattern(l.localeName);
+    final fmt = NumberFormat.decimalPattern(l.localeName);
+    String format(int v) => latinDigits(fmt.format(v));
     final cards = [
-      _StatCard(icon: JwIcons.grid, fill: JwFill.purple, value: n.format(stats.gamesPlayed), label: l.statsGamesPlayed, empty: empty),
-      _StatCard(icon: JwIcons.check, fill: JwFill.mint, value: n.format(stats.boardsCleared), label: l.statsBoardsCleared, empty: empty),
-      _StatCard(icon: JwIcons.tile, fill: JwFill.sky, value: n.format(stats.tilesMatched), label: l.statsTilesMatched, empty: empty),
+      _StatCard(icon: JwIcons.grid, fill: JwFill.purple, value: format(stats.gamesPlayed), label: l.statsGamesPlayed, empty: empty),
+      _StatCard(icon: JwIcons.check, fill: JwFill.mint, value: format(stats.boardsCleared), label: l.statsBoardsCleared, empty: empty),
+      _StatCard(icon: JwIcons.tile, fill: JwFill.sky, value: format(stats.tilesMatched), label: l.statsTilesMatched, empty: empty),
       _StatCard(
         icon: JwIcons.flame,
         fill: JwFill.coral,
-        value: n.format(stats.currentStreak),
+        value: format(stats.currentStreak),
         label: stats.bestStreak > 0 ? l.statsDayStreakBest(stats.bestStreak) : l.statsDayStreak,
         empty: empty,
       ),
