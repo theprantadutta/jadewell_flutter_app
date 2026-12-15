@@ -3,14 +3,21 @@
 Listing text for the Play Console custom store listings in Portuguese (Brazil), Spanish (Latin America and Spain),
 Arabic and Turkish. Nothing here has been entered in Play Console yet.
 
-**Source:** the English title and short description are the live ones (`docs/store/APP_STORE.md`). The English
-full description is not stored in the repo, so the one below is a draft written from the app's features and the
-marketing page (`jadewell-dotnet-api/src/Jadewell.Api/wwwroot/marketing.html`). **All full descriptions are
-translated from that draft.** If the live English description differs, compare the two before pasting.
+**Source:** the live English listing in `docs/store/PLAY_LISTING_EN.md` (title, short description and full
+description, copied from Play Console on 2026-12-15). Every full description below is a translation of that live
+text, with two changes taken from its "Proposed change for the Plus release": the last paragraph is the proposed
+Plus paragraph, and the layout section says a layout can be opened early "with a short video or Jadewell Plus".
+So these translations match the English listing as it will read once the Plus build ships; enter them at the same
+time as the English update (see below).
 
-Limits: title 30 characters, short description 80, full description 4000 (all checked). As with the English
-listing, the short descriptions avoid "new", "free", "best" and prices in every language, because Play flags them
-as promotional keywords.
+Chapter and layout names (Classics, Creatures, Wonders, Pyramid, Turtle, ...) use the in-app translations from
+`lib/ui/l10n/app_<lang>.arb` (`chapterName*`, `layoutName*`), and helper and setting names (Hint, Undo, Shuffle,
+Remove ads, Reduce motion, friend code) follow the app too, so the listing and the game use the same words. Spanish
+uses `app_es.arb` for both es-419 and es-ES. "Jadewell" and "Jadewell Plus" are not translated.
+
+Limits: title 30 characters, short description 80, full description 4000. The counts after each field are Unicode
+code points, checked with a script. As with the English listing, the short descriptions avoid "new", "free",
+"best" and prices in every language, because Play flags them as promotional keywords.
 
 ## Titles and search terms
 
@@ -20,46 +27,17 @@ as promotional keywords.
 | pt-BR | Paciência Mahjong: Jadewell | 27 | Brazilian players search "mahjong" and "paciência mahjong". This matches the in-app subtitle. If Play Console search data later favours "mahjong solitário", swap that in (27 characters). |
 | es-419 | Mahjong Solitario: Jadewell | 27 | "mahjong solitario" is the standard term in Mexico and Latin America. |
 | es-ES | Mahjong Solitario: Jadewell | 27 | The same term is used in Spain. |
-| ar | ماهجونغ سوليتير: Jadewell | 25 | "ماهجونغ" is the most common spelling in Arabic listings; "محجونغ" and "ماجونغ" also appear and are used in the description. Jadewell stays in Latin script, matching the app. |
-| tr | Mahjong Solitaire: Jadewell | 27 | Turkish players search the English term ("mahjong", "mahjong solitaire"); "Mahjong oyunu" appears in the description. |
+| ar | ماهجونغ سوليتير: Jadewell | 25 | "ماهجونغ" is the most common spelling in Arabic listings ("محجونغ" and "ماجونغ" also appear, but the description now follows the English text and no longer carries a keyword line). Jadewell stays in Latin script, matching the app. |
+| tr | Mahjong Solitaire: Jadewell | 27 | Turkish players search the English term ("mahjong", "mahjong solitaire"). |
 
 ---
 
-## English draft (source of the translations)
+## English (en-US) update for the Plus release
 
-**Short description (live, 72):** Mahjong solitaire tile matching: clear relaxing boards and a daily puzzle
-
-**Full description (draft):**
-
-```
-Calm, classic mahjong solitaire on soft clay tiles. Match pairs, clear the board, and enjoy a promise most tile games can't make: every deal in Jadewell can be cleared.
-
-HOW TO PLAY
-Tap two matching free tiles to remove them. A tile is free when nothing sits on top of it and its left or right side is open. Any flower matches any flower, and any season matches any season. Clear every tile to finish the board.
-
-EVERY BOARD IS SOLVABLE
-Each deal is built so it can be cleared. Undo is always free, and a shuffle re-deals the remaining tiles into an order you can still finish. No dead ends you couldn't have avoided.
-
-HAND-BUILT LAYOUTS
-Start with the Classics (Pyramid, Turtle, Fortress, Bridge), then unlock Creatures and Wonders as you clear boards. Earn up to three stars on every layout, scored against its par time.
-
-A DAILY BOARD FOR EVERYONE
-The same deal for every player, every day. Build a streak, see how you rank on the daily and weekly leaderboards, and compare times with friends using your friend code.
-
-PLAY YOUR WAY
-• Hints, undo and shuffle whenever you're stuck
-• Light and dark themes
-• Small, medium or large tile faces for easy reading
-• Haptics, sound and music you can turn off
-• Reduce motion for a calmer board
-• Statistics: boards cleared, best times, streaks and tiles matched
-• Play as a guest, or sign in with Google, Apple or email to keep your progress
-
-JADEWELL PLUS
-Ads are optional and stay between boards. A one-time purchase removes them, and Jadewell Plus also gives you hints, shuffles, unlocks and streak repairs without videos. No subscription, nothing renews.
-
-Relax, match and clear. Your next board is waiting.
-```
+The live English text is in `docs/store/PLAY_LISTING_EN.md`. When the Plus build ships, apply its "Proposed change
+for the Plus release" to the English listing in Play Console: replace the last paragraph with the Plus paragraph,
+and change "open one early by watching a short video" to "open one early with a short video or Jadewell Plus". The
+translations below already include both changes, so update all six listings together.
 
 ---
 
@@ -69,36 +47,41 @@ Relax, match and clear. Your next board is waiting.
 
 **Short description (78):** Paciência mahjong de combinar peças: tabuleiros relaxantes e um desafio diário
 
-**Full description:**
+**Full description (1777):**
 
 ```
-Paciência mahjong clássica e tranquila, com peças macias de argila. Combine pares, limpe o tabuleiro e aproveite uma promessa que poucos jogos de peças fazem: todo tabuleiro do Jadewell tem solução.
-
-COMO JOGAR
-Toque em duas peças livres iguais para tirá-las. Uma peça está livre quando não há nada em cima dela e o lado esquerdo ou direito está aberto. Qualquer flor combina com qualquer flor, e qualquer estação com qualquer estação. Tire todas as peças para concluir o tabuleiro.
+Jadewell é uma paciência mahjong tranquila e colorida. Toque em duas peças livres iguais para tirá-las e continue até o tabuleiro ficar vazio.
 
 TODO TABULEIRO TEM SOLUÇÃO
-Cada distribuição é feita para ser concluída. Desfazer é sempre grátis, e embaralhar redistribui as peças restantes numa ordem que ainda dá para terminar. Nada de becos sem saída que você não pudesse evitar.
+Cada distribuição é feita para poder ser concluída. Se travar, desfaça uma jogada ou embaralhe as peças restantes num layout que ainda dá para terminar.
 
-LAYOUTS FEITOS À MÃO
-Comece pelos Clássicos (Pirâmide, Tartaruga, Fortaleza, Ponte) e desbloqueie Criaturas e Maravilhas conforme conclui tabuleiros. Ganhe até três estrelas em cada layout, de acordo com o tempo de referência.
+20 LAYOUTS FEITOS À MÃO
+Jogue pelos Clássicos, Criaturas e Maravilhas: Pirâmide, Tartaruga, Fortaleza, Ponte, Caranguejo, Dragão, Borboleta, Gato e muito mais. Conclua tabuleiros para abrir novos layouts, ou abra um antes com um vídeo curto ou com o Jadewell Plus.
 
-UM DESAFIO DIÁRIO PARA TODOS
-O mesmo tabuleiro para todos os jogadores, todos os dias. Monte sua sequência, veja sua posição nos rankings diário e semanal e compare tempos com amigos usando seu código de amigo.
+UM TABULEIRO DIÁRIO FRESQUINHO
+Um tabuleiro diário diferente todo dia, a mesma distribuição para todos. Conclua para aumentar sua sequência e veja como seu tempo se compara ao dos outros.
 
-JOGUE DO SEU JEITO
-• Dicas, desfazer e embaralhar sempre que travar
-• Tema claro e escuro
-• Peças pequenas, médias ou grandes para ler com facilidade
-• Vibração, sons e música que você pode desligar
-• Reduzir animações para um tabuleiro mais calmo
-• Estatísticas: tabuleiros concluídos, melhores tempos, sequências e peças combinadas
-• Jogue como convidado ou entre com Google, Apple ou e-mail para guardar seu progresso
+RANKINGS E AMIGOS
+Compare tempos nos rankings diário, semanal e de amigos. Adicione amigos com um código de amigo ou um link de convite.
 
-JADEWELL PLUS
-Os anúncios são opcionais e aparecem só entre tabuleiros. Uma compra única remove os anúncios, e o Jadewell Plus também libera dicas, embaralhadas, desbloqueios e sequências salvas sem vídeos. Sem assinatura, nada se renova.
+AJUDA QUANDO VOCÊ PRECISAR
+- Dicas destacam um par pronto para combinar
+- Desfazer volta sua última jogada
+- Embaralhar redistribui as peças restantes
 
-Relaxe, combine e limpe. Seu próximo tabuleiro está esperando.
+GANHE ESTRELAS
+Ganhe até três estrelas em cada tabuleiro pelo seu tempo e por usar poucas ajudas, e corra atrás dos seus melhores tempos.
+
+FEITO PARA SER CONFORTÁVEL
+- Tema claro e escuro
+- Tamanho das peças ajustável
+- Opção de reduzir animações
+- Peças nítidas e amigáveis para daltônicos
+- Celulares e tablets
+
+Jogue como convidado, sem cadastro. Entre com Google, Apple ou e-mail se quiser guardar seu nome e seus resultados nos rankings.
+
+Jadewell é gratuito para jogar, com anúncios. Compras únicas, sem assinaturas: Remover anúncios desliga os anúncios que aparecem sozinhos, e o Jadewell Plus também libera dicas, embaralhadas, desbloqueios e recuperação de sequência sem precisar assistir a vídeos.
 ```
 
 ---
@@ -109,36 +92,41 @@ Relaxe, combine e limpe. Seu próximo tabuleiro está esperando.
 
 **Short description (73):** Mahjong solitario de unir fichas: tableros relajantes y un desafío diario
 
-**Full description:**
+**Full description (1754):**
 
 ```
-Mahjong solitario clásico y relajante, con fichas suaves de arcilla. Une pares, despeja el tablero y disfruta de una promesa que pocos juegos de fichas pueden hacer: todos los tableros de Jadewell tienen solución.
-
-CÓMO JUGAR
-Toca dos fichas libres iguales para quitarlas. Una ficha está libre cuando no tiene nada encima y su lado izquierdo o derecho está despejado. Cualquier flor combina con cualquier flor, y cualquier estación con cualquier estación. Quita todas las fichas para completar el tablero.
+Jadewell es un mahjong solitario tranquilo y colorido. Toca dos fichas libres iguales para quitarlas y sigue hasta dejar el tablero vacío.
 
 TODOS LOS TABLEROS TIENEN SOLUCIÓN
-Cada reparto está hecho para poder completarse. Deshacer siempre es gratis, y mezclar reparte las fichas restantes en un orden que todavía puedes terminar. Sin callejones sin salida que no pudieras evitar.
+Cada reparto está hecho para poder completarse. Si te atascas, deshaz una jugada o mezcla las fichas restantes en un diseño que todavía puedes terminar.
 
-DISEÑOS HECHOS A MANO
-Empieza con los Clásicos (Pirámide, Tortuga, Fortaleza, Puente) y desbloquea Criaturas y Maravillas a medida que completas tableros. Gana hasta tres estrellas en cada diseño, según su tiempo de referencia.
+20 DISEÑOS HECHOS A MANO
+Recorre Clásicos, Criaturas y Maravillas: Pirámide, Tortuga, Fortaleza, Puente, Cangrejo, Dragón, Mariposa, Gato y muchos más. Completa tableros para abrir nuevos diseños, o abre uno antes con un video corto o con Jadewell Plus.
 
-UN DESAFÍO DIARIO PARA TODOS
-El mismo reparto para todos los jugadores, todos los días. Arma tu racha, mira tu puesto en las clasificaciones diaria y semanal, y compara tiempos con tus amigos usando tu código de amigo.
+UN TABLERO DIARIO DISTINTO
+Un tablero diario nuevo cada día, con el mismo reparto para todos. Complétalo para mantener tu racha y ver cómo se compara tu tiempo.
 
-JUEGA A TU MANERA
-• Pistas, deshacer y mezclar cuando te atasques
-• Tema claro y oscuro
-• Fichas pequeñas, medianas o grandes para leerlas sin esfuerzo
-• Vibración, sonidos y música que puedes apagar
-• Reducir movimiento para un tablero más tranquilo
-• Estadísticas: tableros completados, mejores tiempos, rachas y fichas unidas
-• Juega como invitado o inicia sesión con Google, Apple o correo para conservar tu progreso
+CLASIFICACIONES Y AMIGOS
+Compara tiempos en las clasificaciones diaria, semanal y de amigos. Agrega amigos con un código de amigo o un enlace de invitación.
 
-JADEWELL PLUS
-Los anuncios son opcionales y solo aparecen entre tableros. Un pago único los quita, y Jadewell Plus además te da pistas, mezclas, desbloqueos y rachas salvadas sin videos. Sin suscripción, nada se renueva.
+AYUDAS CUANDO LAS NECESITES
+- Las pistas resaltan un par listo para unir
+- Deshacer anula tu última jugada
+- Mezclar vuelve a repartir las fichas restantes
 
-Relájate, une y despeja. Tu próximo tablero te espera.
+GANA ESTRELLAS
+Gana hasta tres estrellas en cada tablero según tu tiempo y lo poco que uses las ayudas, y supera tus mejores tiempos.
+
+PENSADO PARA TU COMODIDAD
+- Tema claro y oscuro
+- Tamaño de las fichas ajustable
+- Opción de reducir movimiento
+- Fichas claras, aptas para daltónicos
+- Teléfonos y tablets
+
+Juega como invitado, sin registrarte. Inicia sesión con Google, Apple o correo si quieres conservar tu nombre y tus resultados en las clasificaciones.
+
+Jadewell es gratis y tiene anuncios. Compras únicas, sin suscripciones: Quitar anuncios desactiva los anuncios que aparecen solos, y Jadewell Plus además te da pistas, mezclas, desbloqueos y rachas salvadas sin tener que ver videos.
 ```
 
 ---
@@ -146,85 +134,96 @@ Relájate, une y despeja. Tu próximo tablero te espera.
 ## Spanish (Spain), es-ES
 
 Same title and short description as es-419. The full description changes only the words that read as Latin
-American in Spain: "video" becomes "vídeo", "Arma tu racha" becomes "Crea tu racha", and "mira tu puesto" becomes
-"consulta tu puesto".
+American in Spain: "video" becomes "vídeo", "Agrega" becomes "Añade", and "Teléfonos y tablets" becomes "Móviles y
+tablets".
 
 **Title (27):** Mahjong Solitario: Jadewell
 
 **Short description (73):** Mahjong solitario de unir fichas: tableros relajantes y un desafío diario
 
-**Full description:**
+**Full description (1751):**
 
 ```
-Mahjong solitario clásico y relajante, con fichas suaves de arcilla. Une parejas, despeja el tablero y disfruta de una promesa que pocos juegos de fichas pueden hacer: todos los tableros de Jadewell tienen solución.
-
-CÓMO JUGAR
-Toca dos fichas libres iguales para quitarlas. Una ficha está libre cuando no tiene nada encima y su lado izquierdo o derecho está despejado. Cualquier flor combina con cualquier flor, y cualquier estación con cualquier estación. Quita todas las fichas para completar el tablero.
+Jadewell es un mahjong solitario tranquilo y colorido. Toca dos fichas libres iguales para quitarlas y sigue hasta dejar el tablero vacío.
 
 TODOS LOS TABLEROS TIENEN SOLUCIÓN
-Cada reparto está hecho para poder completarse. Deshacer siempre es gratis, y mezclar reparte las fichas restantes en un orden que todavía puedes terminar. Sin callejones sin salida que no pudieras evitar.
+Cada reparto está hecho para poder completarse. Si te atascas, deshaz una jugada o mezcla las fichas restantes en un diseño que todavía puedes terminar.
 
-DISEÑOS HECHOS A MANO
-Empieza con los Clásicos (Pirámide, Tortuga, Fortaleza, Puente) y desbloquea Criaturas y Maravillas a medida que completas tableros. Gana hasta tres estrellas en cada diseño, según su tiempo de referencia.
+20 DISEÑOS HECHOS A MANO
+Recorre Clásicos, Criaturas y Maravillas: Pirámide, Tortuga, Fortaleza, Puente, Cangrejo, Dragón, Mariposa, Gato y muchos más. Completa tableros para abrir nuevos diseños, o abre uno antes con un vídeo corto o con Jadewell Plus.
 
-UN DESAFÍO DIARIO PARA TODOS
-El mismo reparto para todos los jugadores, todos los días. Crea tu racha, consulta tu puesto en las clasificaciones diaria y semanal, y compara tiempos con tus amigos usando tu código de amigo.
+UN TABLERO DIARIO DISTINTO
+Un tablero diario nuevo cada día, con el mismo reparto para todos. Complétalo para mantener tu racha y ver cómo se compara tu tiempo.
 
-JUEGA A TU MANERA
-• Pistas, deshacer y mezclar cuando te atasques
-• Tema claro y oscuro
-• Fichas pequeñas, medianas o grandes para leerlas sin esfuerzo
-• Vibración, sonidos y música que puedes apagar
-• Reducir movimiento para un tablero más tranquilo
-• Estadísticas: tableros completados, mejores tiempos, rachas y fichas unidas
-• Juega como invitado o inicia sesión con Google, Apple o correo para conservar tu progreso
+CLASIFICACIONES Y AMIGOS
+Compara tiempos en las clasificaciones diaria, semanal y de amigos. Añade amigos con un código de amigo o un enlace de invitación.
 
-JADEWELL PLUS
-Los anuncios son opcionales y solo aparecen entre tableros. Un pago único los quita, y Jadewell Plus además te da pistas, mezclas, desbloqueos y rachas salvadas sin vídeos. Sin suscripción, nada se renueva.
+AYUDAS CUANDO LAS NECESITES
+- Las pistas resaltan un par listo para unir
+- Deshacer anula tu última jugada
+- Mezclar vuelve a repartir las fichas restantes
 
-Relájate, une y despeja. Tu próximo tablero te espera.
+GANA ESTRELLAS
+Gana hasta tres estrellas en cada tablero según tu tiempo y lo poco que uses las ayudas, y supera tus mejores tiempos.
+
+PENSADO PARA TU COMODIDAD
+- Tema claro y oscuro
+- Tamaño de las fichas ajustable
+- Opción de reducir movimiento
+- Fichas claras, aptas para daltónicos
+- Móviles y tablets
+
+Juega como invitado, sin registrarte. Inicia sesión con Google, Apple o correo si quieres conservar tu nombre y tus resultados en las clasificaciones.
+
+Jadewell es gratis y tiene anuncios. Compras únicas, sin suscripciones: Quitar anuncios desactiva los anuncios que aparecen solos, y Jadewell Plus además te da pistas, mezclas, desbloqueos y rachas salvadas sin tener que ver vídeos.
 ```
 
 ---
 
 ## Arabic, ar
 
+Arabic has no capital letters, so the section headings are plain lines. Paragraphs start with an Arabic word rather
+than "Jadewell", so Play lays each one out right to left.
+
 **Title (25):** ماهجونغ سوليتير: Jadewell
 
 **Short description (56):** ماهجونغ سوليتير لمطابقة الأحجار: لوحات هادئة وتحدٍّ يومي
 
-**Full description:**
+**Full description (1456):**
 
 ```
-لعبة ماهجونغ سوليتير كلاسيكية وهادئة بأحجار طينية ناعمة. طابق الأزواج، وأنهِ اللوحة، واستمتع بوعدٍ لا تقدمه معظم ألعاب الأحجار: كل لوحة في Jadewell قابلة للحل.
-
-طريقة اللعب
-اضغط على حجرين حرّين متطابقين لإزالتهما. يكون الحجر حرًّا إذا لم يكن فوقه شيء وكان جانبه الأيسر أو الأيمن مفتوحًا. أي زهرة تطابق أي زهرة، وأي فصل يطابق أي فصل. أزل كل الأحجار لتُنهي اللوحة.
+لعبة Jadewell هي ماهجونغ سوليتير هادئة وملوّنة. اضغط على حجرين حرّين متطابقين لإزالتهما، وتابع حتى تفرغ اللوحة.
 
 كل لوحة قابلة للحل
-كل توزيع مصمم ليُنجَز. التراجع مجاني دائمًا، والخلط يعيد توزيع الأحجار المتبقية بترتيب يمكنك إنهاؤه. لا طرق مسدودة لم يكن بإمكانك تجنبها.
+كل توزيع مصمم بحيث يمكن إنهاؤه. إن علقت، تراجع عن نقلة أو اخلط الأحجار المتبقية في شكل لا يزال بإمكانك إنهاؤه.
 
-أشكال مصممة يدويًا
-ابدأ بالكلاسيكيات (الهرم، السلحفاة، القلعة، الجسر)، ثم افتح المخلوقات والعجائب كلما أنهيت المزيد من اللوحات. اجمع حتى ثلاث نجوم في كل شكل حسب الوقت المرجعي.
+20 شكلًا مصممًا يدويًا
+العب عبر الكلاسيكيات والمخلوقات والعجائب: الهرم والسلحفاة والقلعة والجسر والسرطان والتنين والفراشة والقطة وغيرها. أنهِ اللوحات لتفتح أشكالًا جديدة، أو افتح أحدها مبكرًا بفيديو قصير أو مع Jadewell Plus.
 
-لوحة يومية للجميع
-التوزيع نفسه لكل اللاعبين كل يوم. ابنِ سلسلتك، وتابع ترتيبك في لوحتَي الصدارة اليومية والأسبوعية، وقارن أوقاتك بأصدقائك عبر رمز الصديق.
+لوحة يومية متجددة
+لوحة يومية جديدة كل يوم، بالتوزيع نفسه للجميع. أنهِها لتبني سلسلتك وترى كيف يُقارَن وقتك بأوقات الآخرين.
 
-العب على طريقتك
-• تلميح وتراجع وخلط كلما علقت
-• مظهر فاتح وداكن
-• وجوه أحجار صغيرة أو متوسطة أو كبيرة لقراءة مريحة
-• اهتزاز وأصوات وموسيقى يمكنك إيقافها
-• تقليل الحركة للوحة أهدأ
-• إحصائيات: اللوحات المنجزة وأفضل الأوقات والسلاسل والأحجار المطابقة
-• العب كضيف، أو سجّل الدخول عبر Google أو Apple أو البريد الإلكتروني لتحتفظ بتقدمك
+لوحات الصدارة والأصدقاء
+قارن أوقاتك في لوحات الصدارة اليومية والأسبوعية ولوحة الأصدقاء. أضف أصدقاءك برمز الصديق أو برابط دعوة.
 
-Jadewell Plus
-الإعلانات اختيارية وتظهر بين اللوحات فقط. شراء لمرة واحدة يزيلها، ويمنحك Jadewell Plus أيضًا التلميحات والخلط وفتح الأشكال وإصلاح السلاسل دون فيديوهات. لا اشتراك ولا تجديد.
+مساعدة عند الحاجة
+- التلميح يُبرز زوجًا جاهزًا للمطابقة
+- التراجع يلغي نقلتك الأخيرة
+- الخلط يعيد توزيع الأحجار المتبقية
 
-استرخِ وطابق وأنهِ اللوحة. لوحتك التالية بانتظارك.
+اجمع النجوم
+اجمع حتى ثلاث نجوم في كل لوحة حسب وقتك وقلة المساعدات التي استخدمتها، وحاول تحطيم أفضل أوقاتك.
 
-محجونغ • ماجونغ • ماهجونغ سوليتير
+مصممة لراحتك
+- مظهر فاتح وداكن
+- حجم وجه الحجر قابل للتعديل
+- خيار تقليل الحركة
+- أحجار واضحة تناسب من لديهم عمى الألوان
+- للهواتف والأجهزة اللوحية
+
+العب كضيف دون الحاجة إلى تسجيل. سجّل الدخول عبر Google أو Apple أو البريد الإلكتروني إن أردت الاحتفاظ باسمك ونتائجك في لوحات الصدارة.
+
+اللعب في Jadewell مجاني مع إعلانات. مشتريات لمرة واحدة بلا اشتراكات: «إزالة الإعلانات» توقف الإعلانات التي تظهر من تلقاء نفسها، ويمنحك Jadewell Plus أيضًا التلميحات والخلط وفتح الأشكال وإصلاح السلاسل دون مشاهدة فيديوهات.
 ```
 
 ---
@@ -235,36 +234,39 @@ Jadewell Plus
 
 **Short description (72):** Mahjong solitaire taş eşleştirme: rahatlatıcı tahtalar ve günlük bulmaca
 
-**Full description:**
+**Full description (1665):**
 
 ```
-Yumuşak kil taşlarla sakin, klasik bir mahjong solitaire. Çiftleri eşleştir, tahtayı bitir ve çoğu taş oyununun veremeyeceği bir sözün tadını çıkar: Jadewell'deki her tahta çözülebilir.
-
-NASIL OYNANIR
-Eşleşen iki serbest taşa dokunarak onları kaldır. Bir taşın üstünde hiçbir şey yoksa ve sol ya da sağ kenarı açıksa o taş serbesttir. Her çiçek her çiçekle, her mevsim her mevsimle eşleşir. Tahtayı bitirmek için tüm taşları kaldır.
+Jadewell sakin ve renkli bir mahjong solitaire. Eşleşen iki serbest taşa dokunarak onları kaldır ve tahta boşalana kadar devam et.
 
 HER TAHTA ÇÖZÜLEBİLİR
-Her dağıtım bitirilebilecek şekilde hazırlanır. Geri al her zaman ücretsizdir; karıştırma ise kalan taşları yine bitirebileceğin bir düzene dağıtır. Kaçınamayacağın çıkmazlar yok.
+Her dağıtım bitirilebilecek şekilde hazırlanır. Takılırsan bir hamleyi geri al ya da kalan taşları yine bitirebileceğin bir düzene karıştır.
 
-ELLE TASARLANMIŞ DÜZENLER
-Klasiklerle başla (Piramit, Kaplumbağa, Kale, Köprü), tahta bitirdikçe Canlılar ve Harikalar koleksiyonlarını aç. Her düzende, referans süreye göre üç yıldıza kadar kazan.
+ELLE TASARLANMIŞ 20 DÜZEN
+Klasikler, Canlılar ve Harikalar boyunca oyna: Piramit, Kaplumbağa, Kale, Köprü, Yengeç, Ejderha, Kelebek, Kedi ve daha fazlası. Yeni düzenleri açmak için tahtaları bitir ya da birini kısa bir videoyla veya Jadewell Plus ile erkenden aç.
 
-HERKES İÇİN GÜNLÜK TAHTA
-Her gün tüm oyunculara aynı dağıtım. Serini büyüt, günlük ve haftalık sıralamalarda yerini gör, arkadaş kodunla arkadaşlarının süreleriyle karşılaştır.
+HER GÜN TAZE BİR TAHTA
+Her gün yeni bir günlük tahta, herkes için aynı dağıtım. Serini büyütmek için onu bitir ve süreni başkalarınınkiyle karşılaştır.
 
-İSTEDİĞİN GİBİ OYNA
-• Takıldığında ipucu, geri al ve karıştır
-• Açık ve koyu tema
-• Kolay okunması için küçük, orta veya büyük taş yüzleri
-• Kapatabileceğin titreşim, ses ve müzik
-• Daha sakin bir tahta için hareketi azalt
-• İstatistikler: bitirilen tahtalar, en iyi süreler, seriler ve eşleşen taşlar
-• Misafir olarak oyna ya da ilerlemeni korumak için Google, Apple veya e-postayla giriş yap
+SIRALAMALAR VE ARKADAŞLAR
+Günlük, haftalık ve arkadaş sıralamalarında sürelerini karşılaştır. Arkadaş kodu veya davet bağlantısıyla arkadaş ekle.
 
-JADEWELL PLUS
-Reklamlar isteğe bağlıdır ve yalnızca tahtalar arasında çıkar. Tek seferlik bir satın alım reklamları kaldırır; Jadewell Plus ise ipuçlarını, karıştırmaları, kilit açmaları ve seri kurtarmaları videosuz verir. Abonelik yok, yenilenme yok.
+İHTİYACIN OLDUĞUNDA YARDIM
+- İpucu, eşleşmeye hazır bir çifti gösterir
+- Geri al, son hamleni geri alır
+- Karıştır, kalan taşları yeniden dağıtır
 
-Rahatla, eşleştir ve bitir. Sıradaki tahtan seni bekliyor.
+YILDIZ KAZAN
+Her tahtada süren ve ne kadar az yardım kullandığına göre üç yıldıza kadar kazan, en iyi sürelerinin peşine düş.
 
-Mahjong oyunu • taş eşleştirme • mahjong solitaire
+RAHAT OYNAMAN İÇİN
+- Açık ve koyu tema
+- Ayarlanabilir taş yüzü boyutu
+- Hareketi azaltma seçeneği
+- Net, renk körlüğü dostu taşlar
+- Telefon ve tablet desteği
+
+Üye olmadan misafir olarak oyna. Adını ve sıralama sonuçlarını korumak istersen Google, Apple veya e-postayla giriş yap.
+
+Jadewell reklamlı ve ücretsiz oynanır. Tek seferlik satın alımlar, abonelik yok: Reklamları kaldır, kendiliğinden çıkan reklamları kapatır; Jadewell Plus ise ipuçlarını, karıştırmaları, kilit açmaları ve seri kurtarmaları video izlemeden de verir.
 ```
