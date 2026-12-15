@@ -588,5 +588,15 @@
   "semanticsCountLeft": "{label}, {count} left",
   "@semanticsCountLeft": {"placeholders": {"label": {"type": "String"}, "count": {"type": "int"}}},
   "semanticsProgress": "{filled} of {total}",
-  "@semanticsProgress": {"placeholders": {"filled": {"type": "int"}, "total": {"type": "int"}}}
+  "@semanticsProgress": {"placeholders": {"filled": {"type": "int"}, "total": {"type": "int"}}},
+  "plusTrialButton": "Try Plus free for 3 days",
+  "@plusTrialButton": {"description": "Store screen: opt-in button for the free 3-day Jadewell Plus trial."},
+  "plusTrialNote": "No payment, nothing renews. Plus switches off by itself.",
+  "plusTrialStarted": "Plus is on for 3 days. Enjoy!",
+  "plusTrialActiveTitle": "Your Plus trial is on",
+  "plusTrialActiveBody": "{days, plural, =1{1 day left} other{{days} days left}}. Keep every perk forever with one purchase.",
+  "@plusTrialActiveBody": {"placeholders": {"days": {"type": "int"}}},
+  "plusTrialEndedTitle": "Your Plus trial has ended",
+  "plusTrialEndedBody": "Ads are back between boards and the extras need a video again. Keep Plus with one purchase, yours for good.",
+  "plusTrialEndedKeep": "Keep Plus"
 }

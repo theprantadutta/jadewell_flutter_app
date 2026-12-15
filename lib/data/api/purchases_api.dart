@@ -67,13 +67,24 @@ enum ReceiptState { verified, pending, refunded, invalid }
 /// The account's entitlements as the backend reports them. `removeAds` is
 /// true for every Plus owner too (Plus implies it).
 class ServerEntitlements {
-  const ServerEntitlements({required this.removeAds, this.plus = false});
+  const ServerEntitlements({required this.removeAds, this.plus = false, this.plusTrialStartedAt, this.plusTrialEndsAt});
 
-  factory ServerEntitlements.fromJson(Map<String, dynamic> j) =>
-      ServerEntitlements(removeAds: j['remove_ads'] as bool, plus: j['plus'] as bool? ?? false);
+  factory ServerEntitlements.fromJson(Map<String, dynamic> j) => ServerEntitlements(
+        removeAds: j['remove_ads'] as bool,
+        plus: j['plus'] as bool? ?? false,
+        plusTrialStartedAt: _time(j['plus_trial_started_at']),
+        plusTrialEndsAt: _time(j['plus_trial_ends_at']),
+      );
+
+  static DateTime? _time(Object? v) => v is String ? DateTime.tryParse(v)?.toUtc() : null;
 
   final bool removeAds;
   final bool plus;
+
+  /// The account's free Plus trial (docs/IAP.md, "Plus trial"), server clock; both
+  /// null when the account never started one. Not ownership: [plus] stays false.
+  final DateTime? plusTrialStartedAt;
+  final DateTime? plusTrialEndsAt;
 
   bool get any => removeAds || plus;
 }
@@ -117,6 +128,11 @@ class PurchasesApi {
         }),
         _entitlements,
       );
+
+  /// Starts the account's free 3-day Plus trial (once per account, server clock;
+  /// idempotent) and answers the entitlements with the trial times.
+  Future<ApiResult<ServerEntitlements>> startTrial() async =>
+      _parse(await _client.post('/purchases/trial'), _entitlements);
 
   /// The signed-in account's entitlements (e.g. after signing in on a new device).
   Future<ApiResult<ServerEntitlements>> entitlements() async =>

@@ -106,6 +106,13 @@ class PurchaseServiceImpl implements PurchaseService {
   bool _listening = false;
   bool _connected = false;
   Map<String, StoreProduct> _products = const {};
+
+  /// iOS: the free trial product (docs/IAP.md, "Plus trial"), kept apart from
+  /// [_products]: it is not an entitlement and never shows as an offer.
+  StoreProduct? _trialProduct;
+
+  /// The open [buyPlusTrial] request, completed by the store events.
+  Completer<bool>? _trialPurchase;
   Future<void>? _loading;
 
   /// Product id → when its payment was first seen pending.
@@ -235,11 +242,13 @@ class PurchaseServiceImpl implements PurchaseService {
     }
     if (_connected) {
       try {
-        final products = await _store.fetchProducts(ProductIds.all).timeout(storeTimeout);
+        final ids = _isIos ? const [...ProductIds.all, ProductIds.plusTrial] : ProductIds.all;
+        final products = await _store.fetchProducts(ids).timeout(storeTimeout);
         _products = Map.unmodifiable({
           for (final p in products)
             if (ProductIds.kindOf(p.id) != null) p.id: p,
         });
+        _trialProduct = products.where((p) => p.id == ProductIds.plusTrial).firstOrNull;
       } on Object catch (e, st) {
         debugPrint('iap: product fetch failed: $e');
         errors.recordNonFatal(e, st, reason: 'iap_fetch_price');
@@ -304,9 +313,69 @@ class PurchaseServiceImpl implements PurchaseService {
     }
   }
 
+  // ---- Plus trial (iOS) ----
+
+  bool get _isIos => _store.platform == 'ios';
+
+  @override
+  bool get plusTrialAvailable => _isIos && _trialProduct != null;
+
+  @override
+  Future<bool> buyPlusTrial() async {
+    if (!_isIos) return false;
+    final open = _trialPurchase;
+    if (open != null) return open.future;
+    if (_trialProduct == null) {
+      await _loadStore();
+      if (_trialProduct == null) return false;
+    }
+    final request = _trialPurchase = Completer<bool>();
+    try {
+      await _store.requestPurchase(ProductIds.plusTrial, accountId: _accountId());
+    } on StoreFailure {
+      _completeTrial(false);
+    } on Object catch (e, st) {
+      debugPrint('iap: trial requestPurchase threw: $e');
+      errors.recordNonFatal(e, st, reason: 'iap_request_trial');
+      _completeTrial(false);
+    }
+    // StoreKit answers on the purchase/failure streams; never wait forever.
+    return request.future.timeout(const Duration(minutes: 5), onTimeout: () {
+      _completeTrial(false);
+      return false;
+    });
+  }
+
+  /// The free trial product arrived (also replayed at launch, or already owned
+  /// after a reinstall): finish it so StoreKit stops replaying it. Grants nothing:
+  /// the trial clock lives on the server (`PlusTrialController`).
+  Future<void> _onTrialPurchase(StorePurchase p) async {
+    if (p.state == StorePurchaseState.pending) return; // Ask to Buy: the answer comes later
+    if (p.state != StorePurchaseState.purchased) {
+      _completeTrial(false);
+      return;
+    }
+    try {
+      await _store.finish(p);
+    } on Object catch (e, st) {
+      errors.recordNonFatal(e, st, reason: 'iap_finish_trial');
+    }
+    _completeTrial(true);
+  }
+
+  void _completeTrial(bool delivered) {
+    final request = _trialPurchase;
+    _trialPurchase = null;
+    if (request != null && !request.isCompleted) request.complete(delivered);
+  }
+
   // ---- store events ----
 
   Future<void> _onPurchase(StorePurchase p) async {
+    if (p.productId == ProductIds.plusTrial) {
+      await _onTrialPurchase(p);
+      return;
+    }
     final kind = ProductIds.kindOf(p.productId);
     if (kind == null) return;
     final interactive = _purchasingId == p.productId || _pendingPayments.containsKey(p.productId);
@@ -335,6 +404,12 @@ class PurchaseServiceImpl implements PurchaseService {
   }
 
   Future<void> _onFailure(StoreFailure f) async {
+    // The trial sheet was cancelled or failed (a failure without a product id
+    // belongs to the trial only while no paid purchase is open).
+    if (f.productId == ProductIds.plusTrial || (f.productId == null && _trialPurchase != null && _purchasingId == null)) {
+      _completeTrial(false);
+      return;
+    }
     final productId = f.productId ?? _purchasingId;
     if (productId != null && ProductIds.kindOf(productId) == null) return;
     // On iOS a refusal both throws from requestPurchase and arrives on the

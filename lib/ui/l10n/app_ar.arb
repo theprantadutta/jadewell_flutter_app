@@ -504,5 +504,13 @@
   "tileFaceWinter": "فصل الشتاء",
   "tileBlockedSemantics": "{name}، محجوب",
   "semanticsCountLeft": "{label}، المتبقي: {count}",
-  "semanticsProgress": "{filled} من {total}"
+  "semanticsProgress": "{filled} من {total}",
+  "plusTrialButton": "جرّب Plus مجانًا لمدة 3 أيام",
+  "plusTrialNote": "بلا دفع ولا تجديد. يتوقف Plus تلقائيًا.",
+  "plusTrialStarted": "‏Plus مفعّل لمدة 3 أيام. استمتع!",
+  "plusTrialActiveTitle": "تجربة Plus مفعّلة",
+  "plusTrialActiveBody": "{days, plural, =1{بقي يوم واحد} =2{بقي يومان} few{بقيت {days} أيام} other{بقي {days} يومًا}}. احتفظ بكل المزايا للأبد بعملية شراء واحدة.",
+  "plusTrialEndedTitle": "انتهت تجربة Plus",
+  "plusTrialEndedBody": "عادت الإعلانات بين الألواح وعادت الإضافات تتطلب مشاهدة فيديو. احتفظ بـ Plus بعملية شراء واحدة، لك للأبد.",
+  "plusTrialEndedKeep": "احتفظ بـ Plus"
 }

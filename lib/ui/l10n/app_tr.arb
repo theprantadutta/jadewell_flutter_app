@@ -504,5 +504,13 @@
   "tileFaceWinter": "Kış",
   "tileBlockedSemantics": "{name}, engelli",
   "semanticsCountLeft": "{label}, {count} kaldı",
-  "semanticsProgress": "{total} içinden {filled}"
+  "semanticsProgress": "{total} içinden {filled}",
+  "plusTrialButton": "Plus'ı 3 gün ücretsiz dene",
+  "plusTrialNote": "Ödeme yok, yenilenme yok. Plus kendiliğinden kapanır.",
+  "plusTrialStarted": "Plus 3 gün boyunca açık. Keyfini çıkar!",
+  "plusTrialActiveTitle": "Plus denemen açık",
+  "plusTrialActiveBody": "{days, plural, =1{1 gün kaldı} other{{days} gün kaldı}}. Tek bir satın alımla tüm ayrıcalıklar sonsuza dek senin.",
+  "plusTrialEndedTitle": "Plus denemen sona erdi",
+  "plusTrialEndedBody": "Tahtalar arasında reklamlar geri döndü, ekstralar yine video istiyor. Plus'ı tek bir satın alımla sonsuza dek koru.",
+  "plusTrialEndedKeep": "Plus'ı koru"
 }

@@ -9,6 +9,7 @@ import '../platform/iap/purchase_service.dart';
 import 'app_providers.dart';
 import 'data_providers.dart';
 import 'platform_providers.dart';
+import 'plus_trial.dart';
 import 'session_controller.dart';
 
 export '../data/repositories/entitlement_repository.dart' show Entitlement, EntitlementKind;
@@ -88,8 +89,11 @@ StoreStatus _currentStatus(Ref ref) =>
 /// * reconciles again on every resume (pending payments that cleared,
 ///   unfinished transactions, a stuck "Verifying…");
 /// * whenever the backend session is online for a (new) user, merges that
-///   account's server entitlements and retries pending verifications;
-/// * feeds `entitlementProvider` into the ad service (`adsRemoved`, `plus`).
+///   account's server entitlements and retries pending verifications, and
+///   syncs the free Plus trial ([PlusTrialController.sync]);
+/// * feeds the ad service what is owned **or** covered by a running Plus trial
+///   ([adsOffProvider], [plusActiveProvider]), so every Plus perk works during
+///   the trial and stops on time when it ends.
 void startPurchases(ProviderContainer container) {
   final service = container.read(purchaseServiceProvider);
   unawaited(service.init());
@@ -98,16 +102,14 @@ void startPurchases(ProviderContainer container) {
 
   container.listen<AsyncValue<BackendSession>>(sessionProvider, (_, next) {
     final s = next.value;
-    if (s != null && s.isOnline) unawaited(service.onSessionChanged(s.user!.id));
+    if (s != null && s.isOnline) {
+      unawaited(service.onSessionChanged(s.user!.id));
+      unawaited(container.read(plusTrialProvider.notifier).sync());
+    }
   });
 
-  container.listen<Entitlement>(
-    entitlementProvider,
-    (_, e) {
-      container.read(adServiceProvider)
-        ..setAdsRemoved(e.adsRemoved)
-        ..setPlus(e.plus);
-    },
-    fireImmediately: true,
-  );
+  container.listen<bool>(adsOffProvider, (_, off) => container.read(adServiceProvider).setAdsRemoved(off),
+      fireImmediately: true);
+  container.listen<bool>(plusActiveProvider, (_, on) => container.read(adServiceProvider).setPlus(on),
+      fireImmediately: true);
 }

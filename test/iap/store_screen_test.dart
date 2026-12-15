@@ -4,13 +4,17 @@ import 'package:jadewell_flutter_app/platform/analytics/analytics_service.dart';
 import 'package:jadewell_flutter_app/platform/haptics/haptic_service.dart';
 import 'package:jadewell_flutter_app/platform/iap/purchase_service.dart';
 import 'package:jadewell_flutter_app/state/entitlement_providers.dart';
+import 'package:jadewell_flutter_app/state/app_providers.dart' show sharedPreferencesProvider;
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
+import 'package:jadewell_flutter_app/state/plus_trial.dart';
+import 'package:jadewell_flutter_app/state/session_controller.dart';
 import 'package:jadewell_flutter_app/ui/screens/store/store_controller.dart';
 import 'package:jadewell_flutter_app/ui/screens/store/store_screen.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../screens/meta_checks.dart';
-import '../screens/settings/harness.dart' show pumpScreen;
+import '../screens/settings/harness.dart' show FakeSession, guestIdentity, pumpScreen;
 import '../ui/golden_helpers.dart' show loadJwFonts;
 import 'fakes.dart';
 
@@ -41,8 +45,12 @@ void main() {
     Size size = const Size(390, 844),
     Brightness brightness = Brightness.light,
     String source = 'settings',
+    Map<String, Object> prefs = const {},
+    bool trialProduct = false,
   }) async {
-    service = FakePurchaseService(status);
+    SharedPreferences.setMockInitialValues(prefs);
+    final sp = await SharedPreferences.getInstance();
+    service = FakePurchaseService(status)..plusTrialAvailable = trialProduct;
     entitlements = MemoryEntitlementRepository(owned);
     analytics = RecordingAnalytics();
     haptics = _Haptics();
@@ -56,6 +64,9 @@ void main() {
         entitlementRepositoryProvider.overrideWithValue(entitlements),
         analyticsProvider.overrideWithValue(analytics),
         hapticsProvider.overrideWithValue(haptics),
+        sharedPreferencesProvider.overrideWithValue(sp),
+        plusTrialViaStoreProvider.overrideWithValue(false),
+        sessionProvider.overrideWith(() => FakeSession(const BackendSession(identity: guestIdentity))),
       ],
     );
     await tester.pump(const Duration(milliseconds: 50));
@@ -66,6 +77,33 @@ void main() {
   Finder cta() => find.byKey(const ValueKey('store-cta'));
   Finder card(String name) => find.byKey(ValueKey('store-offer-$name'));
   Map<String, Object> params(String event) => analytics.events.lastWhere((e) => e.$1 == event).$2;
+
+  Finder tryPlus() => find.byKey(const ValueKey('store-try-plus'));
+
+  testWidgets('trial: offered under the cards; starting it shows the days left', (tester) async {
+    await pump(tester, readyBoth);
+    expect(tryPlus(), findsOneWidget);
+    await tester.ensureVisible(tryPlus());
+    await tester.tap(tryPlus());
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tryPlus(), findsNothing);
+    expect(find.text('Your Plus trial is on'), findsOneWidget);
+    expect(find.textContaining('3 days left'), findsOneWidget);
+    expect(analytics.names, contains(AnalyticsEvents.plusTrialStart));
+    await drainToasts(tester);
+  });
+
+  testWidgets('trial: never offered twice, nor to Plus owners, nor without Plus on sale', (tester) async {
+    final used = t0.subtract(const Duration(days: 10)).toIso8601String();
+    await pump(tester, readyBoth, prefs: {'jw.plus_trial.started_at': used, 'jw.plus_trial.ends_at': used});
+    expect(tryPlus(), findsNothing);
+
+    await pump(tester, onlyRemoveAds);
+    expect(tryPlus(), findsNothing);
+
+    await pump(tester, readyBoth, owned: plusOwned);
+    expect(tryPlus(), findsNothing);
+  });
 
   testWidgets('ready: value first, two cards with Plus pre-selected, CTA follows the selection', (tester) async {
     await pump(tester, readyBoth);

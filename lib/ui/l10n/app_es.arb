@@ -504,5 +504,13 @@
   "tileFaceWinter": "Invierno",
   "tileBlockedSemantics": "{name}, bloqueada",
   "semanticsCountLeft": "{label}, quedan {count}",
-  "semanticsProgress": "{filled} de {total}"
+  "semanticsProgress": "{filled} de {total}",
+  "plusTrialButton": "Prueba Plus gratis 3 días",
+  "plusTrialNote": "Sin pago y sin renovaciones. Plus se desactiva solo.",
+  "plusTrialStarted": "Plus está activo durante 3 días. ¡Disfrútalo!",
+  "plusTrialActiveTitle": "Tu prueba de Plus está activa",
+  "plusTrialActiveBody": "{days, plural, =1{Queda 1 día} other{Quedan {days} días}}. Conserva todas las ventajas para siempre con una sola compra.",
+  "plusTrialEndedTitle": "Tu prueba de Plus ha terminado",
+  "plusTrialEndedBody": "Los anuncios vuelven entre tableros y los extras piden vídeo otra vez. Conserva Plus con una sola compra, para siempre.",
+  "plusTrialEndedKeep": "Conservar Plus"
 }

@@ -74,6 +74,8 @@ abstract final class AnalyticsEvents {
   static const iapDismiss = 'iap_dismiss'; // source, selected: the Store screen closed without buying
   static const iapRestore = 'iap_restore';
   static const iapError = 'iap_error'; // code, product
+  static const plusTrialStart = 'plus_trial_start'; // platform (ios / android)
+  static const plusTrialEndOffer = 'plus_trial_end_offer'; // action: shown / get_plus / dismiss
 
   // Ads (docs/ADS.md). `ad_reward` is reserved by Firebase, hence the prefix.
   static const adGate = 'ad_gate'; // trigger, reason: every gate decision
