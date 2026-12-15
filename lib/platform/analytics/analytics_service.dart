@@ -85,6 +85,9 @@ abstract final class AnalyticsEvents {
   // In-app updates (Play, Android). One event, docs/ANALYTICS.md.
   static const appUpdate = 'app_update'; // stage, result
 
+  // Settings → More games (docs/CROSS_PROMO.md). One event, by `stage`.
+  static const moreGames = 'more_games'; // stage (opened / shown / tapped / open_failed), source, game
+
   // Ad safety (docs/ADS.md, docs/ANALYTICS.md).
   static const adShowFailed = 'ad_show_failed'; // format, placement, code
   static const adUnavailable = 'ad_unavailable'; // placement, reason (not_loaded / not_ready / capped / consent)
