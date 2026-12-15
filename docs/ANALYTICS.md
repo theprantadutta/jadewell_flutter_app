@@ -14,20 +14,31 @@ Debug/profile builds print what release would send (`analytics: ...` in logcat).
 | `onboarding_complete` | `flow`, `step`, `skipped` | First run done (see "First run" below) |
 | `coach_complete` | `layout_id`, `time_ms` | First match on the starter board under the first-move coach |
 | `how_to_play_open` | `source` (`settings`) | Settings → How to play opened (the old onboarding pages) |
-| `layout_start` | `layout_id`, `daily`, `tiles`, `lifetime_clears`, `resumed` or `restart` | Board dealt, resumed or restarted |
-| `board_cleared` | `layout_id`, `daily`, `tiles`, `lifetime_clears`, `time_ms`, `hints`, `undos`, `shuffles`, `stars` | Board cleared |
-| `board_abandon` | `layout_id`, `daily`, `tiles`, `lifetime_clears`, `tiles_left`, `time_ms`, `trigger` (`quit`/`background`) | Left mid-board |
-| `hint_used`, `shuffle_used` | `layout_id`, `kind` (free/rewarded) | |
+| `layout_start` | `layout_id`, `daily`, `tiles`, `lifetime_clears`, `days_since_install`, `resumed` or `restart` | Board dealt, resumed or restarted |
+| `board_cleared` | `layout_id`, `daily`, `tiles`, `lifetime_clears`, `days_since_install`, `time_ms`, `hints`, `undos`, `shuffles`, `stars` | Board cleared |
+| `board_abandon` | `layout_id`, `daily`, `tiles`, `lifetime_clears`, `days_since_install`, `tiles_left`, `time_ms`, `trigger` (`background` / `quit` / `restart`), `deadlocked` (0/1), `hints`, `undos`, `shuffles` | Left mid-board; at most once per attempt (see "Board attempts") |
+| `hint_used` | `layout_id`, `kind` (`free` / `rewarded`) | A hint was shown. Not sent when Hint finds no pair (that opens the No-moves sheet: `no_moves_choice` with `source: hint`) |
+| `shuffle_used` | `layout_id`, `kind` (`free` = a shuffle credit, `rewarded` = after a video, `deadlock` = the always-free shuffle on the No-moves sheet) | |
 | `undo_used`, `second_chance` | `layout_id` | |
 | `deadlock_shown` | `layout_id`, `tiles_left` | |
-| `daily_start`, `daily_complete` | `layout_id` (+ `time_ms`, `stars`) | Daily challenge |
+| `no_moves_choice` | `layout_id`, `choice` (`shuffle` / `undo` / `restart` / `dismissed`), `source` (`auto` = the board deadlocked, `hint`, `shuffle` = the button opened it), `tiles_left` | The player answered the No-moves sheet |
+| `reward_offer` | `layout_id` (board offers only), `kind` (`hint` / `shuffle` / `second_chance` / `streak_repair`), `result` (`shown` / `accepted` / `declined` / `unavailable`) | See "Reward offers" |
+| `daily_start` | `layout_id`, `replay` (0/1: today's daily already cleared, an unranked replay), `resumed` (0/1: a saved daily continued) | Daily board opened. Count new daily starts with `resumed = 0` |
+| `daily_complete` | `layout_id`, `time_ms`, `stars`, `streak` (daily streak after this clear; left out if it can't be read) | Daily cleared |
 | `stars_earned` | `layout_id`, `stars` | |
+| `streak_lost` | `streak` (the length the missed day broke) | A broken streak was first noticed (the repair card appeared), once per missed day per device |
 | `streak_repaired` | `restored_streak` | |
-| `friend_added` | `via` | |
-| `app_shared` | `source` (settings) | Share sheet opened; not proof it was sent |
+| `layout_unlock_ad` | `layout_id` | Unlock sheet: the player chose to watch a video to unlock a layout |
+| `friend_added` | `via` (`code` = request auto-accepted by friend code, `request` = an incoming request accepted) | |
+| `app_shared` | `source` (`settings`), `result` (`shared` / `dismissed` / `unavailable` / `copied`) | Settings → Share Jadewell finished. Android reports `unavailable` for most targets (it can't tell), so read `shared` as a floor; `copied` = no share sheet, the link went to the clipboard |
+| `rate_tap` | `result` (`opened` / `failed`) | Settings → Rate Jadewell |
 | `account_linked` | `provider` | |
-| `settings_changed` | `setting` (name only, never the value) | |
-| `iap_view` … `iap_error` | `code`, `verified`, `result` | Remove ads (docs/IAP.md) |
+| `account_link_failed` | `provider` (`google` / `apple` / `email`), `kind` (AuthErrorKind: `cancelled`, `credentialInUse`, `emailInUse`, `invalidCredentials`, `weakPassword`, `invalidEmail`, `network`, `unsupported`, `unknown`), `flow` (`link` = adding it to this account, `sign_in` = switching to the existing account) | Linking or switching failed (`cancelled` included) |
+| `sign_out` | | Signed out (back to a new guest) |
+| `account_deleted` | | Account deleted on the server and the device wiped |
+| `settings_changed` | `setting`, `setting_value` (switches `1`/`0`; `theme` `light`/`dark`/`system`; `tile_size` `small`/`medium`/`large`; none for `reset_progress`) | Settings change. `daily_reminder` is logged once the outcome is known: `setting_value` = whether reminders ended up on (a refused OS dialog gives `0`). Named `setting_value`, not `value`, because GA4 treats `value` as monetary |
+| `iap_view`, `iap_start`, `iap_success` (`verified`), `iap_cancel`, `iap_pending`, `iap_error` (`code`) | | Remove ads (docs/IAP.md) |
+| `iap_restore` | `result` (`restored` / `nothing` / `unavailable` = store unreachable and not owned / `failed`) | Restore purchases |
 | `ad_gate` | `trigger`, `reason`, `daily` | Every ad decision (docs/ADS.md) |
 | `ad_shown` | `format`, `placement`, `reason` | |
 | `jw_ad_reward` | `placement`, `format` | |
@@ -37,6 +48,52 @@ Debug/profile builds print what release would send (`analytics: ...` in logcat).
 `lifetime_clears` is the number of boards the player has cleared (counting this
 one on `board_cleared`), so `lifetime_clears = 0` on `layout_start` /
 `board_abandon` isolates players who have never finished a board.
+
+`days_since_install` is whole local calendar days since this install's first
+launch (0 on the install day), so day-0 boards can be split out. The first
+launch is stored in SharedPreferences `install_first_launch_ms` by
+`InstallIdentity.load()`; installs older than 1.0.9 get the date of their
+first 1.0.9 launch, so their early values are low (filter on app version).
+
+## Board attempts
+
+An attempt is one deal: a board dealt or resumed, until it is cleared,
+restarted or replaced. `board_abandon` fires at most once per attempt, for
+whatever comes first: `background` (the app went to the background mid-board),
+`quit` (left the board) or `restart` (the attempt was replaced by a new deal).
+A player who backgrounds, comes back and later quits logs one abandon. A
+player who backgrounds and comes back to clear it logs `board_abandon`
+(`background`) and then `board_cleared` for the same attempt; compare per
+attempt with care. `deadlocked = 1` when the No-moves state was hit during
+the attempt; `hints`, `undos`, `shuffles` are what was used so far.
+
+**Abandoned results on the backend.** An attempt that truly ends without a
+clear is also queued to `POST /sync/batch` as a `game_result` with
+`outcome: abandoned` (same payload as a clear: `result_id`, `layout_id`,
+`seed`, `generator_version`, `time_ms`, `stars` = 0, `hints_used`, `undos`,
+`shuffles_used`, `tiles_matched`, `longest_streak`, `played_at`, `daily_date`
+for a daily). That happens on a restart (after at least one move) and when a
+board stuck on No moves is quit (giving up; it stays saved, so a later
+resume and clear also sends the clear). Leaving a board to resume later is
+not an abandon for the backend, and a stale daily overwritten the next day is
+not sent. Abandoned results go through `ProgressRepository.recordAbandoned`,
+which only enqueues: no local result row, progress, stats, streak or best
+changes.
+
+## Reward offers
+
+`reward_offer` follows each rewarded-video offer: `shown` when it appears,
+then one of `accepted` (the video paid out and the reward was granted),
+`declined` (closed or "Not now") or `unavailable` (the player chose to watch
+but the ad failed or paid nothing; the "ad unavailable" toast).
+
+- `hint`, `shuffle`: the board's video offer sheet, after the free ones are spent.
+- `second_chance`: the offer on a resumed board (`second_chance` is still
+  logged when it pays out).
+- `streak_repair`: `shown` once per missed day per device (with
+  `streak_lost`), then `accepted` / `unavailable` per tap on the card (the
+  card has no decline button).
+- The layout unlock video is not covered yet (`layout_unlock_ad` marks the tap).
 
 ## First run (play first, after 1.0.6)
 
@@ -62,9 +119,17 @@ onboarding pages are Settings → How to play.
 
 ## User properties
 
-Set from `PlatformBridge` when the value changes: `account` (guest, google,
-apple, other), `ads_removed` (0/1), `onboarding_done` (0/1), `theme`
-(system/light/dark).
+Sent only when the value changes. From `PlatformBridge`: `account` (guest,
+google, apple, other), `ads_removed` (0/1), `onboarding_done` (0/1), `theme`
+(system/light/dark). From `DiagnosticsBridge` (`lib/state/diagnostics_bridge.dart`):
+
+- `reminders`: `on` (setting on and the OS allows it), `off` (setting off, or
+  notifications unsupported), `blocked` (setting on but no OS permission:
+  refused, or not asked yet).
+- `streak_bucket`: daily streak in bands `0`, `1-2`, `3-6`, `7-29`, `30+`.
+- `clears_bucket`: boards cleared in bands `0`, `1-4`, `5-19`, `20-99`, `100+`.
+
+No `install_week` property: GA4 cohorts by first-open week already do that.
 
 ## GA4 setup (done 2026-11-25)
 
@@ -83,6 +148,70 @@ Custom definitions in the same change.
   `daily_complete`, `account_linked`. Star `iap_success` in Admin → Events once
   the first purchase has been logged (it can't be starred before it exists).
 
+## To register in GA4 (from 1.0.9)
+
+Admin → Data display → Custom definitions. Names already registered (see
+above) need nothing; register these, or nothing collects for them:
+
+- **Event-scoped dimensions:** `deadlocked`, `days_since_install`, `replay`,
+  `streak`, `choice`, `setting_value`, and, if not done yet from earlier
+  changes, `flow`, `source`, `variant`, `day`.
+- **User-scoped dimensions:** `reminders`, `streak_bucket`, `clears_bucket`.
+- **Custom metrics:** none new (`hints`, `undos`, `shuffles`, `tiles_left`,
+  `time_ms` on `board_abandon` reuse the registered ones; `hours_ahead` if
+  not done yet).
+- Already registered and now carrying more values: `kind` (reward kinds,
+  AuthErrorKind names), `result` (`reward_offer`, `rate_tap`, `app_shared`),
+  `provider`, `trigger` (`restart`).
+
+## Screen views
+
+`screen_view` comes from the router only (`AnalyticsRouteObserver`); the
+Android SDK's automatic Activity screen reporting is off
+(`google_analytics_automatic_screen_reporting_enabled = false` in the
+manifest), so there is no `MainActivity` screen. Screen names are the
+go_router route names; the legal route adds the document: `legal_privacy`,
+`legal_terms`, `legal_refund`.
+
+## Crashlytics
+
+Release builds only, behind `CrashReporter` (`lib/platform/crash/`:
+Crashlytics in release, debug-print in debug/profile, no-op in tests;
+`crashReporterProvider`). The data layer reports through `ErrorSink`
+(`lib/data/diagnostics/`), which `CrashReporter` extends.
+
+- **Fatal:** Flutter framework errors (`FlutterError.onError`) and a start-up
+  failure after Firebase is up (before `runApp`). Uncaught async errors
+  (`PlatformDispatcher.onError`) are non-fatal (`uncaught_async`): the app
+  keeps running. A missing `config.env` no longer stops start-up (defaults
+  apply) and is a `startup_env` non-fatal.
+- **User id:** the anonymous install id (`InstallIdentity.installId`), never
+  an e-mail, user name or Firebase uid.
+- **Custom keys:** `route` (screen name), `layout_id`, `daily`, `tiles_left`,
+  `lifetime_clears` (the board, set on load, pause, background, deadlock and
+  clear), `ads_removed`, `account`, `tile_size`, `locale`.
+- **Breadcrumbs:** every analytics event (name plus short params such as
+  `layout_id`, `trigger`, `kind`, `result`, `format`, `placement`, `code`) and
+  every screen view (`BreadcrumbAnalytics`), plus store notes from IAP.
+- **Non-fatals** (reason → where), at most 3 per reason per session:
+  `game_load`, `game_save_corrupt`, `game_record_result`, `game_storage`,
+  `game_lifetime_clears`, `game_deal_isolate`, `analytics_log`,
+  `ad_rewarded_throw`, `ad_second_chance_throw`, `ad_streak_repair_throw`,
+  `iap_*` (purchase service catches), `api_serverUnavailable`,
+  `api_badResponse`, `api_unknown_error` (never offline, timeouts, 401 or
+  validation answers; the path has ids replaced by `:id`), `sync_rejected`
+  (an outbox item the server refused, with `kind` and the server's reason),
+  `sync_drain`, `db_progress` / `db_stats` / `db_daily` / `db_streak_offer`
+  (read models), `startup_sign_in` (not when offline),
+  `session_guest_after_delete`, `notifications_*`, `splash_settings`,
+  `splash_save_onboarding`, `splash_starter_board`.
+
+## API headers
+
+Every request carries `X-Install-Id`, `X-App-Version`, `X-App-Build`,
+`X-Platform`, `X-Locale` (device locale, e.g. `en_US`) and, once known,
+`X-Reminders` (`on` / `off` / `blocked`, as the user property).
+
 ## What to look at
 
 1. **First-board funnel** (Explore → Funnel): `first_open` → `onboarding_complete`
@@ -90,7 +219,8 @@ Custom definitions in the same change.
    `lifetime_clears = 1`. This is the number to move first. From the release after 1.0.6 the first
    board is the 40-tile starter (`layout_id = sprout`).
 2. **Where boards are left:** `board_abandon` by `layout_id`, `tiles`,
-   `tiles_left` and `lifetime_clears`.
+   `tiles_left`, `lifetime_clears`, `deadlocked` and `days_since_install`
+   (day 0 = install day); `no_moves_choice` for what players do when stuck.
 3. **Onboarding drop-off:** up to 1.0.6, `onboarding_step` by `step` and
    `onboarding_complete` by `skipped`; after that there are no intro pages, so
    look at `coach_complete` vs `board_abandon` on `sprout` instead, and
@@ -137,7 +267,7 @@ OS dialog, so "Not now" leaves it unused for later.
 | `reminder_scheduled` | `hours_ahead` (int, hours until the day-1 reminder), `variant` (`streak` / `daily`) | The app went to the background and reminders were (re)scheduled. Fires on every background, so use it for counts per user, not per session |
 | `reminder_open` | `day` (1–3, which reminder of the chain), `variant` (`streak` / `daily` / `comeback`) | The app was launched or brought back by tapping a reminder (`notification_open` is reserved by Firebase) |
 
-Settings → Daily reminder also logs the existing `settings_changed` with `setting: daily_reminder`.
+Settings → Daily reminder also logs the existing `settings_changed` with `setting: daily_reminder` and `setting_value` (1/0, once the outcome is known).
 
 **To register in GA4** (Admin → Custom definitions, event-scoped custom dimensions; the lead does this):
 
