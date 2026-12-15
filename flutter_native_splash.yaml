@@ -4,6 +4,9 @@
 # Regenerate: dart run flutter_native_splash:create
 # After regenerating, restore windowDrawsSystemBarBackgrounds=true in the Android
 # styles (the generator resets it; needed for Android 15 edge-to-edge).
+# Also move the generated 1x1 background.png out of drawable/, drawable-night/ and the
+# -v21 folders into drawable-nodpi/ and drawable-night-nodpi/ (one copy each, never
+# density-scaled; a scaled splash bitmap crashed Snake Classic on old xxhdpi phones).
 flutter_native_splash:
   color: "#F1EEFF"
   color_dark: "#1C1838"
