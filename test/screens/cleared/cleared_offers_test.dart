@@ -90,7 +90,9 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
-    notifications = FakeNotifications();
+    // Reminders already allowed: the cleared-screen reminder primer
+    // (cleared_next_up_test.dart) stays out of these offers.
+    notifications = FakeNotifications(permitted: true);
     analytics = RecordingAnalytics();
   });
 
@@ -120,10 +122,9 @@ void main() {
     }
   }
 
-  // The reminder primer moved to Home: the cleared screen never asks.
   const primer = 'Never miss a daily board';
 
-  testWidgets('first clear: no reminder ask; the head-start offer follows the beats', (tester) async {
+  testWidgets('reminders on: no reminder ask; the head-start offer follows the beats', (tester) async {
     await pump(tester);
     await finishBeats(tester);
     expect(find.text(primer), findsNothing);

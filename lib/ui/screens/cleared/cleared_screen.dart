@@ -16,6 +16,7 @@ import '../../../state/game/game_controller.dart' show kHeadStartHints;
 import '../../../state/game/game_providers.dart';
 import '../../../state/game/game_view_state.dart';
 import '../../../state/platform_providers.dart';
+import '../../../state/reminder_controller.dart' show ReminderPromptResult;
 import '../../../state/store_listing_controller.dart';
 import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -24,10 +25,13 @@ import '../../theme/clay.dart';
 import '../../theme/jw_background.dart';
 import '../../theme/jw_theme.dart';
 import '../../theme/jw_tokens.dart';
+import '../../widgets/ad_tap_guard.dart';
 import '../../widgets/widgets.dart';
 import '../game/game_modals.dart';
 import '../game/game_widgets.dart';
 import '../home/layout_labels.dart' show JwContentWidth;
+import 'cleared_next_up.dart';
+import 'cleared_reminder_primer.dart';
 
 /// Beat-sheet time (MOTION_SPEC §3, t0 = last pair gone) at which the game
 /// screen hands over to this screen; the timeline continues from here.
@@ -40,6 +44,12 @@ abstract final class ClearedBeats {
 
   /// Taps after this skip to the final state.
   static const skipAfter = 1250;
+
+  /// The actions take taps this long after the screen appears (ms), well
+  /// before their beat; they fade in early then. An interstitial due on
+  /// this screen holds every tap (AdTapGuard) until [kAdTapGuard] after it
+  /// closes, so the actions are never under the ad's close button.
+  static const actionsLiveAfter = 1500;
 }
 
 /// Board cleared (screen 10) with the full beat sheet: the purple hero
@@ -61,6 +71,7 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
     duration: const Duration(milliseconds: ClearedBeats.end - kClearedHandoffMs),
   );
   AnimationController? _fadeIn;
+  late final AnimationController _actionsIn = AnimationController(vsync: this, duration: const Duration(milliseconds: 300));
   ClearedResult? _result;
   bool _hapticDone = false;
   int _starsPopped = 0;
@@ -104,6 +115,7 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
       _after(const Duration(milliseconds: 600), _maybeOfferHeadStart);
     } else {
       unawaited(_beat.forward());
+      _after(const Duration(milliseconds: ClearedBeats.actionsLiveAfter), () => unawaited(_actionsIn.forward()));
     }
   }
 
@@ -148,6 +160,19 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
       return;
     }
     if (!mounted) return;
+    // The daily-reminder primer, for players who never reach Home on day
+    // 0. Never in a visit with an interstitial (or the review, above).
+    final starter = ref.read(catalogueProvider).value?.isStarter(widget.layoutId) ?? true;
+    if (!ref.read(clearInterstitialShownProvider)) {
+      final answer = await maybeAskReminderOnCleared(context, ref, starter: starter);
+      if (answer != null) {
+        if (answer == ReminderPromptResult.accepted && mounted) {
+          _showToast(AppLocalizations.of(context).reminderPromptOn, icon: JwIcons.bell, fill: JwFill.mint);
+        }
+        return;
+      }
+    }
+    if (!mounted) return;
     // Never stack a rewarded interstitial on top of an interstitial, and
     // never offer a video right after the starter board (a new player's
     // first clear).
@@ -185,6 +210,7 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
       t.cancel();
     }
     _beat.dispose();
+    _actionsIn.dispose();
     _fadeIn?.dispose();
     super.dispose();
   }
@@ -198,10 +224,11 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
     if (r == null) return ColoredBox(color: jw.surface, child: const JwBackground());
     final catalogue = ref.watch(catalogueProvider).value;
     final progress = ref.watch(progressProvider).value;
+    final nextUp = NextUpData.from(catalogue, progress, ref.watch(dailyProvider).value);
 
     Widget content = AnimatedBuilder(
-      animation: _beat,
-      builder: (context, _) => _content(context, r, catalogue, progress),
+      animation: Listenable.merge([_beat, _actionsIn]),
+      builder: (context, _) => _content(context, r, catalogue, progress, nextUp),
     );
     if (_fadeIn != null) content = FadeTransition(opacity: _fadeIn!, child: content);
 
@@ -215,7 +242,10 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
             child: DefaultTextStyle(
               style: jw.text.body,
               child: SafeArea(
-                child: Listener(
+                // Holds every tap while an interstitial is due or on screen
+                // and just after it closes (the skip tap included).
+                child: AdTapGuard(
+                  child: Listener(
                   behavior: HitTestBehavior.translucent,
                   onPointerDown: (_) => _skip(),
                   child: Stack(
@@ -238,6 +268,7 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
                     ],
                   ),
                 ),
+                ),
               ),
             ),
           ),
@@ -246,7 +277,13 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
     );
   }
 
-  Widget _content(BuildContext context, ClearedResult r, Catalogue? catalogue, Map<String, LayoutProgress>? progress) {
+  Widget _content(
+    BuildContext context,
+    ClearedResult r,
+    Catalogue? catalogue,
+    Map<String, LayoutProgress>? progress,
+    NextUpData nextUp,
+  ) {
     final l = AppLocalizations.of(context);
     final chapterName = r.isDaily ? l.gameDailyChapter : r.chapterName;
 
@@ -290,8 +327,10 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
         // isn't enough (large text).
         // Tablets have room to spare: let the scalable part grow (to 1.3×)
         // so the page fills the screen instead of ending two-thirds down.
+        // The "Next up" strip is fixed height too.
         final tablet = constraints.maxWidth >= 600;
-        final k = ((constraints.maxHeight - 375) / 450).clamp(0.7, tablet ? 1.3 : 1.0);
+        final fixed = 375 + (nextUp.isEmpty ? 0 : nextUp.height);
+        final k = ((constraints.maxHeight - fixed) / 450).clamp(0.7, tablet ? 1.3 : 1.0);
         double v(double x) => x * k;
         return SingleChildScrollView(
           physics: const ClampingScrollPhysics(),
@@ -315,7 +354,19 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
                       SizedBox(height: v(16)),
                       _chapterProgress(context, r, chapterName, chapterCleared, chapterTotal, k),
                     ],
-                    SizedBox(height: v(20)),
+                    if (!nextUp.isEmpty) ...[
+                      SizedBox(height: v(14)),
+                      _fadeUp(
+                        _p(ClearedBeats.progress, 600),
+                        ClearedNextUp(
+                          data: nextUp,
+                          catalogue: catalogue,
+                          onHaptic: ref.read(hapticsProvider).selection,
+                          onOpenDaily: () => context.go(AppRoutes.daily),
+                        ),
+                      ),
+                    ],
+                    SizedBox(height: v(nextUp.isEmpty ? 20 : 16)),
                     _actions(context, r, next, nextOpen, k),
                     // Clear of the gesture bar (SafeArea adds the inset).
                     const SizedBox(height: 16),
@@ -784,8 +835,9 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
         JwButton.secondary(label: l.clearedReplay, icon: JwIcons.replay, expand: true, onPressed: () => context.go(AppRoutes.game(r.layoutId))),
       ];
     }
+    // Their beat, or earlier once they take taps (actionsLiveAfter).
     return _fadeUp(
-      _p(ClearedBeats.actions, 600),
+      math.max(_p(ClearedBeats.actions, 600), _actionsIn.value),
       Column(
         children: [
           primary,

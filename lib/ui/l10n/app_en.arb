@@ -485,5 +485,11 @@
   "statsEmptyBody": "Clear a board and your times, streaks and tile counts show up here.",
   "statsEmptyAction": "Play your first board",
   "appName": "Jadewell",
-  "@appName": {"description": "App name shown in the UI"}
+  "@appName": {"description": "App name shown in the UI"},
+  "clearedNextUpUnlockChapter": "{count, plural, =1{Clear 1 more {singular} to open {chapter}} other{Clear {count} more {plural} to open {chapter}}}",
+  "@clearedNextUpUnlockChapter": {"placeholders": {"count": {"type": "int"}, "singular": {"type": "String"}, "plural": {"type": "String"}, "chapter": {"type": "String"}}},
+  "clearedNextUpUnlockTotal": "{count, plural, =1{Clear 1 more board to open {chapter}} other{Clear {count} more boards to open {chapter}}}",
+  "@clearedNextUpUnlockTotal": {"placeholders": {"count": {"type": "int"}, "chapter": {"type": "String"}}},
+  "clearedNextUpDaily": "Today's daily",
+  "clearedNextUpDailyDone": "Daily done"
 }
