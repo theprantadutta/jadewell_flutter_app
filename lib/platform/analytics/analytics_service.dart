@@ -68,6 +68,12 @@ abstract final class AnalyticsEvents {
 
   // In-app updates (Play, Android). One event, docs/ANALYTICS.md.
   static const appUpdate = 'app_update'; // stage, result
+
+  // Ad safety (docs/ADS.md, docs/ANALYTICS.md).
+  static const adShowFailed = 'ad_show_failed'; // format, placement, code
+  static const adUnavailable = 'ad_unavailable'; // placement, reason (not_loaded / not_ready / capped / consent)
+  static const adDismissedNoReward = 'ad_dismissed_no_reward'; // placement, format
+  static const adConsent = 'ad_consent'; // can_request (0/1), status; once per session
 }
 
 class NoOpAnalytics implements AnalyticsService {

@@ -22,6 +22,7 @@ import '../../router.dart';
 import '../../theme/jw_background.dart';
 import '../../theme/jw_theme.dart';
 import '../../theme/jw_tokens.dart';
+import '../../widgets/ad_tap_guard.dart';
 import '../../widgets/widgets.dart';
 import '../cleared/cleared_screen.dart' show kClearedHandoffMs;
 import 'game_modals.dart';
@@ -320,6 +321,10 @@ class _GameScreenState extends ConsumerState<GameScreen> {
               child: DefaultTextStyle(
                 style: jw.text.body,
                 child: SafeArea(
+                  // Holds taps for a moment after a rewarded video closes, and
+                  // tells the ad service a board is on screen (no app open ad).
+                  child: AdTapGuard(
+                  boardScreen: true,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -350,6 +355,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
                       ),
                       const SizedBox(height: 16),
                     ],
+                  ),
                   ),
                 ),
               ),
