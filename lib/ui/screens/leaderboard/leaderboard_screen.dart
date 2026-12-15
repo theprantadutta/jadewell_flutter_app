@@ -17,6 +17,7 @@ import '../../theme/jw_tokens.dart';
 import '../../widgets/empty_state/jw_empty_state.dart';
 import '../../widgets/skeleton/jw_skeleton.dart';
 import '../../widgets/widgets.dart';
+import '../home/layout_labels.dart' show LayoutLabels;
 import '../settings/screen_chrome.dart';
 import 'leaderboard_widgets.dart';
 
@@ -53,7 +54,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     final daily = ref.watch(dailyProvider).value;
     final catalogue = ref.watch(catalogueProvider).value;
     final layoutId = daily?.layoutId ?? view.value?.page?.layoutId;
-    final layoutName = layoutId == null ? null : catalogue?.layouts[layoutId]?.name;
+    final layoutInfo = layoutId == null ? null : catalogue?.layouts[layoutId];
+    final layoutName = layoutInfo == null ? null : LayoutLabels.layoutName(l, layoutInfo);
 
     return JwPage(
       title: l.leaderboardTitle,

@@ -226,7 +226,7 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
               ],
               if (starter != null && !firstRun) ...[
                 const SizedBox(height: 30),
-                fade(_WarmUpRow(name: catalogue.starter!.name, info: starter, progress: progress[starter.id])),
+                fade(_WarmUpRow(name: LayoutLabels.chapterName(AppLocalizations.of(context), catalogue.starter!), info: starter, progress: progress[starter.id])),
               ],
             ],
           ),
@@ -346,7 +346,7 @@ class _DailyHeroCard extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(20, 18, 14, 18),
       onTap: open,
       onHaptic: ref.read(hapticsProvider).selection,
-      semanticLabel: '${l.homeDailyEyebrow(dateLabel)}, ${info.name}, ${LayoutLabels.meta(l, info)}',
+      semanticLabel: '${l.homeDailyEyebrow(dateLabel)}, ${LayoutLabels.layoutName(l, info)}, ${LayoutLabels.meta(l, info)}',
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 136),
         // The art sits top-right; the Play row runs under it, as in screen 11.
@@ -373,7 +373,7 @@ class _DailyHeroCard extends ConsumerWidget {
                   Padding(
                     padding: const EdgeInsets.only(right: 104),
                     child: Text(
-                      info.name,
+                      LayoutLabels.layoutName(l, info),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: jw.text.h1.copyWith(fontSize: 30, height: 1.15, color: on),
@@ -565,7 +565,7 @@ class _StartHereCard extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
       onTap: open,
       onHaptic: ref.read(hapticsProvider).selection,
-      semanticLabel: '${l.homeStartHere}, ${info.name}',
+      semanticLabel: '${l.homeStartHere}, ${LayoutLabels.layoutName(l, info)}',
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 136),
         child: Row(
@@ -577,7 +577,7 @@ class _StartHereCard extends ConsumerWidget {
                 children: [
                   Text(l.homeStartHere.toUpperCase(), style: jw.text.eyebrow.copyWith(color: fill.on, fontSize: 13)),
                   const SizedBox(height: 6),
-                  Text(info.name, style: jw.text.h1.copyWith(fontSize: 30, height: 1.15, color: fill.on)),
+                  Text(LayoutLabels.layoutName(l, info), style: jw.text.h1.copyWith(fontSize: 30, height: 1.15, color: fill.on)),
                   const SizedBox(height: 2),
                   Text(
                     l.homeFirstBoardMeta(info.tileCount),
@@ -647,7 +647,7 @@ class _ChapterCard extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
-                Text(chapter.name, style: jw.text.button.copyWith(fontSize: 15, color: fg)),
+                Text(LayoutLabels.chapterName(l, chapter), style: jw.text.button.copyWith(fontSize: 15, color: fg)),
                 const SizedBox(width: 8),
                 Text(
                   '${access.cleared}/${access.total}',
@@ -659,7 +659,7 @@ class _ChapterCard extends ConsumerWidget {
         ],
       ),
     );
-    final label = '${chapter.name}, ${l.homeChapterProgress(access.cleared, access.total)}';
+    final label = '${LayoutLabels.chapterName(l, chapter)}, ${l.homeChapterProgress(access.cleared, access.total)}';
     final haptic = ref.read(hapticsProvider).selection;
     if (active) {
       return FillPressable(
@@ -737,7 +737,7 @@ class _ChapterSection extends ConsumerWidget {
               Transform.translate(offset: const Offset(0, -1.5), child: IconBadge(icon: icon, fill: fill, size: 28)),
               const SizedBox(width: 12),
               Expanded(
-                child: Semantics(header: true, child: Text(chapter.name, style: jw.text.h3.copyWith(fontSize: 22))),
+                child: Semantics(header: true, child: Text(LayoutLabels.chapterName(l, chapter), style: jw.text.h3.copyWith(fontSize: 22))),
               ),
               Semantics(
                 label: l.homeChapterProgress(access.cleared, access.total),
@@ -772,7 +772,7 @@ class _ChapterSection extends ConsumerWidget {
 String _chapterLockLabel(AppLocalizations l, Catalogue c, ChapterInfo ch, int remaining) => switch (ch.unlock) {
       UnlockTotalClears(:final count) => l.homeUnlocksAtClears(count),
       UnlockChapterClears(:final chapterId) => () {
-          final name = c.chapter(chapterId).name;
+          final name = LayoutLabels.chapterName(l, c.chapter(chapterId));
           return l.homeLockedChapterClears(remaining, LayoutLabels.singular(name), name);
         }(),
       UnlockAlways() => '',
@@ -794,8 +794,9 @@ String _layoutLockLabel(
 ) {
   if (a.reason == LockReason.chapterLocked) return _chapterLockLabel(l, c, ch, a.remaining);
   final clearedHere = Unlocks.chapterClears(c, ch.id, progress);
-  if (clearedHere == 0 && a.remaining == 1) return l.homeLockedClearFirst(c.layout(ch.layoutIds.first).name);
-  return l.homeLockedClearMore(a.remaining, LayoutLabels.singular(ch.name), ch.name);
+  if (clearedHere == 0 && a.remaining == 1) return l.homeLockedClearFirst(LayoutLabels.layoutName(l, c.layout(ch.layoutIds.first)));
+  final name = LayoutLabels.chapterName(l, ch);
+  return l.homeLockedClearMore(a.remaining, LayoutLabels.singular(name), name);
 }
 
 /// Layout cards in [columns] columns, 14 pt gaps. Each row is as tall as its
@@ -931,7 +932,7 @@ class _LayoutCard extends ConsumerWidget {
 
     return JwLayoutCard.tiles(
       key: ValueKey('layout-card-${info.id}'),
-      name: info.name,
+      name: LayoutLabels.layoutName(l, info),
       tiles: LayoutLabels.tiles(info),
       meta: access.locked ? null : meta,
       stateRow: state,
@@ -941,7 +942,7 @@ class _LayoutCard extends ConsumerWidget {
       // Sized by its content; the grid gives every card in a row the
       // tallest card's height.
       height: null,
-      semanticLabel: [info.name, meta, if (stateLabel.isNotEmpty) stateLabel].join(', '),
+      semanticLabel: [LayoutLabels.layoutName(l, info), meta, if (stateLabel.isNotEmpty) stateLabel].join(', '),
       onHaptic: haptics.selection,
       onTap: access.locked
           ? () => showUnlockLayoutSheet(context, ref, info)
@@ -967,7 +968,7 @@ class _WarmUpRow extends ConsumerWidget {
     final p = progress;
     final cleared = p?.cleared ?? false;
     final best = cleared && p!.bestTimeMs != null ? formatClock(p.bestTimeMs!) : null;
-    final meta = l.homeWarmUpMeta(info.name, info.tileCount);
+    final meta = l.homeWarmUpMeta(LayoutLabels.layoutName(l, info), info.tileCount);
     final caption = jw.text.callout.copyWith(fontSize: 14, fontWeight: FontWeight.w400, color: jw.textMuted);
     final deco = jw.clay(ClayLevel.raised, radius: 26);
     return ClayPressable(
@@ -1001,7 +1002,7 @@ class _WarmUpRow extends ConsumerWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          '${info.name} · ${l.homeBest} $best',
+                          '${LayoutLabels.layoutName(l, info)} · ${l.homeBest} $best',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: caption,
@@ -1053,7 +1054,7 @@ class _LockedChapterRow extends ConsumerWidget {
       pressedScale: 0.98,
       onHaptic: ref.read(hapticsProvider).selection,
       onTap: () => showUnlockLayoutSheet(context, ref, first),
-      semanticLabel: '${chapter.name}, ${l.homeLocked}, $caption',
+      semanticLabel: '${LayoutLabels.chapterName(l, chapter)}, ${l.homeLocked}, $caption',
       padding: const EdgeInsets.fromLTRB(16, 16, 20, 16),
       child: Row(
         children: [
@@ -1064,7 +1065,7 @@ class _LockedChapterRow extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Semantics(header: true, child: Text(chapter.name, style: jw.text.button.copyWith(fontSize: 17))),
+                Semantics(header: true, child: Text(LayoutLabels.chapterName(l, chapter), style: jw.text.button.copyWith(fontSize: 17))),
                 const SizedBox(height: 2),
                 Text(caption, style: jw.text.callout.copyWith(fontSize: 14, fontWeight: FontWeight.w400, color: jw.textMuted)),
               ],

@@ -26,6 +26,7 @@ import '../../theme/jw_tokens.dart';
 import '../../widgets/ad_tap_guard.dart';
 import '../../widgets/widgets.dart';
 import '../cleared/cleared_screen.dart' show kClearedHandoffMs;
+import '../home/layout_labels.dart' show LayoutLabels;
 import 'game_modals.dart';
 import 'game_widgets.dart';
 
@@ -194,11 +195,11 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     if (s.phase != GamePhase.playing || _modalOpen || _leaving) return;
     _controller.pause(s.pauseReason ?? PauseReason.user);
     final l = AppLocalizations.of(context);
-    final chapter = s.isDaily ? l.gameDailyChapter : s.chapterName;
+    final chapter = s.isDaily ? l.gameDailyChapter : LayoutLabels.name(l, s.info?.chapterId ?? '', s.chapterName);
     final action = await _modal<PauseAction>(
       (_) => PausedCard(
         time: formatClock(_controller.elapsedMs),
-        meta: l.gamePausedMeta(s.layoutName, chapter, s.tilesLeft),
+        meta: l.gamePausedMeta(s.info == null ? s.layoutName : LayoutLabels.layoutName(l, s.info!), chapter, s.tilesLeft),
       ),
     );
     if (!mounted) return;
@@ -461,8 +462,8 @@ class _TopBar extends ConsumerWidget {
     final (name, chapter, daily, running, playing) = ref.watch(
       provider.select(
         (s) => (
-          s.layoutName,
-          s.chapterName,
+          LayoutLabels.name(l, s.info?.id ?? '', s.layoutName),
+          LayoutLabels.name(l, s.info?.chapterId ?? '', s.chapterName),
           s.isDaily,
           s.phase == GamePhase.playing && !s.paused && s.busy == null,
           s.phase == GamePhase.playing,

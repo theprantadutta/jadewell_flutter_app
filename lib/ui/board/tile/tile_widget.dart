@@ -4,6 +4,7 @@ import '../../theme/clay.dart';
 import '../../theme/jw_theme.dart';
 import '../../theme/jw_tokens.dart';
 import '../../widgets/reduce_motion.dart';
+import 'tile_face_label.dart';
 import 'tile_face_spec.dart';
 import 'tile_paint.dart';
 
@@ -193,7 +194,7 @@ class _TileWidgetState extends State<TileWidget> with SingleTickerProviderStateM
 
     final blocked = widget.state.isBlockedLook;
     return Semantics(
-      label: widget.semanticLabel ?? '${widget.face.name}${blocked ? ', blocked' : ''}',
+      label: widget.semanticLabel ?? tileFaceSemantics(context, widget.face, blocked: blocked),
       selected: widget.state == TileVisualState.selected,
       child: SizedBox.fromSize(
         size: JwTile.footprint * s,

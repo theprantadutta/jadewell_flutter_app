@@ -60,7 +60,7 @@ Future<void> showUnlockLayoutSheet(BuildContext context, WidgetRef ref, LayoutIn
     ref.read(hapticsProvider).success();
   }
   if (!context.mounted) return;
-  final message = rewarded ? l.unlockSheetDone(info.name) : l.unlockSheetFailed(info.name);
+  final message = rewarded ? l.unlockSheetDone(LayoutLabels.layoutName(l, info)) : l.unlockSheetFailed(LayoutLabels.layoutName(l, info));
   ScaffoldMessenger.maybeOf(context)
     ?..hideCurrentSnackBar()
     ..showSnackBar(
@@ -109,7 +109,7 @@ class _UnlockSheet extends ConsumerWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
         child: JwSheet(
-          semanticLabel: l.unlockSheetTitle(info.name),
+          semanticLabel: l.unlockSheetTitle(LayoutLabels.layoutName(l, info)),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -147,7 +147,7 @@ class _UnlockSheet extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 18),
-              Text(l.unlockSheetTitle(info.name), textAlign: TextAlign.center, style: jw.text.h3.copyWith(fontSize: 21)),
+              Text(l.unlockSheetTitle(LayoutLabels.layoutName(l, info)), textAlign: TextAlign.center, style: jw.text.h3.copyWith(fontSize: 21)),
               const SizedBox(height: 6),
               Text(
                 '${plus ? l.unlockSheetPlusBody : l.unlockSheetBody} · ${LayoutLabels.meta(l, info)}',

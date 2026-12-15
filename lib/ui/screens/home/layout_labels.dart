@@ -22,6 +22,44 @@ abstract final class LayoutLabels {
   static String meta(AppLocalizations l, LayoutInfo info) =>
       l.tilesAndDifficulty(info.tileCount, difficulty(l, info.difficulty));
 
+  /// Display name of a layout, chapter or the starter, by catalogue id.
+  /// The catalogue JSON carries English names only; ids without a
+  /// translation (test fixtures, future layouts) fall back to [fallback].
+  static String name(AppLocalizations l, String id, String fallback) => switch (id) {
+        'arena' => l.layoutNameArena,
+        'bell' => l.layoutNameBell,
+        'bonsai' => l.layoutNameBonsai,
+        'bridge' => l.layoutNameBridge,
+        'butterfly' => l.layoutNameButterfly,
+        'cat' => l.layoutNameCat,
+        'crab' => l.layoutNameCrab,
+        'dragon' => l.layoutNameDragon,
+        'fan' => l.layoutNameFan,
+        'fortress' => l.layoutNameFortress,
+        'gate' => l.layoutNameGate,
+        'koi' => l.layoutNameKoi,
+        'lantern' => l.layoutNameLantern,
+        'lotus' => l.layoutNameLotus,
+        'moon' => l.layoutNameMoon,
+        'pyramid' => l.layoutNamePyramid,
+        'spiral' => l.layoutNameSpiral,
+        'sprout' => l.layoutNameSprout,
+        'temple' => l.layoutNameTemple,
+        'tower' => l.layoutNameTower,
+        'turtle' => l.layoutNameTurtle,
+        'warmup' => l.chapterNameWarmup,
+        'classics' => l.chapterNameClassics,
+        'creatures' => l.chapterNameCreatures,
+        'wonders' => l.chapterNameWonders,
+        _ => fallback,
+      };
+
+  /// Localized name of [info].
+  static String layoutName(AppLocalizations l, LayoutInfo info) => name(l, info.id, info.name);
+
+  /// Localized name of [chapter] (or the starter).
+  static String chapterName(AppLocalizations l, ChapterInfo chapter) => name(l, chapter.id, chapter.name);
+
   /// Singular of a chapter name for "Clear 1 more Creature" (English data names).
   static String singular(String chapterName) =>
       chapterName.endsWith('s') ? chapterName.substring(0, chapterName.length - 1) : chapterName;

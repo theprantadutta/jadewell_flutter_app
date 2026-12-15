@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../l10n/generated/app_localizations.dart';
 import '../theme/clay.dart';
 import '../theme/jw_theme.dart';
 import '../theme/jw_tokens.dart';
@@ -47,11 +48,13 @@ class FillKnob extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final jw = context.jw;
+    final l = Localizations.of<AppLocalizations>(context, AppLocalizations);
+    final withBadge = badge == null ? label : (l?.semanticsCountLeft(label, badge!) ?? '$label, $badge left');
     return Semantics(
       container: true,
       button: true,
       enabled: onPressed != null,
-      label: semanticLabel ?? (badge == null ? label : '$label, $badge left'),
+      label: semanticLabel ?? withBadge,
       excludeSemantics: true,
       onTap: onPressed == null
           ? null

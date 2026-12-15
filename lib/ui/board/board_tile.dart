@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/jw_theme.dart';
 import '../theme/jw_tokens.dart';
+import 'tile/tile_face_label.dart';
 import 'tile/tile_face_spec.dart';
 import 'tile/tile_paint.dart';
 import 'tile/tile_widget.dart';
@@ -244,7 +245,7 @@ class BoardTileState extends State<BoardTile> with SingleTickerProviderStateMixi
     final faceLeft = (JwTile.footprint.width - JwTile.face.width) / 2;
     final blocked = widget.visual.isBlockedLook;
     return Semantics(
-      label: widget.semanticLabel ?? '${widget.face.name}${blocked ? ', blocked' : ''}',
+      label: widget.semanticLabel ?? tileFaceSemantics(context, widget.face, blocked: blocked),
       selected: widget.visual == TileVisualState.selected,
       button: widget.onTap != null && !widget.exiting,
       excludeSemantics: true,

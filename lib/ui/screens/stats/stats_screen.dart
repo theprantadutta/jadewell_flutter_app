@@ -170,7 +170,7 @@ class StatsScreen extends ConsumerWidget {
           children: [
             for (final r in rows)
               Semantics(
-                label: '${r.info.name}, ${formatClock(r.ms)}',
+                label: '${LayoutLabels.layoutName(l, r.info)}, ${formatClock(r.ms)}',
                 excludeSemantics: true,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -191,7 +191,7 @@ class StatsScreen extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 14),
-                      Expanded(child: Text(r.info.name, style: jw.text.button.copyWith(fontSize: 16.5))),
+                      Expanded(child: Text(LayoutLabels.layoutName(l, r.info), style: jw.text.button.copyWith(fontSize: 16.5))),
                       Text(formatClock(r.ms), style: jw.text.numM.copyWith(fontSize: 17, fontWeight: FontWeight.w700)),
                     ],
                   ),

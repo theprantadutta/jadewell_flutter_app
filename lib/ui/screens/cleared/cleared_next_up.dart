@@ -50,10 +50,10 @@ class NextUpData {
 /// "Clear 2 more Classics to open Creatures".
 String nextUnlockLabel(AppLocalizations l, Catalogue catalogue, NextUnlock u) => switch (u.chapter.unlock) {
       UnlockChapterClears(:final chapterId) => () {
-          final name = catalogue.chapter(chapterId).name;
-          return l.clearedNextUpUnlockChapter(u.remaining, LayoutLabels.singular(name), name, u.chapter.name);
+          final name = LayoutLabels.chapterName(l, catalogue.chapter(chapterId));
+          return l.clearedNextUpUnlockChapter(u.remaining, LayoutLabels.singular(name), name, LayoutLabels.chapterName(l, u.chapter));
         }(),
-      _ => l.clearedNextUpUnlockTotal(u.remaining, u.chapter.name),
+      _ => l.clearedNextUpUnlockTotal(u.remaining, LayoutLabels.chapterName(l, u.chapter)),
     };
 
 /// The cleared screen's compact "Next up" strip, under the result: the next

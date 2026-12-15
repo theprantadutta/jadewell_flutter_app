@@ -83,7 +83,7 @@ class DailyScreen extends ConsumerWidget {
                             child: ListView(
                             padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
                             children: [
-                              JwFadeUp(child: _BoardCard(daily: daily, name: info.name, meta: l.dailyMeta(info.tileCount, LayoutLabels.difficulty(l, info.difficulty)), tiles: LayoutLabels.tiles(info))),
+                              JwFadeUp(child: _BoardCard(daily: daily, name: LayoutLabels.layoutName(l, info), meta: l.dailyMeta(info.tileCount, LayoutLabels.difficulty(l, info.difficulty)), tiles: LayoutLabels.tiles(info))),
                               const SizedBox(height: 28),
                               JwFadeUp(index: 1, child: _StreakWeek(daily: daily)),
                               const StreakRepairCard(),

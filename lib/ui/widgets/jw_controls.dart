@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../l10n/generated/app_localizations.dart';
 import '../theme/clay.dart';
 import '../theme/jw_theme.dart';
 import '../theme/jw_tokens.dart';
@@ -106,7 +107,7 @@ class JwSegmentedProgress extends StatelessWidget {
     final reduce = JwReduceMotion.of(context, reduceMotion);
     return Semantics(
       label: semanticLabel,
-      value: '$filled of $segments',
+      value: Localizations.of<AppLocalizations>(context, AppLocalizations)?.semanticsProgress(filled, segments) ?? '$filled of $segments',
       child: SizedBox(
         height: 22,
         child: Row(

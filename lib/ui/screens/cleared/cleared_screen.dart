@@ -32,7 +32,7 @@ import '../../widgets/ad_tap_guard.dart';
 import '../../widgets/widgets.dart';
 import '../game/game_modals.dart';
 import '../game/game_widgets.dart';
-import '../home/layout_labels.dart' show JwContentWidth;
+import '../home/layout_labels.dart' show JwContentWidth, LayoutLabels;
 import 'cleared_next_up.dart';
 import 'cleared_reminder_primer.dart';
 
@@ -333,7 +333,7 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
     NextUpData nextUp,
   ) {
     final l = AppLocalizations.of(context);
-    final chapterName = r.isDaily ? l.gameDailyChapter : r.chapterName;
+    final chapterName = r.isDaily ? l.gameDailyChapter : LayoutLabels.name(l, r.chapterId, r.chapterName);
 
     // Chapter progress (live from the repository).
     int? chapterCleared, chapterTotal;
@@ -465,7 +465,7 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(r.layoutName, maxLines: 1, overflow: TextOverflow.ellipsis, style: jw.text.title.copyWith(fontSize: 23, height: 1.04)),
+                Text(LayoutLabels.name(l, r.layoutId, r.layoutName), maxLines: 1, overflow: TextOverflow.ellipsis, style: jw.text.title.copyWith(fontSize: 23, height: 1.04)),
                 const SizedBox(height: 3),
                 Text(
                   chapterName,
@@ -564,7 +564,7 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
         _fadeUp(
           title,
           Text(
-            l.clearedMeta(r.layoutName, r.tileCount),
+            l.clearedMeta(LayoutLabels.name(l, r.layoutId, r.layoutName), r.tileCount),
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -868,7 +868,7 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
         JwButton.secondary(label: l.clearedHome, icon: JwIcons.grid, expand: true, onPressed: () => context.go(AppRoutes.home)),
       ];
     } else if (next != null && nextOpen) {
-      final label = l.clearedNext(next.name);
+      final label = l.clearedNext(LayoutLabels.layoutName(l, next));
       primary = PrimaryButton(
         label: label,
         trailingIcon: JwIcons.arrow,
