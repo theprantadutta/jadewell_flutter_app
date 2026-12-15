@@ -22,7 +22,7 @@ import '../../widgets/jw_logo_tile.dart';
 import '../../widgets/skeleton/jw_skeleton.dart';
 import '../../widgets/widgets.dart';
 import '../daily/countdown.dart';
-import 'home_reminder_primer.dart';
+import 'home_prompt_queue.dart';
 import 'layout_card_parts.dart';
 import 'layout_labels.dart';
 import 'unlock_sheet.dart';
@@ -31,7 +31,7 @@ import 'unlock_sheet.dart';
 /// and chapters (screen 11); the first-run "start here" variant (17a),
 /// pointing at the starter board; the starter as a "Warm-up" row under the
 /// chapters once first run is over; skeleton (18). Opens the daily-reminder
-/// primer at a calm moment ([HomeReminderPrimer]).
+/// primer at a calm moment, after any app-update offer ([HomePromptQueue]).
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -44,7 +44,7 @@ class HomeScreen extends ConsumerWidget {
     final loading = catalogue == null || progress == null;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: jw.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      child: HomeReminderPrimer(
+      child: HomePromptQueue(
         child: Scaffold(
           body: JwBackground(
             blobs: HomeScreen.blobs,

@@ -44,9 +44,11 @@ final reminderControllerProvider = Provider<ReminderController>((ref) {
     saveEnabled: (on) => ref.read(settingsProvider.notifier).change((s) => s.copyWith(dailyReminder: on)),
     stats: () => ref.read(statsRepositoryProvider).watch().first,
     daily: () async => (await ref.read(dailyRepositoryProvider.future)).watchToday().first,
-    // Another one-time question this app session (the in-app review): the
-    // primer waits for a later open.
-    otherPromptThisSession: () => ref.read(reviewPrompterProvider).askedThisSession,
+    // Another one-time question this app session (the in-app review, or the
+    // app-update offer / Play's update screen on Home): the primer waits for
+    // a later open.
+    otherPromptThisSession: () =>
+        ref.read(reviewPrompterProvider).askedThisSession || ref.read(appUpdateProvider.notifier).promptedThisSession,
     debugDelay: kReminderDebugDelaySeconds > 0 ? Duration(seconds: kReminderDebugDelaySeconds) : null,
   );
   ref.onDispose(c.dispose);
