@@ -23,6 +23,10 @@ abstract final class JwIcons {
     replay, restore, share, shield, shuffle, sound, sparkle, star, sun, text, tile,
     trash, trophy, undo, user, vib, video, x,
   ];
+
+  /// Icons that point along the reading direction (back, forward, chevron):
+  /// mirrored in right-to-left locales.
+  static const directional = {arrow, back, chev};
 }
 
 /// Renders `assets/icons/<name>.svg` with `currentColor` mapped to [color]
@@ -54,6 +58,7 @@ class JwIcon extends StatelessWidget {
       height: size,
       semanticsLabel: semanticLabel,
       excludeFromSemantics: semanticLabel == null,
+      matchTextDirection: JwIcons.directional.contains(name) && Directionality.maybeOf(context) == TextDirection.rtl,
     );
   }
 }

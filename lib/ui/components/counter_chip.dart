@@ -47,7 +47,7 @@ class CounterChip extends StatelessWidget {
         child: SizedBox(
           height: height,
           child: Padding(
-            padding: const EdgeInsets.only(left: 4, right: 14),
+            padding: const EdgeInsetsDirectional.only(start: 4, end: 14),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

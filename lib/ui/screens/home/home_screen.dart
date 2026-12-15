@@ -344,7 +344,7 @@ class _DailyHeroCard extends ConsumerWidget {
     return HeroCard(
       radius: 30,
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 18, 14, 18),
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 18, 14, 18),
       onTap: open,
       onHaptic: ref.read(hapticsProvider).selection,
       semanticLabel: '${l.homeDailyEyebrow(dateLabel)}, ${LayoutLabels.layoutName(l, info)}, ${LayoutLabels.meta(l, info)}',
@@ -356,13 +356,13 @@ class _DailyHeroCard extends ConsumerWidget {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned(right: -4, top: 0, child: const TwinTilesArt()),
+            PositionedDirectional(end: -4, top: 0, child: const TwinTilesArt()),
             Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.only(right: 104),
+                    padding: const EdgeInsetsDirectional.only(end: 104),
                     child: Text(
                       l.homeDailyEyebrow(dateLabel),
                       maxLines: 1,
@@ -372,7 +372,7 @@ class _DailyHeroCard extends ConsumerWidget {
                   ),
                   const SizedBox(height: 4),
                   Padding(
-                    padding: const EdgeInsets.only(right: 104),
+                    padding: const EdgeInsetsDirectional.only(end: 104),
                     child: Text(
                       LayoutLabels.layoutName(l, info),
                       maxLines: 1,
@@ -382,14 +382,14 @@ class _DailyHeroCard extends ConsumerWidget {
                   ),
                   const SizedBox(height: 4),
                   Padding(
-                    padding: const EdgeInsets.only(right: 96),
+                    padding: const EdgeInsetsDirectional.only(end: 96),
                     child: DailyCountdown(
                     builder: (context, left) => Semantics(
                       label: l.homeDailyEndsIn(formatCountdown(left)),
                       excludeSemantics: true,
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
+                        alignment: AlignmentDirectional.centerStart,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -563,7 +563,7 @@ class _StartHereCard extends ConsumerWidget {
     return HeroCard(
       fill: fill,
       radius: 30,
-      padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 18, 16, 18),
       onTap: open,
       onHaptic: ref.read(hapticsProvider).selection,
       semanticLabel: '${l.homeStartHere}, ${LayoutLabels.layoutName(l, info)}',
@@ -643,7 +643,7 @@ class _ChapterCard extends ConsumerWidget {
           const Spacer(),
           FittedBox(
             fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
@@ -732,7 +732,7 @@ class _ChapterSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.only(left: 4, right: 6),
+          padding: const EdgeInsetsDirectional.only(start: 4, end: 6),
           child: Row(
             children: [
               Transform.translate(offset: const Offset(0, -1.5), child: IconBadge(icon: icon, fill: fill, size: 28)),
@@ -862,7 +862,7 @@ class _LayoutCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Padding(
-            padding: const EdgeInsets.only(right: 8),
+            padding: const EdgeInsetsDirectional.only(end: 8),
             child: JwIcon(JwIcons.lock, size: 15, color: jw.textMuted),
           ),
           Expanded(
@@ -882,7 +882,7 @@ class _LayoutCard extends ConsumerWidget {
       state = SizedBox(
         height: 22,
         child: Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: Text(l.homeInProgress, style: caption.copyWith(fontWeight: FontWeight.w600, color: jw.purpleText)),
         ),
       );
@@ -917,7 +917,7 @@ class _LayoutCard extends ConsumerWidget {
             Expanded(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: Text(best, maxLines: 1, style: jw.text.numM.copyWith(fontSize: 14.5, fontWeight: FontWeight.w600)),
               ),
             ),
@@ -928,7 +928,7 @@ class _LayoutCard extends ConsumerWidget {
       );
     } else if (access.isNew) {
       stateLabel = l.homeNew;
-      state = SizedBox(height: 22, child: Align(alignment: Alignment.centerLeft, child: NewPill(label: l.homeNew)));
+      state = SizedBox(height: 22, child: Align(alignment: AlignmentDirectional.centerStart, child: NewPill(label: l.homeNew)));
     }
 
     return JwLayoutCard.tiles(
@@ -984,7 +984,7 @@ class _WarmUpRow extends ConsumerWidget {
         meta,
         if (best != null) '${l.homeBest} $best, ${l.homeStarsSemantics(p!.bestStars)}',
       ].join(', '),
-      padding: const EdgeInsets.fromLTRB(14, 14, 20, 14),
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 14, 20, 14),
       child: Row(
         children: [
           SizedBox(width: 48, height: 52, child: JwSilhouette(tiles: LayoutLabels.tiles(info))),
@@ -1056,7 +1056,7 @@ class _LockedChapterRow extends ConsumerWidget {
       onHaptic: ref.read(hapticsProvider).selection,
       onTap: () => showUnlockLayoutSheet(context, ref, first),
       semanticLabel: '${LayoutLabels.chapterName(l, chapter)}, ${l.homeLocked}, $caption',
-      padding: const EdgeInsets.fromLTRB(16, 16, 20, 16),
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 20, 16),
       child: Row(
         children: [
           Transform.translate(offset: const Offset(0, -1.5), child: IconBadge(icon: icon, fill: fill, size: 48)),

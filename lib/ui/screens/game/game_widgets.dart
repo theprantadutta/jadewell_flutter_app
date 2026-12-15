@@ -133,7 +133,7 @@ class _GameTimerPillState extends State<GameTimerPill> {
       semanticLabel: widget.semanticLabel(_text),
       height: 46,
       dimWhenDisabled: false,
-      padding: const EdgeInsets.only(left: 7, right: 20),
+      padding: const EdgeInsetsDirectional.only(start: 7, end: 20),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

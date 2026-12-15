@@ -95,7 +95,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 8, 8, 0),
+                      padding: const EdgeInsetsDirectional.fromSTEB(24, 8, 8, 0),
                       child: Row(
                         children: [
                           Expanded(

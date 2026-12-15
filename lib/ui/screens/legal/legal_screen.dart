@@ -145,7 +145,8 @@ class _LegalScreenState extends ConsumerState<LegalScreen> {
                       decoration: jw.clay(ClayLevel.raised, radius: 26),
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
-                        child: LegalMarkdown(source: snap.data!),
+                        // The documents are English: left to right in every locale.
+                        child: Directionality(textDirection: TextDirection.ltr, child: LegalMarkdown(source: snap.data!)),
                       ),
                     ),
                   ),

@@ -29,7 +29,7 @@ class StarsRow extends StatelessWidget {
       children: [
         for (var i = 0; i < max; i++)
           Padding(
-            padding: EdgeInsets.only(left: i == 0 ? 0 : 1),
+            padding: EdgeInsetsDirectional.only(start: i == 0 ? 0 : 1),
             child: JwIcon(
               JwIcons.star,
               size: size,
@@ -274,7 +274,7 @@ class YouRow extends StatelessWidget {
                   // 360 pt) rather than cutting the sentence off or wrapping.
                   FittedBox(
                     fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: Text(
                       caption,
                       maxLines: 1,

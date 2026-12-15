@@ -257,7 +257,7 @@ class _StatCard extends StatelessWidget {
       child: DecoratedBox(
         decoration: jw.clay(empty ? ClayLevel.sunken : ClayLevel.raised, radius: 24),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 12, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -268,7 +268,7 @@ class _StatCard extends StatelessWidget {
               const SizedBox(height: 4),
               FittedBox(
                 fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: Text(
                   value,
                   style: jw.text.numL.copyWith(fontSize: 31, height: 1.15, color: empty ? jw.textMuted : jw.textPrimary),

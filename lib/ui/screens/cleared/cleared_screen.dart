@@ -672,7 +672,7 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: h),
               child: Padding(
-                padding: EdgeInsets.only(left: 10 * k, right: 30 * k, top: 4, bottom: 4),
+                padding: EdgeInsetsDirectional.only(start: 10 * k, end: 30 * k, top: 4, bottom: 4),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -781,7 +781,7 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
                 child: DecoratedBox(
                   decoration: jw.clay(ClayLevel.raised, radius: 24),
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(12, 11 * k, 8, 10 * k),
+                    padding: EdgeInsetsDirectional.fromSTEB(12, 11 * k, 8, 10 * k),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -818,7 +818,7 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
       DecoratedBox(
         decoration: jw.clay(ClayLevel.raised, radius: 26),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(16, 14 * k, 18, 14 * k),
+          padding: EdgeInsetsDirectional.fromSTEB(16, 14 * k, 18, 14 * k),
           child: Row(
             children: [
               const IconBadge(icon: JwIcons.grid, fill: JwFill.purple, size: 40),

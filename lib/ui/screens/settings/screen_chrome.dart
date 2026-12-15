@@ -210,7 +210,7 @@ class JwTextField extends StatelessWidget {
       children: [
         if (label != null)
           Padding(
-            padding: const EdgeInsets.only(left: 6, bottom: 6),
+            padding: const EdgeInsetsDirectional.only(start: 6, bottom: 6),
             child: Text(label!, style: jw.text.callout.copyWith(color: jw.textMuted)),
           ),
         DecoratedBox(
@@ -238,6 +238,9 @@ class JwTextField extends StatelessWidget {
                       enableSuggestions: !obscure,
                       maxLength: maxLength,
                       cursorColor: jw.accent,
+                      // Codes, usernames, emails and passwords are Latin:
+                      // typed left to right in every locale.
+                      textDirection: mono || obscure || keyboardType == TextInputType.emailAddress ? TextDirection.ltr : null,
                       style: style,
                       decoration: InputDecoration.collapsed(
                         hintText: hint,
@@ -256,7 +259,7 @@ class JwTextField extends StatelessWidget {
           child: errorText == null
               ? const SizedBox(width: double.infinity)
               : Padding(
-                  padding: const EdgeInsets.only(left: 6, top: 6),
+                  padding: const EdgeInsetsDirectional.only(start: 6, top: 6),
                   child: Semantics(
                     liveRegion: true,
                     child: Text(errorText!, style: jw.text.caption.copyWith(color: jw.danger, fontSize: 13.5)),
@@ -316,7 +319,7 @@ class JwNoticeCard extends StatelessWidget {
             if (actionLabel != null) ...[
               const SizedBox(height: 14),
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: JwButton.secondary(
                   label: actionLabel!,
                   icon: JwIcons.replay,
@@ -369,11 +372,11 @@ class JwBusyButton extends StatelessWidget {
     if (!busy) return button;
     final color = variant == JwButtonVariant.primary ? jw.onAccent : jw.textPrimary;
     return Stack(
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       children: [
         button,
-        Positioned(
-          left: 22,
+        PositionedDirectional(
+          start: 22,
           child: SizedBox.square(
             dimension: 18,
             child: CircularProgressIndicator(strokeWidth: 2.2, color: color),

@@ -219,7 +219,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 62),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 9, 10, 9),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 9, 10, 9),
         child: Row(
           children: [
             JwAvatar(name: p.displayName, fill: avatarFill(p.avatarColor, p.displayName)),
@@ -318,9 +318,9 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       background: ColoredBox(
         color: context.jw.danger.withValues(alpha: 0.18),
         child: Align(
-          alignment: Alignment.centerRight,
+          alignment: AlignmentDirectional.centerEnd,
           child: Padding(
-            padding: const EdgeInsets.only(right: 22),
+            padding: const EdgeInsetsDirectional.only(end: 22),
             child: JwIcon(JwIcons.trash, color: context.jw.danger),
           ),
         ),

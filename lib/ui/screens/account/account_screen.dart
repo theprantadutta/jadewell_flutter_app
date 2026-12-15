@@ -453,7 +453,7 @@ class _ProfileCard extends StatelessWidget {
                       // Generated names are up to ~20 chars; shrink rather than cut.
                       FittedBox(
                         fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
+                        alignment: AlignmentDirectional.centerStart,
                         child: Text(name, style: jw.text.h2.copyWith(fontSize: 24), maxLines: 1),
                       ),
                       const SizedBox(height: 2),
@@ -488,7 +488,7 @@ class _ProfileCard extends StatelessWidget {
             ] else if (offline && !loading) ...[
               const SizedBox(height: 14),
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: JwButton.secondary(
                   label: l.commonRetry,
                   icon: JwIcons.replay,
@@ -524,7 +524,7 @@ class FriendCodeRow extends StatelessWidget {
     return DecoratedBox(
       decoration: jw.clay(ClayLevel.sunken, radius: 20),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 6, 6),
         child: Row(
           children: [
             Expanded(

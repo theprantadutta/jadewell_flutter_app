@@ -157,7 +157,7 @@ class _DailyChip extends StatelessWidget {
           decoration: jw.clay(ClayLevel.chip, radius: h / 2),
           child: SizedBox(
             height: h,
-            child: Padding(padding: const EdgeInsets.only(left: 4, right: 14), child: row),
+            child: Padding(padding: const EdgeInsetsDirectional.only(start: 4, end: 14), child: row),
           ),
         ),
       );
@@ -168,7 +168,7 @@ class _DailyChip extends StatelessWidget {
       onHaptic: onHaptic,
       semanticLabel: l.dailyPlay,
       height: h,
-      padding: const EdgeInsets.only(left: 4, right: 10),
+      padding: const EdgeInsetsDirectional.only(start: 4, end: 10),
       child: row,
     );
   }

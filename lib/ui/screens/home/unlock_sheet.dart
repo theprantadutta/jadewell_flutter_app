@@ -124,10 +124,10 @@ class _UnlockSheet extends ConsumerWidget {
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      Positioned(
-                        left: 0,
+                      PositionedDirectional(
+                        start: 0,
                         top: 4,
-                        right: 12,
+                        end: 12,
                         bottom: 8,
                         child: DecoratedBox(
                           decoration: jw.fill(_plateFor(ref, info), radius: 20, edge: 4, glow: false),
@@ -137,8 +137,8 @@ class _UnlockSheet extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      const Positioned(
-                        right: 0,
+                      const PositionedDirectional(
+                        end: 0,
                         top: -6,
                         child: IconBadge(icon: JwIcons.lock, fill: JwFill.purple, size: 40),
                       ),

@@ -281,7 +281,7 @@ class _SolvableChip extends StatelessWidget {
     return DecoratedBox(
       decoration: jw.clay(ClayLevel.chip, radius: 19),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(5, 4, 16, 4),
+        padding: const EdgeInsetsDirectional.fromSTEB(5, 4, 16, 4),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

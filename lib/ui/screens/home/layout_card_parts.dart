@@ -124,7 +124,7 @@ class MiniTrack extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(2),
           child: Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: FractionallySizedBox(
               widthFactor: value.clamp(0.0, 1.0),
               child: DecoratedBox(
@@ -188,7 +188,7 @@ class SoftPill extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Align(
-            alignment: expand ? Alignment.centerLeft : Alignment.center,
+            alignment: expand ? AlignmentDirectional.centerStart : Alignment.center,
             widthFactor: expand ? null : 1,
             child: Text(
               label,

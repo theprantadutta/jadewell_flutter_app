@@ -308,7 +308,7 @@ class JwSkeletonHome extends StatelessWidget {
                   const SizedBox(height: 22),
                   const JwSkeletonBox(height: 172, radius: 30),
                   const SizedBox(height: 30),
-                  const Align(alignment: Alignment.centerLeft, child: JwSkeletonBox(width: 160, height: 18, radius: 9)),
+                  const Align(alignment: AlignmentDirectional.centerStart, child: JwSkeletonBox(width: 160, height: 18, radius: 9)),
                   const SizedBox(height: 14),
                   const Row(
                     children: [
@@ -320,7 +320,7 @@ class JwSkeletonHome extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 30),
-                  const Align(alignment: Alignment.centerLeft, child: JwSkeletonBox(width: 120, height: 18, radius: 9)),
+                  const Align(alignment: AlignmentDirectional.centerStart, child: JwSkeletonBox(width: 120, height: 18, radius: 9)),
                   const SizedBox(height: 14),
                   Wrap(
                     spacing: gap,

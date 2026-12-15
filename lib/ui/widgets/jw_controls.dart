@@ -66,7 +66,7 @@ class JwProgressTrack extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(3),
             child: Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TweenAnimationBuilder<double>(
                 tween: Tween(end: v),
                 duration: reduce ? const Duration(milliseconds: 150) : const Duration(milliseconds: 1000),
@@ -204,8 +204,8 @@ class JwToggle extends StatelessWidget {
                     decoration: ClayBlendDecoration(off, on, t.clamp(0.0, 1.0)),
                     child: Stack(
                       children: [
-                        Positioned(
-                          left: 4 + 20 * t,
+                        PositionedDirectional(
+                          start: 4 + 20 * t,
                           top: 4,
                           child: DecoratedBox(
                             decoration: jw.clay(ClayLevel.chip, color: knobColor),
@@ -255,6 +255,9 @@ class JwSegmented<T> extends StatelessWidget {
     final reduce = JwReduceMotion.of(context, reduceMotion);
     final keys = segments.keys.toList();
     final index = keys.indexOf(selected).clamp(0, keys.length - 1);
+    // The labels' Row runs right to left in RTL locales; the pill and the
+    // tap position follow it.
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return LayoutBuilder(
       builder: (context, box) {
         final w = (box.maxWidth - 6) / keys.length;
@@ -263,7 +266,10 @@ class JwSegmented<T> extends StatelessWidget {
           excludeFromSemantics: true,
           onTapUp: onChanged == null
               ? null
-              : (d) => _pick(keys[((d.localPosition.dx - 3) / w).floor().clamp(0, keys.length - 1)]),
+              : (d) {
+                  final i = ((d.localPosition.dx - 3) / w).floor().clamp(0, keys.length - 1);
+                  _pick(keys[rtl ? keys.length - 1 - i : i]);
+                },
           child: Padding(
             // Visual track is 36 tall; the padding takes the hit area to 44.
             padding: const EdgeInsets.symmetric(vertical: 4),
@@ -275,8 +281,8 @@ class JwSegmented<T> extends StatelessWidget {
                   padding: const EdgeInsets.all(3),
                   child: Stack(
                     children: [
-                      AnimatedPositioned(
-                        left: w * index,
+                      AnimatedPositionedDirectional(
+                        start: w * index,
                         top: 0,
                         bottom: 0,
                         width: w,

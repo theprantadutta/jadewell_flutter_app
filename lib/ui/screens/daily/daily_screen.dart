@@ -262,7 +262,7 @@ class _StreakWeek extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.only(left: 6, right: 6),
+          padding: const EdgeInsetsDirectional.only(start: 6, end: 6),
           child: Row(
             children: [
               Transform.translate(

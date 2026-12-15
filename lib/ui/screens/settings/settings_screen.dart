@@ -492,7 +492,7 @@ class _RefreshCaption extends StatelessWidget {
       if (enabled && rates.lowPower) l.settingsHighRefreshBatterySaver,
     ].join(' ');
     return Padding(
-      padding: const EdgeInsets.only(left: 52),
+      padding: const EdgeInsetsDirectional.only(start: 52),
       child: Text(text, style: jw.text.callout.copyWith(fontSize: 14, fontWeight: FontWeight.w400, color: jw.textMuted)),
     );
   }
@@ -508,7 +508,7 @@ class _RowCaption extends StatelessWidget {
   Widget build(BuildContext context) {
     final jw = context.jw;
     return Padding(
-      padding: const EdgeInsets.only(left: 52),
+      padding: const EdgeInsetsDirectional.only(start: 52),
       child: Text(text, style: jw.text.callout.copyWith(fontSize: 14, fontWeight: FontWeight.w400, color: jw.textMuted)),
     );
   }

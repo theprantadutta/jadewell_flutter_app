@@ -119,7 +119,7 @@ class _StreakRepairCardState extends ConsumerState<StreakRepairCard> {
       child: DecoratedBox(
         decoration: jw.clay(ClayLevel.raised, radius: 24),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 14, 14),
           child: Row(
             children: [
               // Coral = streaks, yellow = rewards (DESIGN_SYSTEM §4).

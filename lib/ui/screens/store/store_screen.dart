@@ -386,7 +386,7 @@ class _HeroTextButton extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 46, minWidth: 64),
           child: Align(
-            alignment: Alignment.centerRight,
+            alignment: AlignmentDirectional.centerEnd,
             widthFactor: 1,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -527,7 +527,7 @@ class _OfferCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(_radius),
               border: Border.all(color: selected ? jw.tileSelected : JwBase.transparent, width: _ring),
             ),
-            padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 14, 16, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -557,7 +557,7 @@ class _OfferCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 for (final line in includes)
                   Padding(
-                    padding: const EdgeInsets.only(left: 2, top: 4),
+                    padding: const EdgeInsetsDirectional.only(start: 2, top: 4),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

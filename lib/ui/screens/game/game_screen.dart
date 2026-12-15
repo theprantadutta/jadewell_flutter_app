@@ -686,7 +686,7 @@ class _ComboChipState extends State<_ComboChip> with TickerProviderStateMixin {
         final grow = 1 + (_shown - 3).clamp(0, 2) * 0.06;
         final pop = 0.4 + 0.6 * JwMotion.springPop.transform(_pop.value);
         return Padding(
-          padding: const EdgeInsets.only(left: 10),
+          padding: const EdgeInsetsDirectional.only(start: 10),
           child: Opacity(
             opacity: _fade.value,
             child: Transform.translate(
@@ -721,21 +721,26 @@ class _BoardArea extends ConsumerWidget {
     final (game, dealId, hint, paused) = ref.watch(provider.select((s) => (s.game, s.dealId, s.hint ?? s.coach, s.paused)));
     final tileSize = ref.watch(settingsProvider.select((s) => s.value?.tileSize ?? TileSizePreference.medium));
     if (game == null || faces == null) return const SizedBox.expand();
+    // The board is geometry, not text: tile positions, the left/right "free"
+    // rule and hit-testing never mirror, whatever the reading direction.
     return Padding(
       padding: const EdgeInsets.only(top: 2),
-      child: BoardView(
-        game: game,
-        faces: faces!,
-        events: controller.events,
-        dealId: dealId,
-        hint: hint,
-        faceDown: paused,
-        faceSize: switch (tileSize) {
-          TileSizePreference.small => TileFaceSize.small,
-          TileSizePreference.medium => TileFaceSize.medium,
-          TileSizePreference.large => TileFaceSize.large,
-        },
-        onTileTap: controller.tap,
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: BoardView(
+          game: game,
+          faces: faces!,
+          events: controller.events,
+          dealId: dealId,
+          hint: hint,
+          faceDown: paused,
+          faceSize: switch (tileSize) {
+            TileSizePreference.small => TileFaceSize.small,
+            TileSizePreference.medium => TileFaceSize.medium,
+            TileSizePreference.large => TileFaceSize.large,
+          },
+          onTileTap: controller.tap,
+        ),
       ),
     );
   }

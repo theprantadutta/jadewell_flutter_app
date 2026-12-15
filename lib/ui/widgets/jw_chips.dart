@@ -102,7 +102,7 @@ class JwTimerPill extends StatelessWidget {
       reduceMotion: reduceMotion,
       height: h,
       dimWhenDisabled: false,
-      padding: EdgeInsets.only(left: large ? 7 : 5, right: large ? 20 : 18),
+      padding: EdgeInsetsDirectional.only(start: large ? 7 : 5, end: large ? 20 : 18),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

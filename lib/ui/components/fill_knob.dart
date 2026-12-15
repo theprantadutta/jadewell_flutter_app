@@ -82,7 +82,7 @@ class FillKnob extends StatelessWidget {
                     child: JwIcon(icon, size: size * 26 / 58, color: fill.on, strokeWidth: JwIcon.badgeStroke),
                   ),
                 ),
-                if (badge != null) Positioned(right: -7, top: -7, child: CountBadge(count: badge!)),
+                if (badge != null) PositionedDirectional(end: -7, top: -7, child: CountBadge(count: badge!)),
               ],
             ),
             const SizedBox(height: 7),

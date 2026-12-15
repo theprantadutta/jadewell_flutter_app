@@ -150,7 +150,7 @@ class JwToast extends StatelessWidget {
         child: SizedBox(
           height: 42,
           child: Padding(
-            padding: EdgeInsets.only(left: icon == null ? 13 : 6, right: 18),
+            padding: EdgeInsetsDirectional.only(start: icon == null ? 13 : 6, end: 18),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
