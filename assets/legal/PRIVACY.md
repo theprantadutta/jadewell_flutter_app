@@ -1,9 +1,9 @@
 # Privacy Policy for Jadewell: Mahjong Solitaire
 
 **Legal Version: 1.0**  
-**Policy Version: 1.1**  
+**Policy Version: 1.2**  
 **Effective Date: November 18, 2026**  
-**Last Updated: November 25, 2026**
+**Last Updated: December 15, 2026**
 
 Jadewell ("we," "our," or "us") is a mahjong solitaire game made by Pranta Dutta, an independent developer based in Bangladesh. This policy explains what Jadewell collects, why, who else handles it, how long it is kept, and how to delete it.
 
@@ -27,7 +27,7 @@ Your settings, layouts cleared, best times and stars, the board you are playing,
 - **Daily results.** Your time and stars on each daily board, with the list of moves you made and when you made them. We use the moves only to check that the result is a real clear before it is ranked.
 - **Friends.** The friend requests you send, receive, accept or decline.
 - **Timezone offset.** The number of minutes between your local time and UTC (for example, +360), used to work out which day's daily board is yours. It is not your location.
-- **Purchase records.** If you buy Remove ads, the store's receipt or purchase token, order ID and the store's verification response, which we check with Google Play or the Apple App Store, and the resulting entitlement.
+- **Purchase records.** If you buy Remove ads or Jadewell Plus, the store's receipt or purchase token, order ID and the store's verification response, which we check with Google Play or the Apple App Store, and the resulting entitlement.
 - **App details.** Each request includes a random install ID, the app version and the platform (Android or iOS), so we can tell builds apart when fixing problems. Our server does not store them.
 
 ### Information collected by Google services in the app
@@ -46,7 +46,7 @@ We do not collect your real name, phone number, contacts, photos, precise locati
 - To check daily results by replaying your moves, so the leaderboard stays fair.
 - To send account emails you ask for, such as resetting your password. We do not send marketing email.
 - To understand which layouts are too hard or too easy and to fix problems (analytics and crash reports).
-- To show ads that keep the game free, and to respect a Remove ads purchase.
+- To show ads that keep the game free, and to respect a Remove ads or Jadewell Plus purchase.
 - To prevent cheating and abuse of leaderboards and purchases, and to answer your support requests.
 
 We do not sell your personal information.
@@ -70,6 +70,7 @@ We do not sell your personal information.
 - You can also reset or limit your advertising ID in your device's settings.
 - Ads are limited to an audience rating of PG.
 - Buying **Remove ads** turns off the ads that appear on their own (after a cleared board, and when you return to the app). Videos you choose to watch for a reward stay available.
+- Buying **Jadewell Plus** also turns off those ads, and gives you the rewards without watching a video.
 
 ## 6. Who else handles your data
 
@@ -98,7 +99,7 @@ Our server is located in the European Union (Finland). Google, Apple and Cloudfl
 
 ## 9. Deleting your data
 
-- **In the app:** open **Settings > Account > Delete account**. This permanently deletes your server account and everything linked to it (profile, email address, results, progress, daily results, friends and friend requests, purchase records and your sign-in), removes you from the leaderboards, and clears the progress stored on your device. Your Remove ads purchase belongs to your Google Play or Apple account, so you can restore it afterwards with **Restore** on the Remove ads screen.
+- **In the app:** open **Settings > Account > Delete account**. This permanently deletes your server account and everything linked to it (profile, email address, results, progress, daily results, friends and friend requests, purchase records and your sign-in), removes you from the leaderboards, and clears the progress stored on your device. Your Remove ads or Jadewell Plus purchase belongs to your Google Play or Apple account, so you can restore it afterwards with **Restore purchase** on the Remove ads & Plus screen.
 - **Signing out** keeps your account; deleting it removes it.
 - **Reset progress** (Settings) clears your progress on the device and your best times, stars, unlocks and totals on our server, but keeps your account, daily results and game history.
 - **By email:** if you can't use the app, write to prantadutta1997@gmail.com from the email address you signed in with, or include your username or friend code. We will delete your account and reply within 30 days.

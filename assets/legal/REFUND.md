@@ -1,14 +1,17 @@
 # Refund Policy for Jadewell: Mahjong Solitaire
 
-**Policy Version: 1.0**  
+**Policy Version: 1.1**  
 **Effective Date: November 18, 2026**  
-**Last Updated: November 18, 2026**
+**Last Updated: December 15, 2026**
 
 All purchases in Jadewell are made through **Google Play** or the **Apple App Store**. The store takes the payment, so refunds are issued by the store under its own policy. We are glad to help if something went wrong.
 
 ## What you can buy
 
-- **Remove ads:** a one-time purchase. Jadewell has no subscriptions.
+- **Remove ads:** a one-time purchase that turns off the ads that appear on their own.
+- **Jadewell Plus:** a one-time purchase that includes Remove ads and gives you rewards without watching videos.
+
+Jadewell has no subscriptions.
 
 ## Requesting a refund
 
@@ -21,9 +24,9 @@ All purchases in Jadewell are made through **Google Play** or the **Apple App St
 
 ## If a purchase did not arrive
 
-If you were charged but ads didn't turn off, open the **Remove ads** screen and tap **Restore** first. If it still hasn't arrived, email us with your order ID and we will fix it or support a refund.
+If you were charged but your purchase didn't turn on, open the **Remove ads & Plus** screen and tap **Restore purchase** first. If it still hasn't arrived, email us with your order ID and we will fix it or support a refund.
 
-If a refund is granted, Remove ads is turned off again.
+If a refund is granted, the refunded purchase is turned off again.
 
 ## Your statutory rights
 

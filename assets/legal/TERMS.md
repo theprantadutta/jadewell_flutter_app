@@ -1,9 +1,9 @@
 # Terms of Use for Jadewell: Mahjong Solitaire
 
 **Legal Version: 1.0**  
-**Document Version: 1.0**  
+**Document Version: 1.1**  
 **Effective Date: November 18, 2026**  
-**Last Updated: November 18, 2026**
+**Last Updated: December 15, 2026**
 
 These Terms of Use ("Terms") are an agreement between you and Pranta Dutta ("we," "us"), the developer of Jadewell: Mahjong Solitaire (the "App"). By downloading or using the App you agree to these Terms. If you do not agree, please do not use the App.
 
@@ -22,8 +22,10 @@ We grant you a personal, non-exclusive, non-transferable, revocable license to u
 ## 4. Purchases
 
 - **Remove ads** is a one-time purchase. It turns off the ads that appear on their own: after a cleared board, and when you return to the App. Videos you choose to watch for a reward (below) stay available.
+- **Jadewell Plus** is a one-time purchase that includes everything in Remove ads. It also gives you the rewards listed below without watching a video. The same game rules and limits apply as when you watch a video, for example the number of extra hints and shuffles per board, and a hint or shuffle beyond your free ones still costs the third star. If you already own Remove ads, Plus is charged at its full price.
+- Neither purchase is a subscription, and nothing renews.
 - Prices are shown in the App before you buy and may vary by country. Payments are processed by Google Play or the Apple App Store under their terms.
-- Your purchase is tied to your Google Play or Apple account. Use **Restore** on the Remove ads screen to restore it on a new device or after deleting your Jadewell account.
+- Your purchase is tied to your Google Play or Apple account. Use **Restore purchase** on the Remove ads & Plus screen to restore it on a new device or after deleting your Jadewell account.
 - Refunds are covered by our Refund Policy.
 - On iOS, Apple's Standard End User License Agreement also applies: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 
