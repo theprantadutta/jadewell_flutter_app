@@ -130,7 +130,7 @@ Accidental clicks count as invalid traffic, and the AdMob account is shared by a
 * the cleared screen (the skip-the-animation tap included), so the post-clear interstitial never takes a tap meant for Next / Replay, and those buttons never take a tap meant for the ad's close button;
 * the game screen, after a rewarded hint / shuffle / second-chance video.
 
-Not wrapped yet: Home after an app open ad. The app open ad can show over any non-board screen, so the right place is the app root (`MaterialApp.router`'s `builder` in `app.dart`: `builder: (context, child) => AdTapGuard(child: child!)`). That file is outside the ads code; until it is done, the cleared and game screens are covered.
+Home and every other screen are covered too: the app root wraps every route in an `AdTapGuard` (`MaterialApp.router`'s `builder` in `lib/app.dart`), so the tap that closes an app open ad can't land on the screen underneath.
 
 **Cleared screen timing.** The actions (Next, Replay, Collection) take taps 1.5 s after the screen appears (they fade in early), instead of at the end of the 4 s beat sheet. When an interstitial is due, the guard holds them until 700 ms after the ad closes.
 

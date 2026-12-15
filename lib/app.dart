@@ -17,6 +17,7 @@ import 'ui/l10n/generated/app_localizations.dart';
 import 'ui/router.dart';
 import 'ui/theme/jw_tablet_scale.dart';
 import 'ui/theme/jw_theme.dart';
+import 'ui/widgets/ad_tap_guard.dart';
 import 'ui/widgets/reduce_motion.dart';
 
 /// Composition root widget: theme mode, reduce motion, text-scale clamp and router.
@@ -86,7 +87,9 @@ class _JadewellAppState extends ConsumerState<JadewellApp> {
               type: MaterialType.transparency,
               child: JwReduceMotion(
                 enabled: settings.reduceMotion,
-                child: kDemoMode ? DemoDriver(child: child!) : child!,
+                // Holds taps around full-screen ads on every screen, so the
+                // tap that closes an App Open ad can't land on Home.
+                child: AdTapGuard(child: kDemoMode ? DemoDriver(child: child!) : child!),
               ),
             ),
           ),

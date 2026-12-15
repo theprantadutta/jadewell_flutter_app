@@ -59,7 +59,7 @@ final reminderControllerProvider = Provider<ReminderController>((ref) {
 enum ReminderPromptResult { accepted, declined, osDenied }
 
 /// Where the primer was answered (`reminder_prompt` `source`).
-enum ReminderPromptSource { home, settings }
+enum ReminderPromptSource { home, settings, cleared }
 
 /// The daily-board reminder: schedules on background, cancels on open,
 /// decides when Home may open the primer, asks the OS only after a yes, and

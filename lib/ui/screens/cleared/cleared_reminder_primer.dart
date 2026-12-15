@@ -35,7 +35,7 @@ Future<ReminderPromptResult?> maybeAskReminderOnCleared(BuildContext context, Wi
   final yes = await showReminderPrimer(context);
   // ReminderPromptSource has no `cleared` value yet; the policy and the
   // ask count are shared with Home.
-  final result = await reminders.answerPrompt(accepted: yes, source: ReminderPromptSource.home);
+  final result = await reminders.answerPrompt(accepted: yes, source: ReminderPromptSource.cleared);
   if (context.mounted) ref.invalidate(reminderPermissionProvider);
   return result;
 }
