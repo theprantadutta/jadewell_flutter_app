@@ -151,3 +151,44 @@ Settings → Daily reminder also logs the existing `settings_changed` with `sett
 Skip any that are already registered for another event: GA4 custom definitions are per parameter name, not per event.
 
 Mark `reminder_open` as a key event if reminder-driven sessions should show up in the acquisition reports.
+
+## In-app updates (Play, Android)
+
+**Flow** (`UpdatePolicy` in `lib/state/update_policy.dart`, `AppUpdateController`
+in `lib/state/store_listing_controller.dart`, Home's `HomePromptQueue`). One
+check per app session, started after Home's first frame (never at start-up, in a
+board, or on resume), with a 5 s timeout; skipped in debug builds and off
+Android. A finished background download is installed right there (the app
+restarts). A release with update priority >= 4 opens Play's full-screen update
+with no Later. Otherwise Home shows "Update available" (Update now / Later):
+Update now runs Play's full-screen update, which installs and reopens the app by
+itself; Later, back, a tap outside, or backing out of Play's screen snooze the
+offer for 48 h (`update.snoozeUntilMs` in SharedPreferences). The offer is the
+first prompt on Home: when it (or Play's urgent screen) shows, the reminder
+primer waits for another session. Settings → App updates checks on demand.
+
+| Event | Params | When |
+|---|---|---|
+| `app_update` | `stage`, `result` (some stages) | See stages below |
+
+`stage` values:
+
+- `offered`: the "Update available" dialog is on screen (logged when shown, not when decided).
+- `accepted`: Update now tapped.
+- `snoozed`: Later, back or a tap outside.
+- `urgent`: a priority >= 4 release; Play's full-screen update opened without asking.
+- `immediate_result`: Play's full-screen update returned; `result` = `success` / `userDeniedUpdate` / `inAppUpdateFailed` / `error`. `userDeniedUpdate` also snoozes. On `success` Play usually restarts the app before the event is sent, so expect few of them.
+- `auto_completed`: a finished background download was installed on Home; `result` = `home`.
+- `manual_check`: Settings → App updates; `result` = `up_to_date` / `available` / `downloading` / `downloaded` / `unavailable`.
+
+**To register in GA4** (event-scoped custom dimension; the lead does this):
+`stage`. `result` is already registered (GA4 Setup above), so skip it.
+
+**What to look at:** `offered` → `accepted` → `immediate_result` by `result`, and
+the share of active users on the latest version (Play Console → Statistics →
+App version) before and after this change.
+
+**Testing:** only builds installed from Play (internal testing track or
+internal app sharing) with a higher versionCode on that track get an answer;
+`flutter run` and sideloaded builds always see no update, and debug builds
+skip the check.
