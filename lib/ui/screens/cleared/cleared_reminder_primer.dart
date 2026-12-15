@@ -6,7 +6,7 @@ import '../../../state/reminder_controller.dart';
 import '../reminder/reminder_primer_sheet.dart';
 
 /// The reminder primer on the cleared screen, for players who go board to
-/// board and never reach Home (where `HomeReminderPrimer` asks). Same
+/// board and never reach Home (where `HomePromptQueue` asks). Same
 /// policy as Home (`ReminderController.homePromptAttempt`: setting on, OS
 /// permission missing, retry rules, once per app session, never in the
 /// session of the review prompt), plus: never after the starter board
