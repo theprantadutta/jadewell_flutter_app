@@ -59,8 +59,8 @@ one on `board_cleared`), so `lifetime_clears = 0` on `layout_start` /
 `days_since_install` is whole local calendar days since this install's first
 launch (0 on the install day), so day-0 boards can be split out. The first
 launch is stored in SharedPreferences `install_first_launch_ms` by
-`InstallIdentity.load()`; installs older than 1.0.9 get the date of their
-first 1.0.9 launch, so their early values are low (filter on app version).
+`InstallIdentity.load()`; installs older than 1.1.0 get the date of their
+first 1.1.0 launch, so their early values are low (filter on app version).
 
 ## Board attempts
 
@@ -162,7 +162,7 @@ Custom definitions in the same change.
   `daily_complete`, `account_linked`. Star `iap_success` in Admin → Events once
   the first purchase has been logged (it can't be starred before it exists).
 
-## To register in GA4 (from 1.0.9)
+## To register in GA4 (from 1.1.0)
 
 Admin → Data display → Custom definitions. Names already registered (see
 above) need nothing; register these, or nothing collects for them:

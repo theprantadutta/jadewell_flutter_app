@@ -13,7 +13,7 @@ class InstallIdentity {
   static const _key = 'install_id';
 
   /// SharedPreferences: ms since epoch of the first launch that stored it
-  /// (the first launch of this install, or of 1.0.9 for older installs).
+  /// (the first launch of this install, or of 1.1.0 for older installs).
   static const installedAtKey = 'install_first_launch_ms';
 
   final String installId;
