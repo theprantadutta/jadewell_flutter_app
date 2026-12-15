@@ -13,8 +13,7 @@ import '../../widgets/widgets.dart';
 import 'gallery_sheets.dart';
 
 /// Developer gallery: every component and all 42 faces in every tile state,
-/// with light/dark and reduce-motion switches. Temporary home until the
-/// router lands.
+/// with light/dark and reduce-motion switches. Debug builds only (router.dart).
 class DevGalleryScreen extends StatefulWidget {
   const DevGalleryScreen({super.key});
 
