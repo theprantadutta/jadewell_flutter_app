@@ -1,4 +1,5 @@
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/jw_mask.dart';
@@ -43,10 +44,19 @@ class _JwScrollFadeState extends State<JwScrollFade> {
       final above = m.extentBefore > 0.5;
       final below = widget.bottom > 0 && m.extentAfter > 0.5;
       if (above != _above || below != _below) {
-        setState(() {
+        void apply() => setState(() {
           _above = above;
           _below = below;
         });
+        // A list that shrinks while scrolled settles back during layout, and
+        // its scroll notifications arrive mid-frame: rebuild after it.
+        if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+          SchedulerBinding.instance.addPostFrameCallback((_) {
+            if (mounted) apply();
+          });
+        } else {
+          apply();
+        }
       }
     }
     return false;
