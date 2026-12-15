@@ -17,12 +17,13 @@ Debug/profile builds print what release would send (`analytics: ...` in logcat).
 | `layout_start` | `layout_id`, `daily`, `tiles`, `lifetime_clears`, `days_since_install`, `resumed` or `restart` | Board dealt, resumed or restarted |
 | `board_cleared` | `layout_id`, `daily`, `tiles`, `lifetime_clears`, `days_since_install`, `time_ms`, `hints`, `undos`, `shuffles`, `stars` | Board cleared |
 | `board_abandon` | `layout_id`, `daily`, `tiles`, `lifetime_clears`, `days_since_install`, `tiles_left`, `time_ms`, `trigger` (`background` / `quit` / `restart`), `deadlocked` (0/1), `hints`, `undos`, `shuffles` | Left mid-board; at most once per attempt (see "Board attempts") |
-| `hint_used` | `layout_id`, `kind` (`free` / `rewarded`) | A hint was shown. Not sent when Hint finds no pair (that opens the No-moves sheet: `no_moves_choice` with `source: hint`) |
-| `shuffle_used` | `layout_id`, `kind` (`free` = a shuffle credit, `rewarded` = after a video, `deadlock` = the always-free shuffle on the No-moves sheet) | |
-| `undo_used`, `second_chance` | `layout_id` | |
+| `hint_used` | `layout_id`, `kind` (`free` / `rewarded` = after a video / `plus` = the same extra hint through Jadewell Plus, no video) | A hint was shown. Not sent when Hint finds no pair (that opens the No-moves sheet: `no_moves_choice` with `source: hint`) |
+| `shuffle_used` | `layout_id`, `kind` (`free` = a shuffle credit, `rewarded` = after a video, `plus` = the same extra shuffle through Jadewell Plus, `deadlock` = the always-free shuffle on the No-moves sheet) | |
+| `undo_used` | `layout_id` | |
+| `second_chance` | `layout_id`, `kind` (`rewarded` / `plus`) | Second chance paid out |
 | `deadlock_shown` | `layout_id`, `tiles_left` | |
 | `no_moves_choice` | `layout_id`, `choice` (`shuffle` / `undo` / `restart` / `dismissed`), `source` (`auto` = the board deadlocked, `hint`, `shuffle` = the button opened it), `tiles_left` | The player answered the No-moves sheet |
-| `reward_offer` | `layout_id` (board offers only), `kind` (`hint` / `shuffle` / `second_chance` / `streak_repair`), `result` (`shown` / `accepted` / `declined` / `unavailable`) | See "Reward offers" |
+| `reward_offer` | `layout_id` (all but `streak_repair`), `kind` (`hint` / `shuffle` / `second_chance` / `head_start` / `unlock` / `streak_repair`), `result` (`shown` / `accepted` / `declined` / `unavailable` / `plus`) | See "Reward offers" |
 | `daily_start` | `layout_id`, `replay` (0/1: today's daily already cleared, an unranked replay), `resumed` (0/1: a saved daily continued) | Daily board opened. Count new daily starts with `resumed = 0` |
 | `daily_complete` | `layout_id`, `time_ms`, `stars`, `streak` (daily streak after this clear; left out if it can't be read) | Daily cleared |
 | `stars_earned` | `layout_id`, `stars` | |
@@ -38,7 +39,11 @@ Debug/profile builds print what release would send (`analytics: ...` in logcat).
 | `sign_out` | | Signed out (back to a new guest) |
 | `account_deleted` | | Account deleted on the server and the device wiped |
 | `settings_changed` | `setting`, `setting_value` (switches `1`/`0`; `theme` `light`/`dark`/`system`; `tile_size` `small`/`medium`/`large`; none for `reset_progress`) | Settings change. `daily_reminder` is logged once the outcome is known: `setting_value` = whether reminders ended up on (a refused OS dialog gives `0`). Named `setting_value`, not `value`, because GA4 treats `value` as monetary |
-| `iap_view`, `iap_start`, `iap_success` (`verified`), `iap_cancel`, `iap_pending`, `iap_error` (`code`) | | Remove ads (docs/IAP.md) |
+| `iap_view` | `source` (`settings` / `cleared` / `reward_sheet` / `unlock_sheet` / `direct`), `state` (`ready` / `unavailable` / `owned`) | Purchase screen opened (docs/IAP.md) |
+| `iap_start`, `iap_cancel`, `iap_pending` | `product` (`remove_ads` / `plus`) | |
+| `iap_success` | `product`, `verified` (1/0), `value` (double, store price), `currency` | Bought (granted; verified or queued) |
+| `iap_error` | `code`, `product` (when it concerns one) | |
+| `iap_dismiss` | `source`, `selected` (`plus` / `remove_ads` / `none`) | Purchase screen closed without buying |
 | `iap_restore` | `result` (`restored` / `nothing` / `unavailable` = store unreachable and not owned / `failed`) | Restore purchases |
 | `ad_gate` | `trigger`, `reason`, `daily` | Every ad decision (docs/ADS.md) |
 | `ad_shown` | `format`, `placement`, `reason` | |
@@ -85,8 +90,10 @@ changes.
 
 `reward_offer` follows each rewarded-video offer: `shown` when it appears,
 then one of `accepted` (the video paid out and the reward was granted),
-`declined` (closed or "Not now") or `unavailable` (the player chose to watch
-but the ad failed or paid nothing; the "ad unavailable" toast).
+`declined` (closed, "Not now", or the "Get Plus" link) or `unavailable` (the
+player chose to watch but the ad failed or paid nothing; the "ad unavailable"
+toast; with Plus: this board's cap of 3 extras is reached). `plus` = granted
+through Jadewell Plus without a video (docs/ADS.md, "Jadewell Plus").
 
 - `hint`, `shuffle`: the board's video offer sheet, after the free ones are spent.
 - `second_chance`: the offer on a resumed board (`second_chance` is still
@@ -94,7 +101,12 @@ but the ad failed or paid nothing; the "ad unavailable" toast).
 - `streak_repair`: `shown` once per missed day per device (with
   `streak_lost`), then `accepted` / `unavailable` per tap on the card (the
   card has no decline button).
-- The layout unlock video is not covered yet (`layout_unlock_ad` marks the tap).
+- `head_start`: the cleared-screen offer (`layout_id` = the board just cleared).
+- `unlock`: the unlock sheet for a locked layout (`layout_unlock_ad` still
+  marks a granted unlock).
+- Plus vs video: compare `result = plus` with `accepted`; `hint_used` /
+  `shuffle_used` `kind = plus` and `second_chance` `kind = plus` give the same
+  split for the rewards themselves.
 
 ## First run (play first, after 1.0.6)
 
@@ -121,7 +133,7 @@ onboarding pages are Settings → How to play.
 ## User properties
 
 Sent only when the value changes. From `PlatformBridge`: `account` (guest,
-google, apple, other), `ads_removed` (0/1), `onboarding_done` (0/1), `theme`
+google, apple, other), `ads_removed` (0/1: Remove ads or Plus owned), `plus` (0/1: Jadewell Plus owned), `onboarding_done` (0/1), `theme`
 (system/light/dark). From `DiagnosticsBridge` (`lib/state/diagnostics_bridge.dart`):
 
 - `reminders`: `on` (setting on and the OS allows it), `off` (setting off, or
@@ -340,3 +352,23 @@ Logged by `AdServiceImpl` (docs/ADS.md, "Ad safety"). Names and values stay insi
 **To register in GA4** (event-scoped custom dimensions, skip any already registered): `scope`, `status`, `can_request`. `format`, `placement`, `reason` and `code` already exist for the other ad events.
 
 What to look at: `ad_unavailable` by `reason` (a high `not_loaded` share means fill problems, `capped` should stay rare); `ad_dismissed_no_reward` ÷ `ad_shown` (format rewarded) for how often players bail out of a video; `ad_consent` `can_request = 0` share by country.
+
+## Jadewell Plus and the purchase screen (feat/plus)
+
+Two products (Remove ads, Jadewell Plus); see docs/IAP.md for the flow and
+the `iap_*` parameters above. `review_prompt` (`result: requested`) is logged
+when the automatic review sheet is requested.
+
+**Purchase event decision:** no GA4 `purchase` event is logged. Store
+purchases already arrive as the automatic `in_app_purchase` event with
+revenue; a manual `purchase` would double it. `iap_success` carries `value`
+(the reserved monetary param) and `currency`.
+
+**To register in GA4** (Admin → Custom definitions; skip any already registered):
+
+- Event-scoped dimensions: `product`, `state`, `selected`, `currency`.
+  `source`, `kind`, `result`, `code` and `verified` exist already (register
+  `verified` too if it was never added).
+- User-scoped dimension: `plus`.
+- `value` is GA4's standard monetary parameter; nothing to register.
+- Optional: mark `iap_success` as a key event (if not starred yet).

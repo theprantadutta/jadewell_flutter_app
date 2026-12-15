@@ -60,8 +60,8 @@ UMP messages (GDPR, US states, and the IDFA explainer for iOS) are configured in
 
 | Format | Placement | Behaviour |
 |---|---|---|
-| Rewarded | Extra hint (after the free ones), extra shuffle, unlock a layout, streak repair | Opt-in button. Waits up to 5 s for a fill when none is loaded. Resolves **true only from `onUserEarnedReward`**, once, after the ad is dismissed (an earn event arriving after the dismiss is honoured for 1 s). Works with Remove ads. The game clock pauses because `GameController` awaits the ad in a busy state. |
-| Rewarded interstitial | "Head start" on the cleared screen (intro sheet with Skip, built by the caller); "Second chance" placement exists in the interface | Same reward contract. Falls back to a rewarded video when no rewarded interstitial is loaded (the player accepted the intro). Not offered with Remove ads or after an interstitial. |
+| Rewarded | Extra hint (after the free ones), extra shuffle, unlock a layout, streak repair | Opt-in button. Waits up to 5 s for a fill when none is loaded. Resolves **true only from `onUserEarnedReward`**, once, after the ad is dismissed (an earn event arriving after the dismiss is honoured for 1 s). Works with Remove ads. With Plus: granted at once without an ad. The game clock pauses because `GameController` awaits the ad in a busy state. |
+| Rewarded interstitial | "Head start" on the cleared screen (intro sheet with Skip, built by the caller); "Second chance" placement exists in the interface | Same reward contract. Falls back to a rewarded video when no rewarded interstitial is loaded (the player accepted the intro). Not offered with Remove ads alone or after an interstitial; offered to Plus owners as a free perk (no ad). |
 | Interstitial | After a **completed** board only | Gate below. Decided the moment the board clears; shown **1.6 s later** so it lands on the cleared screen (the game hands over about 1.3 s after the last match), never over the board's final animation. If the player starts the next board first, it is cancelled (`board_started`). |
 | App open | On resume | Gate below. Requested on resume (held for the next qualifying return), never at start-up and never from the background. |
 
@@ -84,6 +84,38 @@ Restart, abandon, deadlock and leaving a board never reach the gate (only `onBoa
 App open: `ads_removed`, `ads_off`, `no_unit`, `cold_start` (no `paused` → `resumed` trip; a cold start, first session or not, never shows one), `suppressed` (returning from the privacy form / ATT), `first_boards` (fewer than 3 completed boards), `short_away` (< **30 min** away, counted from `paused` only; our own ads' pauses are ignored), `app_open_gap` (< 30 min since the last one), `fullscreen_gap`, `ad_showing`, `not_loaded`, `shown`.
 
 Tunables live in `AdGateRules`.
+
+## Jadewell Plus
+
+`AdService.setPlus(true)` (fed from the entitlement, docs/IAP.md) makes every
+rewarded and rewarded-interstitial request (`showRewarded`,
+`showRewardedInterstitial`) return true at once, without loading or showing
+an ad. Plus implies Remove ads, so no interstitial or app open is shown either.
+
+- **Same game rules.** An extra hint or shuffle through Plus is the same as
+  one after a video: it costs the third star, uses the same free-first order,
+  never replaces the deadlock shuffle.
+- **Per-board cap kept:** 3 extra hints + shuffles per board attempt (as with
+  videos). The 4th is refused with "That's all the extra help for this board";
+  logged as `ad_gate` `reason: cap`, `scope: board`, `plus: 1`.
+- **No daily cap for Plus (decision).** The 20-a-day rewarded cap exists to
+  protect ad fill and the player from video fatigue; neither applies without
+  a video. The per-board cap keeps boards meaningful.
+- **Second chance and Head start** stay hidden for Remove-ads-only owners (they
+  are video offers that appear unprompted) but are shown to Plus owners as free
+  perks, with the same rules (cooldown, never after an interstitial, never on
+  starter boards).
+- Sheets read "Included with Plus" and the action names the reward ("Show
+  hint", "Shuffle", "Unlock", "Keep it", "Take it") instead of "Watch video".
+- Analytics: `reward_offer` `result: plus`; `hint_used` / `shuffle_used` /
+  `second_chance` `kind: plus`. No `ad_shown`/`jw_ad_reward` for Plus grants.
+
+Entry points to the purchase screen (all quiet, never a pop-up): Settings
+row "Remove ads & Plus" (shows the lowest price not owned); a small "Get Plus
+· no videos" link under the hint/shuffle video offers and the unlock sheet
+(only while Plus is on sale and not owned); a "No more ads" text link on the
+cleared screen, only on a visit where an interstitial was shown, at most once
+per local day and never in the player's first 5 boards.
 
 ## Loading
 
