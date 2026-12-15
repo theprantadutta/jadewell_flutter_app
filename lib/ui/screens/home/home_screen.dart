@@ -912,13 +912,19 @@ class _LayoutCard extends ConsumerWidget {
               child: const IconBadge(icon: JwIcons.check, fill: JwFill.mint, size: 22),
             ),
             const SizedBox(width: 7),
-            Text(l.homeBest, style: caption.copyWith(fontWeight: FontWeight.w600)),
-            const SizedBox(width: 5),
+            // Label and time shrink together: "Best" is longer in most languages.
             Expanded(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
-                child: Text(best, maxLines: 1, style: jw.text.numM.copyWith(fontSize: 14.5, fontWeight: FontWeight.w600)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(l.homeBest, style: caption.copyWith(fontWeight: FontWeight.w600)),
+                    const SizedBox(width: 5),
+                    Text(best, maxLines: 1, style: jw.text.numM.copyWith(fontSize: 14.5, fontWeight: FontWeight.w600)),
+                  ],
+                ),
               ),
             ),
             const SizedBox(width: 4),
