@@ -60,7 +60,7 @@ class BoardFit {
   const BoardFit({required this.scale, required this.fitScale, required this.zoomable});
 
   /// Fits [content] (1× size) into [area] with [padding] on every side
-  /// (DESIGN_SYSTEM §4): the scale never exceeds 1.25× and never drops below
+  /// (DESIGN_SYSTEM §4): the scale never exceeds 1.6× and never drops below
   /// 0.8× (below that the board stays at 0.8× and pinch-zoom up to 2× is
   /// enabled instead). [faceSize] multiplies the footprint and the board
   /// re-fits around the resized tiles, so the clamp applies to that unit.
@@ -83,13 +83,16 @@ class BoardFit {
   }
 
   static const double minScale = 0.8;
-  static const double maxScale = 1.25;
+  /// Phone cap. Was 1.25×; raised so small boards (the 16-tile first board,
+  /// Sprout) and boards with spare room get big, readable tiles.
+  static const double maxScale = 1.6;
 
   /// Upper bound on tablets (shortest screen side >= [tabletBreakpoint]).
   static const double tabletMaxScale = 2.2;
 
-  /// Smallest iPad short side is 744 pt, largest phones ~440 pt.
-  static const double tabletBreakpoint = 700;
+  /// Android's tablet line (sw600dp): small tablets such as the 8.7" Tab A9
+  /// (~600 dp) count too. Largest phones are ~440 pt.
+  static const double tabletBreakpoint = 600;
 
   /// Pinch-zoom limit, as an absolute scale.
   static const double maxZoom = 2;

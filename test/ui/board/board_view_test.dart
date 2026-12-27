@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jadewell_flutter_app/engine/engine.dart';
@@ -72,11 +73,11 @@ void main() {
       expect(geo.size, const Size(8 * 32 + 4, 15 * 39 + 4 * 6 + 4));
     });
 
-    test('a roomy area caps at 1.25×; the face size multiplies the re-fitted unit', () {
+    test('a roomy area caps at 1.6×; the face size multiplies the re-fitted unit', () {
       const area = Size(1200, 2000);
-      expect(BoardFit.compute(area, geo.size).scale, 1.25);
-      expect(BoardFit.compute(area, geo.size, faceSize: TileFaceSize.large).scale, closeTo(1.25 * 1.12, 1e-9));
-      expect(BoardFit.compute(area, geo.size, faceSize: TileFaceSize.small).scale, closeTo(1.25 * 0.9, 1e-9));
+      expect(BoardFit.compute(area, geo.size).scale, 1.6);
+      expect(BoardFit.compute(area, geo.size, faceSize: TileFaceSize.large).scale, closeTo(1.6 * 1.12, 1e-9));
+      expect(BoardFit.compute(area, geo.size, faceSize: TileFaceSize.small).scale, closeTo(1.6 * 0.9, 1e-9));
     });
 
     test('fits exactly between the bounds, with 12 pt padding', () {
@@ -105,7 +106,7 @@ void main() {
     });
   });
 
-  testWidgets('BoardView caps at 1.25× on a phone-sized screen', (tester) async {
+  testWidgets('BoardView fits the board on a phone-sized screen, at most 1.6×', (tester) async {
     final game = GameState.newGame(turtle, 42);
     final geo = BoardGeometry(turtle);
     tester.view.physicalSize = const Size(430, 932);
@@ -114,7 +115,8 @@ void main() {
     await tester.pumpWidget(
       _app(BoardView(game: game, faces: faces, animateEntry: false), size: const Size(430, 932)),
     );
-    expect(tester.getSize(find.byType(FittedBox)).width, closeTo(geo.size.width * 1.25, 0.01));
+    final fit = math.min(BoardFit.maxScale, math.min((430 - 24) / geo.size.width, (932 - 24) / geo.size.height));
+    expect(tester.getSize(find.byType(FittedBox)).width, closeTo(geo.size.width * fit, 0.01));
   });
 
   testWidgets('BoardView scales the board to fit and centres it (tablet cap)', (tester) async {
