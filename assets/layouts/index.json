@@ -3,7 +3,7 @@
   "starter": {
     "id": "warmup",
     "name": "Warm-up",
-    "layout": "sprout"
+    "layouts": ["seedling", "sprout"]
   },
   "chapters": [
     {

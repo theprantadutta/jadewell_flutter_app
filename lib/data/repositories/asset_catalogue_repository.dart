@@ -53,9 +53,16 @@ class AssetCatalogueRepository implements CatalogueRepository {
     chapters.sort((a, b) => a.order.compareTo(b.order));
     ChapterInfo? starter;
     if (index['starter'] case final Map<String, dynamic> s) {
-      final id = s['layout'] as String;
-      layouts[id] ??= await loadLayout(id, 0);
-      starter = ChapterInfo(id: s['id'] as String, name: s['name'] as String, order: 0, unlock: const UnlockAlways(), layoutIds: [id]);
+      // `layouts`: the warm-up boards in play order (first = a new player's
+      // first board); `layout`: one board (older index files).
+      final ids = switch (s['layouts']) {
+        final List<dynamic> list => list.cast<String>(),
+        _ => [s['layout'] as String],
+      };
+      for (final id in ids) {
+        layouts[id] ??= await loadLayout(id, 0);
+      }
+      starter = ChapterInfo(id: s['id'] as String, name: s['name'] as String, order: 0, unlock: const UnlockAlways(), layoutIds: ids);
     }
     final daily = (index['dailyPool'] as List).cast<String>();
     for (final id in daily) {

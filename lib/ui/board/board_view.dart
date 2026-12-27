@@ -33,6 +33,7 @@ class BoardView extends StatefulWidget {
     this.onTileTap,
     this.dealId = 0,
     this.hint,
+    this.tapCue,
     this.faceDown = false,
     this.faceSize = TileFaceSize.medium,
     this.animateEntry = true,
@@ -53,6 +54,9 @@ class BoardView extends StatefulWidget {
 
   /// Hinted pair (ring, glow and bob).
   final (int, int)? hint;
+
+  /// Tile the first-move coach wants tapped next: pulsing rings around it.
+  final int? tapCue;
 
   /// Paused: every tile face-down.
   final bool faceDown;
@@ -527,6 +531,12 @@ class BoardViewState extends State<BoardView> with TickerProviderStateMixin {
               child: SizedBox.fromSize(size: _geo.size, child: Stack(clipBehavior: Clip.none, children: tiles)),
             ),
           ),
+          if (widget.tapCue case final cue? when !widget.faceDown && cue < _layout.length && !g.removed.contains(cue))
+            Positioned.fill(
+              child: IgnorePointer(
+                child: TapCue(key: ValueKey('tapCue:$cue'), center: _geo.faceCenter(cue), color: jw.accent, reduce: reduce),
+              ),
+            ),
           Positioned.fill(
             child: IgnorePointer(
               child: CustomPaint(
@@ -622,4 +632,78 @@ class _ZoomableBoardState extends State<_ZoomableBoard> {
       ),
     );
   }
+}
+
+/// "Tap here" for the first-move coach: two rings that grow and fade from a
+/// tile's face, staggered. With reduced motion, one still ring.
+class TapCue extends StatefulWidget {
+  const TapCue({super.key, required this.center, required this.color, required this.reduce});
+
+  final Offset center;
+  final Color color;
+  final bool reduce;
+
+  static const period = Duration(milliseconds: 1600);
+
+  @override
+  State<TapCue> createState() => _TapCueState();
+}
+
+class _TapCueState extends State<TapCue> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(vsync: this, duration: TapCue.period);
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.reduce) _ctrl.repeat();
+  }
+
+  @override
+  void didUpdateWidget(TapCue old) {
+    super.didUpdateWidget(old);
+    if (widget.reduce && _ctrl.isAnimating) _ctrl.stop();
+    if (!widget.reduce && !_ctrl.isAnimating) _ctrl.repeat();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        painter: _TapCuePainter(center: widget.center, color: widget.color, t: widget.reduce ? null : _ctrl),
+      );
+}
+
+class _TapCuePainter extends CustomPainter {
+  _TapCuePainter({required this.center, required this.color, required this.t}) : super(repaint: t);
+
+  final Offset center;
+  final Color color;
+
+  /// Null: reduced motion (one still ring).
+  final Animation<double>? t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r0 = JwTile.face.shortestSide * 0.55;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3;
+    final t = this.t;
+    if (t == null) {
+      canvas.drawCircle(center, r0 * 1.15, paint..color = color.withValues(alpha: 0.8));
+      return;
+    }
+    for (final offset in const [0.0, 0.5]) {
+      final p = (t.value + offset) % 1.0;
+      final eased = Curves.easeOut.transform(p);
+      canvas.drawCircle(center, r0 * (0.9 + 0.8 * eased), paint..color = color.withValues(alpha: (1 - p) * 0.9));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TapCuePainter old) => old.center != center || old.color != color || old.t != t;
 }

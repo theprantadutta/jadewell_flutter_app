@@ -42,6 +42,7 @@ abstract final class LayoutLabels {
         'lotus' => l.layoutNameLotus,
         'moon' => l.layoutNameMoon,
         'pyramid' => l.layoutNamePyramid,
+        'seedling' => l.layoutNameSeedling,
         'spiral' => l.layoutNameSpiral,
         'sprout' => l.layoutNameSprout,
         'temple' => l.layoutNameTemple,

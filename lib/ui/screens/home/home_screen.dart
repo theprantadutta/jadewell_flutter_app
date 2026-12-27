@@ -144,7 +144,8 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
     final catalogue = widget.catalogue;
     final progress = widget.progress;
     final layouts = catalogue.chapterLayouts.toList();
-    final starter = catalogue.starterLayout;
+    // The warm-up board to offer: the first one not cleared yet, else the last.
+    final starter = catalogue.currentStarter((id) => progress[id]?.cleared ?? false);
     // First run: nothing played but (maybe) an unfinished starter board. A
     // new player starts on the starter board straight from the splash; one
     // who left it comes back here to "Start here" on it.

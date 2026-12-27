@@ -81,8 +81,8 @@ class Catalogue {
   final Map<String, LayoutInfo> layouts;
   final List<String> dailyPool;
 
-  /// The starter board a new player plays first (index.json `starter`, one
-  /// layout, always open). Deliberately not in [chapters]: it never counts
+  /// The warm-up boards a new player plays first, in order (index.json
+  /// `starter`, always open). Deliberately not in [chapters]: they never count
   /// towards chapter progress, unlocks or the star total, and never becomes
   /// "Next" after a chapter board. Null when the catalogue has none.
   final ChapterInfo? starter;
@@ -90,8 +90,24 @@ class Catalogue {
   LayoutInfo layout(String id) => layouts[id] ?? (throw ArgumentError('unknown layout $id'));
   ChapterInfo chapter(String id) => chapters.firstWhere((c) => c.id == id);
 
-  /// The starter board's layout, if any.
+  /// The first warm-up board (a new player's first board), if any.
   LayoutInfo? get starterLayout => starter == null ? null : layouts[starter!.layoutIds.first];
+
+  /// The warm-up board after [id], or null after the last one (or when [id]
+  /// is not a warm-up board).
+  LayoutInfo? starterAfter(String id) {
+    final ids = starter?.layoutIds ?? const <String>[];
+    final i = ids.indexOf(id);
+    return (i >= 0 && i + 1 < ids.length) ? layouts[ids[i + 1]] : null;
+  }
+
+  /// The warm-up board to offer: the first one not [cleared] yet, else the
+  /// last one. Null when the catalogue has none.
+  LayoutInfo? currentStarter(bool Function(String id) cleared) {
+    final ids = starter?.layoutIds ?? const <String>[];
+    if (ids.isEmpty) return null;
+    return layouts[ids.firstWhere((id) => !cleared(id), orElse: () => ids.last)];
+  }
 
   bool isStarter(String layoutId) => starter != null && starter!.layoutIds.contains(layoutId);
 

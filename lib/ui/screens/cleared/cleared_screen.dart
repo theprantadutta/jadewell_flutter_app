@@ -362,7 +362,9 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
         return null;
       }
 
-      next = at < 0 && !starter ? null : (pick(uncleared: true) ?? pick(uncleared: false));
+      // A warm-up board leads to the next warm-up board first.
+      next = catalogue.starterAfter(r.layoutId) ??
+          (at < 0 && !starter ? null : (pick(uncleared: true) ?? pick(uncleared: false)));
       nextOpen = next != null;
     }
 

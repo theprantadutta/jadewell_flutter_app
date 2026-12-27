@@ -718,7 +718,8 @@ class _BoardArea extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (game, dealId, hint, paused) = ref.watch(provider.select((s) => (s.game, s.dealId, s.hint ?? s.coach, s.paused)));
+    final (game, dealId, hint, coach, paused) =
+        ref.watch(provider.select((s) => (s.game, s.dealId, s.hint ?? s.coach, s.hint == null ? s.coach : null, s.paused)));
     final tileSize = ref.watch(settingsProvider.select((s) => s.value?.tileSize ?? TileSizePreference.medium));
     if (game == null || faces == null) return const SizedBox.expand();
     // The board is geometry, not text: tile positions, the left/right "free"
@@ -733,6 +734,12 @@ class _BoardArea extends ConsumerWidget {
           events: controller.events,
           dealId: dealId,
           hint: hint,
+          // Coach: point at one tile of the pair, then at its partner once
+          // the first is selected.
+          tapCue: switch (coach) {
+            (final a, final b) => game.selected == a ? b : a,
+            null => null,
+          },
           faceDown: paused,
           faceSize: switch (tileSize) {
             TileSizePreference.small => TileFaceSize.small,
