@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jadewell_flutter_app/data/api/api_result.dart';
 import 'package:jadewell_flutter_app/data/api/install_identity.dart';
@@ -86,6 +88,13 @@ void main() {
       await s.buy(ProductIds.removeAds);
       expect(store.requested, isEmpty);
       expect(analytics.names, isNot(contains(AnalyticsEvents.iapStart)));
+    });
+
+    test('store-unavailable errors are recognised (breadcrumbs, not non-fatals)', () {
+      expect(PurchaseServiceImpl.isStoreUnavailable(TimeoutException('x')), isTrue);
+      expect(PurchaseServiceImpl.isStoreUnavailable(Exception('PurchaseError: [service-disconnected]: Store service is not connected')), isTrue);
+      expect(PurchaseServiceImpl.isStoreUnavailable(Exception('Failed to fetch products [query-product]')), isTrue);
+      expect(PurchaseServiceImpl.isStoreUnavailable(StateError('not a store purchase')), isFalse);
     });
 
     test('no billing → unavailable; a connect that throws is unavailable too', () async {

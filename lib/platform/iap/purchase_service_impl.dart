@@ -220,6 +220,24 @@ class PurchaseServiceImpl implements PurchaseService {
     await _savePendingPayments();
   }
 
+  /// The store being unreachable (timeouts, Play Billing disconnected or
+  /// unavailable, no network) is a property of the device, not a bug: it
+  /// goes to the breadcrumbs instead of Crashlytics' issue list.
+  static bool isStoreUnavailable(Object e) {
+    if (e is TimeoutException) return true;
+    final s = e.toString();
+    return const ['service-disconnected', 'service-unavailable', 'billing-unavailable', 'query-product', 'network-error']
+        .any(s.contains);
+  }
+
+  void _recordStoreError(Object e, StackTrace st, String reason) {
+    if (isStoreUnavailable(e)) {
+      errors.log('$reason: store unavailable (${e.runtimeType})');
+    } else {
+      errors.recordNonFatal(e, st, reason: reason);
+    }
+  }
+
   /// Connects (if needed) and fetches the products. Coalesced.
   Future<void> _loadStore() => _loading ??= _loadStoreUnguarded().whenComplete(() => _loading = null);
 
@@ -229,7 +247,7 @@ class PurchaseServiceImpl implements PurchaseService {
         _connected = await _store.connect().timeout(storeTimeout);
       } on Object catch (e, st) {
         debugPrint('iap: store connection failed: $e');
-        errors.recordNonFatal(e, st, reason: 'iap_connect');
+        _recordStoreError(e, st, 'iap_connect');
         _connected = false;
       }
     }
@@ -242,7 +260,7 @@ class PurchaseServiceImpl implements PurchaseService {
         });
       } on Object catch (e, st) {
         debugPrint('iap: product fetch failed: $e');
-        errors.recordNonFatal(e, st, reason: 'iap_fetch_price');
+        _recordStoreError(e, st, 'iap_fetch_price');
         _products = const {};
       }
       for (final id in ProductIds.all) {
@@ -677,7 +695,7 @@ class PurchaseServiceImpl implements PurchaseService {
         seen = await _restoreOwned(interactive: false);
       } on Object catch (e, st) {
         debugPrint('iap: reading owned purchases failed: $e');
-        errors.recordNonFatal(e, st, reason: 'iap_read_owned');
+        _recordStoreError(e, st, 'iap_read_owned');
       }
       await _retryPending(skip: seen);
       // A "Verifying…" left over from a purchase that died mid-flight.
