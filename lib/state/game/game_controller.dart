@@ -526,14 +526,15 @@ class GameController extends Notifier<GameViewState> {
     _syncClock();
   }
 
-  /// Leaves the board: saves it for Resume, fires `board_abandon`, and
-  /// releases the controller. Leaving a board stuck on "No moves" also
-  /// sends its abandoned result (giving up); any other board stays saved
-  /// for Resume and is not reported.
+  /// Leaves the board: saves it for Resume, fires `board_abandon`, sends
+  /// the attempt as abandoned (after at least one move), and releases the
+  /// controller. A board resumed later is a new attempt: if it is cleared
+  /// then, the backend sees one abandoned and one cleared attempt
+  /// (docs/ANALYTICS.md, "Clear rate").
   Future<void> quit() async {
     if (state.phase == GamePhase.playing) {
       _logAbandon('quit');
-      if (state.game?.isDeadlocked ?? false) _reportAbandoned();
+      _reportAbandoned();
       await _flushSave();
     }
     release();
@@ -601,7 +602,7 @@ class GameController extends Notifier<GameViewState> {
   }
 
   /// Sends this attempt to the backend as `outcome: abandoned` (restart, or
-  /// giving up on a deadlocked board), once, and only after a move. Local
+  /// leaving the board), once, and only after a move. Local
   /// progress, stats, streaks and bests are untouched
   /// ([ProgressRepository.recordAbandoned]).
   void _reportAbandoned() {

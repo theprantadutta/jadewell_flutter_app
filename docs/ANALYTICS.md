@@ -79,11 +79,14 @@ clear is also queued to `POST /sync/batch` as a `game_result` with
 `outcome: abandoned` (same payload as a clear: `result_id`, `layout_id`,
 `seed`, `generator_version`, `time_ms`, `stars` = 0, `hints_used`, `undos`,
 `shuffles_used`, `tiles_matched`, `longest_streak`, `played_at`, `daily_date`
-for a daily). That happens on a restart (after at least one move) and when a
-board stuck on No moves is quit (giving up; it stays saved, so a later
-resume and clear also sends the clear). Leaving a board to resume later is
-not an abandon for the backend, and a stale daily overwritten the next day is
-not sent. Abandoned results go through `ProgressRepository.recordAbandoned`,
+for a daily). That happens, after at least one move, on a restart and when
+the board is left (back, or quitting a board stuck on No moves). The board
+stays saved, so a later resume is a new attempt: if it is cleared, the
+backend sees one abandoned and one cleared attempt. Backgrounding the app is
+not an abandon for the backend (players come back from calls), and a stale
+daily overwritten the next day is not sent. From 1.1.1 on, the dashboard's
+clear rate (clears / (clears + abandoned)) therefore reads as clears per
+board session. Abandoned results go through `ProgressRepository.recordAbandoned`,
 which only enqueues: no local result row, progress, stats, streak or best
 changes.
 
@@ -125,8 +128,11 @@ onboarding pages are Settings → How to play.
 - `coach_complete` marks the first match (`time_ms` = board time to it). It is
   logged at most once per board and only on the starter board for a player with
   `lifetime_clears = 0`.
-- The starter board's `layout_start`, `board_cleared` and `board_abandon` carry
-  `layout_id = sprout` and `tiles = 40` like any board.
+- The warm-up boards' `layout_start`, `board_cleared` and `board_abandon` carry
+  their `layout_id` and `tiles` like any board. From 1.1.1 a new player starts
+  on `seedling` (16 flat tiles, every tile free, a pulsing ring on the tile
+  to tap), then `sprout` (40 tiles), then the collection. Up to 1.1.0 the
+  first board was `sprout`.
 
 **To register in GA4** (event-scoped dimensions; the lead does this): `flow`,
 `source`. `time_ms` on `coach_complete` is already a registered metric.
@@ -231,13 +237,15 @@ Every request carries `X-Install-Id`, `X-App-Version`, `X-App-Build`,
 1. **First-board funnel** (Explore → Funnel): `first_open` → `onboarding_complete`
    → `layout_start` → `coach_complete` → `board_cleared` with
    `lifetime_clears = 1`. This is the number to move first. From the release after 1.0.6 the first
-   board is the 40-tile starter (`layout_id = sprout`).
+   board is the 40-tile starter (`layout_id = sprout`); from 1.1.1 it is the
+   16-tile `seedling`, followed by `sprout`.
 2. **Where boards are left:** `board_abandon` by `layout_id`, `tiles`,
    `tiles_left`, `lifetime_clears`, `deadlocked` and `days_since_install`
    (day 0 = install day); `no_moves_choice` for what players do when stuck.
 3. **Onboarding drop-off:** up to 1.0.6, `onboarding_step` by `step` and
    `onboarding_complete` by `skipped`; after that there are no intro pages, so
-   look at `coach_complete` vs `board_abandon` on `sprout` instead, and
+   look at `coach_complete` vs `board_abandon` on the first board (`sprout`,
+   `seedling` from 1.1.1) instead, and
    `how_to_play_open` for who wants the rules.
 4. **Retention:** Reports → Retention, and Explore → Cohort by first-session week.
 5. **Ad health:** `ad_load_failed` by `format` × `code` × `message` (code 3 =

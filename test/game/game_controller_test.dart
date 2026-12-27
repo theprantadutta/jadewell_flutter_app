@@ -764,7 +764,8 @@ void main() {
       expect(abandon['undos'], 0);
       expect(abandon['shuffles'], 0);
       expect(abandon['deadlocked'], 0);
-      expect(h.repo.abandoned, isEmpty, reason: 'leaving to resume later is not an abandoned result');
+      await pumpEventQueue();
+      expect(h.repo.abandoned.single.layoutId, 'turtle', reason: 'leaving the board sends the attempt as abandoned, once');
       expect(h.crash.keys['layout_id'], 'turtle');
       expect(h.crash.keys['tiles_left'], 142);
     });
@@ -788,6 +789,18 @@ void main() {
       playMove(c, h.state(launch));
       c.handleLifecycle(AppLifecycleState.paused);
       expect(h.analytics.named(AnalyticsEvents.boardAbandon).map((e) => e['trigger']), ['restart', 'background']);
+    });
+
+    test('backgrounding alone sends nothing; quitting before any move sends nothing', () async {
+      final h = Harness();
+      addTearDown(h.dispose);
+      const launch = GameLaunch.layout('turtle');
+      final c = await h.open(launch);
+      c.handleLifecycle(AppLifecycleState.paused);
+      c.handleLifecycle(AppLifecycleState.resumed);
+      await c.quit();
+      await pumpEventQueue();
+      expect(h.repo.abandoned, isEmpty);
     });
 
     test('a restart before any move sends nothing to the backend', () async {
