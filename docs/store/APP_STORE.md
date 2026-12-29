@@ -62,7 +62,7 @@ needed in Firebase for deletion to work.
 - Review notes extended with the two new products and where to find them (Settings › Remove ads & Plus).
 - The backend must serve `POST /api/v1/purchases/trial` before release (migration PlusTrial already applied).
 
-## Version 2.0.0 (build 12, draft since 2026-12-29, not yet submitted)
+## Version 2.0.0 (build 12, sent for review 2026-12-29)
 
 - 16 listings, all filled in: English (U.S.), Spanish (Mexico and Spain), Portuguese (Brazil), German, French, Italian,
   Indonesian, Polish, Turkish, Russian, Arabic, Hindi, Bangla, Japanese, Korean. Each has its own name, subtitle,
@@ -75,7 +75,7 @@ needed in Firebase for deletion to work.
 - App Store Connect tips: reload App Information before each language, or saving fails with "something went wrong". A
   button that reads "Saved" (App Information) or stays greyed out (version page) means it worked. A new language shows
   the English pictures until it has its own.
-- Still to do: 60 fps check on a real iPhone or iPad, upload the build, attach it, submit.
+- Goes live by itself once Apple approves it. Still to do: the 60 fps check on a real iPhone or iPad.
 
 ## Firebase (iOS)
 
