@@ -79,18 +79,27 @@ python3 tool/store/generate.py --out <folder> --languages en,es,...
 Screens go to `build/store_shots/`. `generate.py` puts them on one koi pond that runs across all 8 pictures from day to
 night, with captions from `tool/store/captions.json`. It needs Pillow and Chrome.
 
-**On a Mac (untested):**
+**On a Mac (run on 2026-12-29):**
 
+- After a pull run `dart run build_runner build` first: the Drift code isn't committed, and an old copy breaks the build.
 - Set Chrome's path: `export CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`.
-- `fonts.py` copies Windows fonts. Instead, put Noto Sans fonts from Google Fonts in `build/store_fonts/`, named
+- `fonts.py` copies Windows fonts. Instead, put full Noto fonts (github.com/notofonts; the Google Fonts CSS links only
+  give a small Latin part) in `build/store_fonts/`, named
   `ru-`, `indic-`, `ja-` and `ko-`, each with `regular.ttf` and `bold.ttf`. `indic` must cover both Devanagari and
   Bengali, or run `hi` and `bn` apart and swap the file. Never bundle these with the app.
 - Look at one picture per script. Boxes instead of letters mean the font didn't load.
 
-**App Store pictures are the macOS session's job** (owner's decision, 2026-12-29); none exist in the new design yet.
-The live ones are the old purple design at 1206 x 2622
-(iPhone 6.3") and 2064 x 2752 (iPad 13"). `SETS` in `generate.py` only fits 9:16 pictures, and both Apple sizes have
-another shape, so the pond and the frame need a layout for them. Check Apple's current sizes first.
+**App Store pictures** use the same scripts with Apple's two required sizes, 1206 x 2622 (iPhone 6.3") and 2064 x 2752
+(iPad 13"), checked 2026-12-29:
+
+```sh
+JW_STORE_DEVICES=phone,ipad JW_STORE_SHOTS=en flutter test test/store_shots_test.dart --update-goldens
+python3 tool/store/generate.py --out build/app_store --languages en --only iphone-6.3in,ipad-13in
+```
+
+They are JPEG because Apple takes no transparency. Texts: `python3 tool/store/app_store.py` writes
+`docs/store/app_store_listing.json` and checks Apple's limits and repeated words. How they get into App Store Connect is
+in `docs/store/APP_STORE.md`.
 
 ## 3. Keyword research
 

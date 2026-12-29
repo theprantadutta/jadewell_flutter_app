@@ -3,7 +3,7 @@
 //
 //   JW_STORE_SHOTS=en,de flutter test test/store_shots_test.dart --update-goldens
 //
-// Output: build/store_shots/<phone|tablet>/<language>/<screen>.png, which
+// Output: build/store_shots/<phone|tablet|ipad>/<language>/<screen>.png, which
 // tool/store/generate.py frames and captions.
 import 'dart:io';
 
@@ -45,8 +45,17 @@ final List<String> _languages = (Platform.environment['JW_STORE_SHOTS'] ?? '')
     .toList();
 
 /// Canvas in logical pixels, and how sharp to draw it. The tablet is
-/// `JwTabletScale.canvasFor` a 7 to 10 inch tablet held upright.
-const _sizes = {'phone': (Size(390, 844), 3.0), 'tablet': (Size(533, 853), 3.0)};
+/// `JwTabletScale.canvasFor` a 7 to 10 inch tablet held upright, the iPad the same
+/// for a 13 inch one (1032 x 1376). JW_STORE_DEVICES=phone,ipad draws only those.
+const _allSizes = {
+  'phone': (Size(390, 844), 3.0),
+  'tablet': (Size(533, 853), 3.0),
+  'ipad': (Size(645, 860), 3.2),
+};
+final _sizes = {
+  for (final MapEntry(:key, :value) in _allSizes.entries)
+    if ((Platform.environment['JW_STORE_DEVICES'] ?? 'phone,tablet').split(',').contains(key)) key: value,
+};
 
 const _daily = DailyStatus(
   date: '2026-12-27',

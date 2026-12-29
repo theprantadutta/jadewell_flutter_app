@@ -88,7 +88,7 @@ tinted home-screen modes.
 
 ## Splash (native koi pond)
 
-Written on Windows and **never compiled or run**. Files: `Runner/KoiSplashView.swift`
+Written on Windows; compiled and run on iOS 27 simulators (iPhone 17, iPad Pro 13") on 2026-12-29. Files: `Runner/KoiSplashView.swift`
 (new, registered in `project.pbxproj`), `Runner/SceneDelegate.swift` (installs it),
 `LaunchScreen.storyboard`, and the `LaunchWater` colour (light + dark) and
 `LaunchBlossom` image in `Assets.xcassets`. The old `LaunchImage` and
@@ -100,11 +100,11 @@ plays the pond in (0.64 s, Core Animation), then idles. On Flutter's first frame
 settles and crossfades (0.22 s) to the Flutter splash, which paints the same still
 scene. It never takes touches and removes itself after 8 s whatever happens.
 
-- [ ] Runner compiles. If `SceneDelegate.scene(_:willConnectTo:options:)` is rejected as an override, check it against Flutter's current `FlutterSceneDelegate` docs
-- [ ] Cold start in light and dark: no white or black frame, the blossom doesn't jump between the storyboard and the view, and the koi scene doesn't shift on the hand-off to Flutter (use Slow Animations in the simulator)
-- [ ] "Jadewell" is in Outfit Bold (it is read from Flutter's assets) and lines up with Flutter's
+- [x] Runner compiles. If `SceneDelegate.scene(_:willConnectTo:options:)` is rejected as an override, check it against Flutter's current `FlutterSceneDelegate` docs
+- [x] (iPhone simulator, debug; not yet on a real device) Cold start in light and dark: no white or black frame, the blossom doesn't jump between the storyboard and the view, and the koi scene doesn't shift on the hand-off to Flutter (use Slow Animations in the simulator)
+- [x] "Jadewell" is in Outfit Bold (it is read from Flutter's assets) and lines up with Flutter's
 - [ ] Settings > Accessibility > Motion > Reduce Motion: a still scene, no movement
-- [ ] iPhone SE size and an iPad, portrait and upside down: proportions match, nothing is cut off
+- [ ] (iPad 13" upright checked, the rest not) iPhone SE size and an iPad, portrait and upside down: proportions match, nothing is cut off
 - [ ] Taps work as soon as Home shows, and no `KoiSplashView` is left in the view hierarchy
 - [ ] iOS caches launch screens: delete the app (or restart the device) if the old purple one still shows
 

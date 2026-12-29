@@ -4,8 +4,9 @@ Set up 2026-11-21.
 
 ## Store names
 
-- **App Store:** `Jadewell: Mahjong Tiles` (Apple wouldn't accept `Jadewell: Mahjong Solitaire`, another developer
-  uses it). Subtitle `Mahjong Solitaire Tile Match` keeps the search term.
+- **App Store:** from 2.0.0 `Mahjong Solitaire: Jadewell`, the same as Google Play; Apple accepted it in this word order.
+  Before that `Jadewell: Mahjong Tiles` (`Jadewell: Mahjong Solitaire` is taken by another developer). Russian, Arabic,
+  Japanese and Korean lead with the local word: `app_store_listing.json`.
 - **Google Play:** `Mahjong Solitaire: Jadewell`, short description `Mahjong solitaire tile matching: clear relaxing
   boards and a daily puzzle` (sent for review 2026-11-25). The names differ on purpose: almost all of Snake Classic's
   installs come from Play search on its lead keyword, so the Play title leads with "Mahjong Solitaire". Avoid
@@ -46,7 +47,7 @@ needed in Firebase for deletion to work.
 
 1.0.6 was approved and is live.
 
-## Version 1.1.0 (build 11, prepared 2026-12-16, not yet submitted)
+## Version 1.1.0 (build 11, live since 2026-12-16)
 
 - New in-app purchases, both non-consumable, all 175 regions, review screenshot of the purchase screen:
   - "Jadewell Plus": `com.pranta.jadewell.plus`, $2.99, Apple ID 6847768077.
@@ -60,6 +61,21 @@ needed in Firebase for deletion to work.
   tr "Jadewell: Mahjong Solitaire".
 - Review notes extended with the two new products and where to find them (Settings › Remove ads & Plus).
 - The backend must serve `POST /api/v1/purchases/trial` before release (migration PlusTrial already applied).
+
+## Version 2.0.0 (build 12, draft since 2026-12-29, not yet submitted)
+
+- 16 listings, all filled in: English (U.S.), Spanish (Mexico and Spain), Portuguese (Brazil), German, French, Italian,
+  Indonesian, Polish, Turkish, Russian, Arabic, Hindi, Bangla, Japanese, Korean. Each has its own name, subtitle,
+  keywords, texts, privacy policy URL and 8 iPhone and 8 iPad pictures.
+- Keywords come from Apple's own search suggestions per country (2026-12-29). Words people search that we leave out:
+  "no ads" in any language (untrue), and other games' names.
+- App Compliance, China mainland: security assessment "No" (no messaging) and AI content "No" (the game has none).
+- Age rating answers unchanged, 4+. "Contests" is still "None"; Apple's text mentions competing for rankings, and
+  Jadewell has leaderboards. "Infrequent" also gives 4+, "Frequent" 13+.
+- App Store Connect tips: reload App Information before each language, or saving fails with "something went wrong". A
+  button that reads "Saved" (App Information) or stays greyed out (version page) means it worked. A new language shows
+  the English pictures until it has its own.
+- Still to do: 60 fps check on a real iPhone or iPad, upload the build, attach it, submit.
 
 ## Firebase (iOS)
 
@@ -92,6 +108,8 @@ Output: `build/ios/ipa/Jadewell.ipa`. `ITSAppUsesNonExemptEncryption` is `false`
 so no export-compliance question per build.
 
 ## Screenshots
+
+From 2.0.0 they are generated (`../AUTOPILOT.md`, section 2). What follows is the old purple design.
 
 Raw captures in `app-store-screenshots/`:
 - `iphone/`: 1320×2868 (6.9" display, iPhone 17 Pro Max)

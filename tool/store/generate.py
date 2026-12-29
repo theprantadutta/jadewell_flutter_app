@@ -1,7 +1,8 @@
 """Builds the store pictures: icon, feature graphic and framed screenshots.
 
     JW_STORE_SHOTS=en,de flutter test test/store_shots_test.dart --update-goldens
-    python tool/store/generate.py --out <dir> [--languages en,de] [--only icon,feature,phone,tablet]
+    python tool/store/generate.py --out <dir> [--languages en,de] [--only phone]
+    python tool/store/generate.py --out <dir> --languages en,de --only iphone-6.3in,ipad-13in   # App Store
 
 The eight screenshots of a set are cut from one wide picture: a single koi pond
 that goes from day to night, with the koi swimming from one screenshot into the
@@ -27,12 +28,17 @@ from generate import CHROME, DEFS, PAIR, bg, ring  # noqa: E402
 ORDER = ["board", "home", "hint", "daily", "collection", "leaderboard", "cleared", "dark"]
 CAPTIONS = json.loads((ROOT / "tool/store/captions.json").read_text(encoding="utf8"))
 
-# name: (width, height, screens folder, screen width)
+# name: (width, height, screens folder, screen width, caption height)
+# Lengths other than the first two are on a canvas 1080 wide.
 SETS = {
-    "phone": (1080, 1920, "phone", 706),
-    "tablet-7in": (1080, 1920, "tablet", 906),
-    "tablet-10in": (1440, 2560, "tablet", 906),
+    "phone": (1080, 1920, "phone", 706, 330),
+    "tablet-7in": (1080, 1920, "tablet", 906, 330),
+    "tablet-10in": (1440, 2560, "tablet", 906, 330),
+    # App Store: the sizes Apple requires. Saved as JPEG, since it takes no alpha.
+    "iphone-6.3in": (1206, 2622, "phone", 850, 390),
+    "ipad-13in": (2064, 2752, "ipad", 820, 262),
 }
+APPLE = ("iphone-6.3in", "ipad-13in")
 
 # --- pond art, from the Koi Garden design --------------------------------------
 
@@ -104,18 +110,19 @@ def shoot(html, w, h):
 # --- screenshots -----------------------------------------------------------------
 
 
-def pond(total):
-    """Everything behind the screens, on a canvas [total] x 1920."""
+def pond(total, h=1920):
+    """Everything behind the screens, on a canvas [total] x [h]."""
     w = 1080
-    s = f'<rect width="{total}" height="1920" fill="url(#pond)"/><rect width="{total}" height="1920" fill="url(#depth)"/>'
+    k = h / 1920  # the art is placed on a canvas 1920 high; only the places move
+    s = f'<rect width="{total}" height="{h}" fill="url(#pond)"/><rect width="{total}" height="{h}" fill="url(#depth)"/>'
     for i, (y, n) in enumerate([(430, 8), (1500, 7), (520, 8), (1380, 7), (460, 8), (1540, 7), (500, 8), (1300, 9)]):
-        s += rings(i * w + (180 if i % 2 else 900), y, n, 95)
+        s += rings(i * w + (180 if i % 2 else 900), y * k, n, 95)
     # Koi on the seams, so each one swims from a screenshot into the next.
     for i, (y, size, turn, patch) in enumerate([
         (1560, 2.5, -24, "#ff6944"), (620, 2.3, 20, "#ff6944"), (1500, 2.6, -16, "#ffad48"), (560, 2.2, 28, "#ff6944"),
         (1580, 2.4, -26, "#ff6944"), (600, 2.4, 16, "#ffad48"), (1520, 2.6, -20, "#ff6944"),
     ]):
-        s += at((i + 1) * w, y, size, turn, koi(patch))
+        s += at((i + 1) * w, y * k, size, turn, koi(patch))
     for x, y, size, turn, fill in [
         (40, 1640, 3.3, 20, "#2f9a7c"), (200, 1840, 2.0, 160, "#58b98f"), (1010, 560, 2.2, 200, "#2f9a7c"),
         (1240, 1760, 2.8, 80, "#2a9076"), (2100, 1700, 2.6, 10, "#2f9a7c"), (2230, 500, 1.9, 120, "#58b98f"),
@@ -124,15 +131,15 @@ def pond(total):
         (6420, 1780, 2.8, 30, "#1f7665"), (6560, 520, 2.0, 100, "#1f7665"), (7620, 1720, 2.4, 160, "#1a6a5e"),
         (8590, 620, 2.8, 210, "#1a6a5e"), (8560, 1760, 3.4, 40, "#1a6a5e"),
     ]:
-        s += at(x, y, size, turn, pad(fill))
+        s += at(x, y * k, size, turn, pad(fill))
     for x, y, size in [(30, 1600, 2.6), (1240, 1740, 2.1), (2230, 490, 1.5), (3320, 1760, 2.3), (4370, 1730, 2.1),
                        (5480, 1790, 2.1), (6560, 510, 1.6), (8590, 610, 2.2), (8550, 1740, 2.6)]:
-        s += at(x, y, size, 0, BLOOM)
+        s += at(x, y * k, size, 0, BLOOM)
     for i in range(80):
-        x, y = i * 1187 % total, i * i * 211 % 1920
+        x, y = i * 1187 % total, i * i * 211 % h
         s += at(x, y, 1.1 + i % 3 * .3, i * 47, '<path d="M0-11Q9-2 0 11Q-9-2 0-11" fill="#ffb9b4" fill-opacity=".7"/>')
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total}" height="1920" viewBox="0 0 {total} 1920" '
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total}" height="{h}" viewBox="0 0 {total} {h}" '
         'style="position:absolute;inset:0"><defs><linearGradient id="pond"><stop stop-color="#0b857b"/>'
         '<stop offset=".62" stop-color="#066b6a"/><stop offset="1" stop-color="#0c333c"/></linearGradient>'
         '<linearGradient id="depth" x2="0" y2="1"><stop stop-color="#04363d" stop-opacity="0"/>'
@@ -141,8 +148,9 @@ def pond(total):
 
 
 def screenshots(name, language, out):
-    w, h, folder, screen_w = SETS[name]
+    w, h, folder, screen_w, cap = SETS[name]
     k = w / 1080
+    tall = round(h / k)
     cells = ""
     for i, shot in enumerate(ORDER):
         src = ROOT / "build/store_shots" / folder / language / f"{shot}.png"
@@ -157,23 +165,32 @@ def screenshots(name, language, out):
     tight = "normal" if language in ("ar", "hi", "bn", "ja", "ko") else "-.022em"
     html = (
         "<style>"
-        f"main{{position:absolute;width:8640px;height:1920px;zoom:{k}}}"
-        "section{position:absolute;top:0;width:1080px;height:1920px}"
-        f"h1{{height:330px;padding:44px 70px 0;display:flex;align-items:center;justify-content:center;text-align:center;"
+        f"main{{position:absolute;width:8640px;height:{tall}px;zoom:{k}}}"
+        f"section{{position:absolute;top:0;width:1080px;height:{tall}px}}"
+        f"h1{{height:{cap}px;padding:44px 70px 0;display:flex;align-items:center;justify-content:center;text-align:center;"
         f"color:#fffef7;font-size:92px;line-height:1.08;font-weight:700;letter-spacing:{tight};text-wrap:balance;word-break:{'keep-all' if language == 'ko' else 'normal'}}}"
-        f".screen{{position:absolute;top:366px;left:{(1080 - screen_w - 32) // 2}px;width:{screen_w + 32}px;padding:16px;"
+        f".screen{{position:absolute;top:{cap + 36}px;left:{(1080 - screen_w - 32) // 2}px;width:{screen_w + 32}px;padding:16px;"
         "border-radius:84px;background:#05373d;box-shadow:0 34px 80px #00212999,0 0 0 2px #ffffff26}"
         ".screen.night{background:#0a4a4c}"
         ".screen img{display:block;width:100%;border-radius:68px}"
-        f"</style><main{rtl}>{pond(8640)}{cells}</main>"
+        f"</style><main{rtl}>{pond(8640, tall)}{cells}</main>"
         "<script>for(const h of document.querySelectorAll('h1')){const s=h.firstChild;let f=92;"
         "while(f>50&&(s.offsetHeight>210||s.offsetWidth>944||s.scrollWidth>944))h.style.fontSize=--f+'px'}</script>"
     )
-    wide = shoot(html, w * 8, h)
+    # Chrome can't draw a page wider than 16384 px, so a big set comes in halves.
+    halves = 2 if w * 8 > 16000 else 1
+    wide = Image.new("RGB", (w * 8, h))
+    for i in range(halves):
+        shift = f"<style>main{{left:{-i * 4320}px}}</style>"
+        wide.paste(shoot(html + shift, w * 8 // halves, h), (i * w * 4, 0))
     target = out / "screenshots" / name / language
     target.mkdir(parents=True, exist_ok=True)
     for i, shot in enumerate(ORDER):
-        wide.crop((i * w, 0, (i + 1) * w, h)).save(target / f"{i + 1:02d}-{shot}.png", optimize=True)
+        one = wide.crop((i * w, 0, (i + 1) * w, h))
+        if name in APPLE:
+            one.save(target / f"{i + 1:02d}-{shot}.jpg", quality=92, subsampling=0, optimize=True)
+        else:
+            one.save(target / f"{i + 1:02d}-{shot}.png", optimize=True)
 
 
 # --- icon and feature graphic ------------------------------------------------------
