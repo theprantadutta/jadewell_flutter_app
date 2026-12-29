@@ -91,3 +91,6 @@ lib/ui/l10n/generated/
 # Real AdMob app ids (generated from ADMOB-NOTE.txt; never committed)
 android/ads.properties
 ios/Flutter/Ads.xcconfig
+
+# Difference images from failed golden tests
+**/failures/
