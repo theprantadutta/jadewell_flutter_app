@@ -1,0 +1,128 @@
+<en-US>
+Jadewell has a whole new look!
+• A calm koi garden, with new tiles, screens and animations
+• Now in 15 languages. Change yours any time in Settings
+• New layouts for tablets
+• Smoother play
+Your progress and purchases stay just as they were.
+</en-US>
+<es-419>
+¡Jadewell estrena imagen!
+• Un tranquilo jardín koi, con fichas, pantallas y animaciones nuevas
+• Ahora en 15 idiomas. Cambia el tuyo cuando quieras en Ajustes
+• Nuevos diseños para tablets
+• Juego más fluido
+Tu progreso y tus compras siguen igual.
+</es-419>
+<es-ES>
+¡Jadewell estrena imagen!
+• Un tranquilo jardín koi, con fichas, pantallas y animaciones nuevas
+• Ahora en 15 idiomas. Cambia el tuyo cuando quieras en Ajustes
+• Nuevos diseños para tabletas
+• Juego más fluido
+Tu progreso y tus compras siguen igual.
+</es-ES>
+<pt-BR>
+O Jadewell está de cara nova!
+• Um tranquilo jardim de carpas, com peças, telas e animações novas
+• Agora em 15 idiomas. Troque o seu quando quiser nas configurações
+• Novos layouts para tablets
+• Jogo mais fluido
+Seu progresso e suas compras continuam iguais.
+</pt-BR>
+<de-DE>
+Jadewell hat einen ganz neuen Look!
+• Ein ruhiger Koi-Garten mit neuen Steinen, Ansichten und Animationen
+• Jetzt in 15 Sprachen, jederzeit in den Einstellungen änderbar
+• Neue Ansichten für Tablets
+• Flüssigeres Spiel
+Dein Fortschritt und deine Käufe bleiben erhalten.
+</de-DE>
+<fr-FR>
+Jadewell fait peau neuve !
+• Un paisible jardin de carpes koï, avec de nouvelles tuiles, de nouveaux écrans et de nouvelles animations
+• Désormais en 15 langues, à changer à tout moment dans les réglages
+• Nouvelles mises en page pour tablettes
+• Jeu plus fluide
+Votre progression et vos achats sont conservés.
+</fr-FR>
+<it-IT>
+Jadewell ha un look tutto nuovo!
+• Un tranquillo giardino di carpe koi, con tessere, schermate e animazioni nuove
+• Ora in 15 lingue: cambia la tua quando vuoi nelle impostazioni
+• Nuovi layout per tablet
+• Gioco più fluido
+I tuoi progressi e i tuoi acquisti restano invariati.
+</it-IT>
+<id>
+Jadewell tampil dengan wajah baru!
+• Taman koi yang tenang, dengan ubin, layar, dan animasi baru
+• Kini dalam 15 bahasa. Ganti kapan saja di Pengaturan
+• Tata letak baru untuk tablet
+• Permainan lebih mulus
+Progres dan pembelianmu tetap aman.
+</id>
+<pl-PL>
+Jadewell ma zupełnie nowy wygląd!
+• Spokojny ogród koi z nowymi kamieniami, ekranami i animacjami
+• Teraz w 15 językach. Język zmienisz w każdej chwili w ustawieniach
+• Nowe układy ekranu na tablety
+• Płynniejsza gra
+Twoje postępy i zakupy pozostają bez zmian.
+</pl-PL>
+<tr-TR>
+Jadewell yepyeni bir görünüme kavuştu!
+• Yeni taşlar, ekranlar ve animasyonlarla sakin bir koi bahçesi
+• Artık 15 dilde. Dilini Ayarlar'dan istediğin zaman değiştir
+• Tabletler için yeni ekran düzenleri
+• Daha akıcı oyun
+İlerlemen ve satın aldıkların aynen duruyor.
+</tr-TR>
+<ru-RU>
+У Jadewell совершенно новый облик!
+• Тихий сад с карпами кои, новые кости, экраны и анимации
+• Теперь на 15 языках. Язык можно сменить в настройках
+• Новый вид для планшетов
+• Более плавная игра
+Ваш прогресс и покупки сохранятся.
+</ru-RU>
+<ar>
+مظهر جديد كليًا للعبة Jadewell!
+• حديقة كوي هادئة بأحجار وشاشات ورسوم متحركة جديدة
+• متوفرة الآن بـ 15 لغة، ويمكنك تغيير لغتك في أي وقت من الإعدادات
+• تصميمات جديدة للأجهزة اللوحية
+• لعب أكثر سلاسة
+تقدمك ومشترياتك محفوظة كما هي.
+</ar>
+<hi-IN>
+Jadewell अब बिल्कुल नए रूप में!
+• शांत कोई गार्डन, नई टाइलें, नई स्क्रीन और नए ऐनिमेशन
+• अब 15 भाषाओं में। सेटिंग में जाकर भाषा कभी भी बदलें
+• टैबलेट के लिए नए लेआउट
+• और भी स्मूद खेल
+आपकी प्रोग्रेस और खरीदारी पहले जैसी ही रहेगी।
+</hi-IN>
+<bn-BD>
+Jadewell এখন একদম নতুন রূপে!
+• শান্ত কোই বাগান, নতুন টাইল, নতুন স্ক্রিন আর নতুন অ্যানিমেশন
+• এখন ১৫টি ভাষায়। সেটিংস থেকে যেকোনো সময় ভাষা বদলান
+• ট্যাবলেটের জন্য নতুন লেআউট
+• আরও মসৃণ খেলা
+আপনার অগ্রগতি ও কেনাকাটা আগের মতোই থাকবে।
+</bn-BD>
+<ja-JP>
+Jadewellのデザインが新しくなりました!
+• 静かな鯉の庭をテーマに、牌・画面・アニメーションを一新
+• 15言語に対応。設定からいつでも変更できます
+• タブレット向けの新しいレイアウト
+• より滑らかなプレイ
+進行状況と購入内容はそのまま引き継がれます。
+</ja-JP>
+<ko-KR>
+Jadewell이 완전히 새로워졌어요!
+• 고요한 잉어 정원을 테마로 패, 화면, 애니메이션을 새롭게 단장
+• 이제 15개 언어를 지원해요. 설정에서 언제든 바꿀 수 있어요
+• 태블릿을 위한 새 레이아웃
+• 더 부드러운 플레이
+진행 상황과 구매 내역은 그대로 유지돼요.
+</ko-KR>
