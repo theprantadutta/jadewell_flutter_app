@@ -32,7 +32,7 @@
   "gamePairsOpenLabel": "{count, plural, one{wolna para} few{wolne pary} many{wolnych par} other{wolnej pary}}",
   "gameStreakLabel": "seria",
   "gameStreakValue": "×{count}",
-  "gameHintToast": "{count, plural, one{Tę parę możesz usunąć · została {count} podpowiedź} few{Tę parę możesz usunąć · zostały {count} podpowiedzi} many{Tę parę możesz usunąć · zostało {count} podpowiedzi} other{Tę parę możesz usunąć · zostało {count} podpowiedzi}}",
+  "gameHintToast": "{count, plural, one{Wolna para · została {count} podpowiedź} few{Wolna para · zostały {count} podpowiedzi} many{Wolna para · zostało {count} podpowiedzi} other{Wolna para · zostało {count} podpowiedzi}}",
   "gameHintToastRewarded": "Tę parę możesz usunąć",
   "gameCoachTip": "Dotknij dwóch pasujących wolnych kafelków",
   "gameToolHint": "Podpowiedź",

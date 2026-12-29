@@ -1,0 +1,152 @@
+{
+  "en": {
+    "board": "Every board can be cleared",
+    "home": "A calm koi garden",
+    "hint": "Stuck? Take a hint",
+    "daily": "A fresh board every day",
+    "collection": "20 hand-built layouts",
+    "leaderboard": "See how your time compares",
+    "cleared": "Go for three stars",
+    "dark": "Easy on the eyes at night"
+  },
+  "es": {
+    "board": "Todo tablero tiene solución",
+    "home": "Un jardín koi en calma",
+    "hint": "¿Sin ideas? Pide una pista",
+    "daily": "Un tablero nuevo cada día",
+    "collection": "20 diseños hechos a mano",
+    "leaderboard": "Compara tus tiempos",
+    "cleared": "Ve por las tres estrellas",
+    "dark": "Descansa la vista de noche"
+  },
+  "pt": {
+    "board": "Todo tabuleiro tem solução",
+    "home": "Um jardim de carpas tranquilo",
+    "hint": "Travou? Peça uma dica",
+    "daily": "Um tabuleiro novo todo dia",
+    "collection": "20 layouts feitos à mão",
+    "leaderboard": "Compare seus tempos",
+    "cleared": "Conquiste três estrelas",
+    "dark": "Confortável à noite"
+  },
+  "de": {
+    "board": "Jedes Brett ist lösbar",
+    "home": "Ein ruhiger Koi-Garten",
+    "hint": "Festgefahren? Nimm einen Tipp",
+    "daily": "Jeden Tag ein neues Brett",
+    "collection": "20 handgebaute Layouts",
+    "leaderboard": "Vergleiche deine Zeiten",
+    "cleared": "Hol dir drei Sterne",
+    "dark": "Abends angenehm dunkel"
+  },
+  "fr": {
+    "board": "Chaque plateau a une solution",
+    "home": "Un jardin de koïs paisible",
+    "hint": "Une panne ? Prenez un indice",
+    "daily": "Un nouveau plateau chaque jour",
+    "collection": "20 plateaux faits main",
+    "leaderboard": "Comparez vos temps",
+    "cleared": "Visez les trois étoiles",
+    "dark": "Doux pour les yeux le soir"
+  },
+  "it": {
+    "board": "Ogni tabellone è risolvibile",
+    "home": "Un tranquillo giardino di koi",
+    "hint": "Serve aiuto? Usa un indizio",
+    "daily": "Un tabellone nuovo ogni giorno",
+    "collection": "20 schemi fatti a mano",
+    "leaderboard": "Confronta i tuoi tempi",
+    "cleared": "Punta alle tre stelle",
+    "dark": "Riposante anche di sera"
+  },
+  "id": {
+    "board": "Setiap papan bisa diselesaikan",
+    "home": "Taman koi yang tenang",
+    "hint": "Buntu? Pakai petunjuk",
+    "daily": "Papan baru setiap hari",
+    "collection": "20 susunan buatan tangan",
+    "leaderboard": "Bandingkan waktumu",
+    "cleared": "Raih tiga bintang",
+    "dark": "Nyaman di mata saat malam"
+  },
+  "pl": {
+    "board": "Każdą planszę da się ułożyć",
+    "home": "Spokojny ogród z karpiami koi",
+    "hint": "Nie widać ruchu? Weź podpowiedź",
+    "daily": "Nowa plansza każdego dnia",
+    "collection": "20 ręcznie ułożonych plansz",
+    "leaderboard": "Porównaj swoje czasy",
+    "cleared": "Zdobądź trzy gwiazdki",
+    "dark": "Wieczorem oszczędza oczy"
+  },
+  "tr": {
+    "board": "Her tahtanın bir çözümü var",
+    "home": "Sakin bir koi bahçesi",
+    "hint": "Takıldın mı? İpucu al",
+    "daily": "Her gün yeni bir tahta",
+    "collection": "Elle hazırlanmış 20 dizilim",
+    "leaderboard": "Süreni karşılaştır",
+    "cleared": "Üç yıldızı topla",
+    "dark": "Geceleri göz yormaz"
+  },
+  "ru": {
+    "board": "Каждый расклад решаем",
+    "home": "Тихий сад с карпами кои",
+    "hint": "Застряли? Возьмите подсказку",
+    "daily": "Новый расклад каждый день",
+    "collection": "20 раскладов ручной работы",
+    "leaderboard": "Сравнивайте своё время",
+    "cleared": "Соберите три звезды",
+    "dark": "Вечером не слепит глаза"
+  },
+  "ar": {
+    "board": "كل لوحة لها حل",
+    "home": "حديقة كوي هادئة",
+    "hint": "توقفت؟ خذ تلميحًا",
+    "daily": "لوحة جديدة كل يوم",
+    "collection": "20 تصميمًا مصنوعًا بعناية",
+    "leaderboard": "قارن وقتك بالآخرين",
+    "cleared": "اجمع ثلاث نجوم",
+    "dark": "مريح للعين ليلًا"
+  },
+  "hi": {
+    "board": "हर बोर्ड पूरा हो सकता है",
+    "home": "कोइ मछलियों का शांत बगीचा",
+    "hint": "अटक गए? हिंट लें",
+    "daily": "हर दिन नया बोर्ड",
+    "collection": "हाथ से बने 20 डिज़ाइन",
+    "leaderboard": "अपने समय की तुलना करें",
+    "cleared": "तीन स्टार पाएँ",
+    "dark": "रात में आँखों को आराम"
+  },
+  "bn": {
+    "board": "প্রতিটি বোর্ডই মেলানো যায়",
+    "home": "কোই মাছের শান্ত বাগান",
+    "hint": "আটকে গেছেন? হিন্ট নিন",
+    "daily": "প্রতিদিন নতুন বোর্ড",
+    "collection": "হাতে সাজানো ২০টি নকশা",
+    "leaderboard": "নিজের সময় মিলিয়ে দেখুন",
+    "cleared": "তিনটি তারা জিতে নিন",
+    "dark": "রাতে চোখের আরাম"
+  },
+  "ja": {
+    "board": "どの盤面も必ず解ける",
+    "home": "鯉が泳ぐ静かな庭",
+    "hint": "迷ったらヒント",
+    "daily": "毎日新しい盤面",
+    "collection": "手づくりの20レイアウト",
+    "leaderboard": "タイムを比べよう",
+    "cleared": "星3つをめざそう",
+    "dark": "夜も目にやさしい"
+  },
+  "ko": {
+    "board": "모든 보드는 풀 수 있어요",
+    "home": "잉어가 노니는 고요한 정원",
+    "hint": "막히면 힌트를 쓰세요",
+    "daily": "매일 새로운 보드",
+    "collection": "직접 만든 20가지 배치",
+    "leaderboard": "기록을 비교해 보세요",
+    "cleared": "별 세 개에 도전하세요",
+    "dark": "밤에도 눈이 편안해요"
+  }
+}

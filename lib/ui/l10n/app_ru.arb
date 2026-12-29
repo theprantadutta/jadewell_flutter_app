@@ -32,7 +32,7 @@
   "gamePairsOpenLabel": "{count, plural, one{свободная пара} few{свободные пары} many{свободных пар} other{свободные пары}}",
   "gameStreakLabel": "серия",
   "gameStreakValue": "×{count}",
-  "gameHintToast": "{count, plural, one{Эту пару можно убрать · осталась {count} подсказка} few{Эту пару можно убрать · осталось {count} подсказки} many{Эту пару можно убрать · осталось {count} подсказок} other{Эту пару можно убрать · осталось {count} подсказки}}",
+  "gameHintToast": "{count, plural, other{Эта пара свободна · подсказок: {count}}}",
   "gameHintToastRewarded": "Эту пару можно убрать",
   "gameCoachTip": "Нажмите на две одинаковые свободные плитки",
   "gameToolHint": "Подсказка",

@@ -1,5 +1,8 @@
 # Play store listing translations
 
+> Replaced on 2026-12-29 by `store/play_listing.json` (15 languages, Koi Garden, words from
+> `store/KEYWORDS.md`). Kept for history; do not enter these texts in Play Console.
+
 Listing text for the Play Console custom store listings in Portuguese (Brazil), Spanish (Latin America and Spain),
 Arabic and Turkish. Nothing here has been entered in Play Console yet.
 

@@ -1,8 +1,27 @@
 # Store listing assets
 
-- `play-feature-graphic-1024x500.png`: Play Store feature graphic (Clay Pop).
-- `play-store-icon-512.png`: Play Store hi-res icon.
+Google Play, Koi Garden design (2026-12-29). Nothing here is in Play Console yet; the live text is
+in `PLAY_LISTING_EN.md`.
 
-Screenshots must be recaptured from the reskinned app.
+- `play_listing.json`: title, short and full description for every language. Written by
+  `tool/store/listing.py`, which also checks the length limits.
+- `KEYWORDS.md`: the search words behind those texts.
+- `play-store-icon-512.png`, `play-feature-graphic-1024x500.png`: icon and feature graphic.
+- Screenshots: 8 each for phone, 7 inch and 10 inch tablet, in 15 languages. Too big for git; they are in
+  `Koi-Garden-Implementation/store/screenshots/<set>/<language>/` next to this repo.
 
-See `APP_STORE.md` for the store names (Play `Mahjong Solitaire: Jadewell`, App Store `Jadewell: Mahjong Tiles`) and the iOS setup (IDs, signing).
+## Making the pictures again
+
+One run renders one script, because the test renderer has no system fonts:
+
+```bash
+python tool/store/fonts.py
+JW_STORE_SHOTS=en,es,pt,de,fr,it,id,pl,tr,ar flutter test test/store_shots_test.dart --update-goldens
+JW_STORE_SHOTS=ru flutter test test/store_shots_test.dart --update-goldens   # then hi,bn | ja | ko
+python tool/store/generate.py --out <dir> --languages en,es,...
+```
+
+The screens are the real app widgets with a sample account. Captions are in `tool/store/captions.json`.
+
+The images in `play-store-screenshots/`, `play-store-tablet-screenshots/` and `app-store-screenshots/` still show the
+old design. See `APP_STORE.md` for the App Store name and the iOS setup.
