@@ -226,18 +226,38 @@ TEXTS = {
     ),
 }
 
+# "No ads" alone would be false: ads can show after a cleared board and when the
+# player comes back to the app (docs/ADS.md). None ever shows on a board.
+NO_ADS = {
+    "en-US": ("NO ADS WHILE YOU PLAY A BOARD", "Nothing interrupts a board. Ads can only appear between boards or when you come back to the app, and videos for extras are always your choice."),
+    "es-419": ("SIN ANUNCIOS MIENTRAS JUEGAS UN TABLERO", "Nada interrumpe la partida. Los anuncios solo pueden salir entre tableros o al volver a la app, y los videos para obtener ayudas siempre los eliges tú."),
+    "pt-BR": ("SEM ANÚNCIOS DURANTE O TABULEIRO", "Nada interrompe a partida. Os anúncios só podem aparecer entre um tabuleiro e outro ou quando você volta ao app, e os vídeos para ganhar extras são sempre escolha sua."),
+    "de-DE": ("KEINE WERBUNG, WÄHREND DU EIN BRETT SPIELST", "Nichts unterbricht dein Brett. Werbung kann nur zwischen den Brettern erscheinen oder wenn du zur App zurückkehrst, und Videos für Extras startest nur du selbst."),
+    "fr-FR": ("PAS DE PUB PENDANT UN PLATEAU", "Rien n’interrompt votre partie. Une publicité ne peut apparaître qu’entre deux plateaux ou à votre retour dans l’appli, et les vidéos pour obtenir des bonus restent toujours votre choix."),
+    "it-IT": ("NIENTE PUBBLICITÀ MENTRE GIOCHI UN TABELLONE", "Nulla interrompe la partita. Gli annunci possono comparire solo tra un tabellone e l’altro o quando torni nell’app, e i video per ottenere extra li scegli sempre tu."),
+    "id": ("TANPA IKLAN SAAT MEMAINKAN PAPAN", "Tidak ada yang menyela permainanmu. Iklan hanya bisa muncul di antara papan atau saat kamu kembali ke aplikasi, dan video untuk bonus selalu pilihanmu sendiri."),
+    "pl-PL": ("BEZ REKLAM W TRAKCIE UKŁADANIA PLANSZY", "Nic nie przerywa gry na planszy. Reklamy mogą pojawić się tylko między planszami lub po powrocie do aplikacji, a filmy za dodatki włączasz wyłącznie z własnego wyboru."),
+    "tr-TR": ("TAHTA OYNARKEN REKLAM YOK", "Hiçbir şey tahtanı bölmez. Reklamlar yalnızca tahtalar arasında ya da uygulamaya döndüğünde çıkabilir; ekstralar için video izlemek ise her zaman senin seçimin."),
+    "ru-RU": ("БЕЗ РЕКЛАМЫ ВО ВРЕМЯ РАСКЛАДА", "Ничто не прерывает игру. Реклама может появиться только между раскладами или при возвращении в приложение, а видео за бонусы вы включаете только сами."),
+    "ar": ("بدون إعلانات أثناء لعب اللوحة", "لا شيء يقاطع لعبك. قد تظهر الإعلانات فقط بين اللوحات أو عند عودتك إلى التطبيق، أما فيديوهات المكافآت فهي دائمًا باختيارك."),
+    "hi-IN": ("बोर्ड खेलते समय कोई विज्ञापन नहीं", "खेल के बीच कुछ नहीं आता। विज्ञापन सिर्फ़ दो बोर्ड के बीच या ऐप में लौटने पर आ सकते हैं, और इनाम वाले वीडियो देखना हमेशा आपकी मर्ज़ी है।"),
+    "bn-BD": ("বোর্ড খেলার সময় কোনো বিজ্ঞাপন নেই", "খেলার মাঝে কিছুই বাধা দেয় না। বিজ্ঞাপন আসতে পারে শুধু দুই বোর্ডের মাঝে বা অ্যাপে ফিরে এলে, আর পুরস্কারের ভিডিও দেখা সবসময় আপনার ইচ্ছা।"),
+    "ja-JP": ("盤面のプレイ中は広告なし", "プレイの途中で広告が割り込むことはありません。広告が出るのは盤面と盤面の間か、アプリに戻ったときだけ。特典の動画を見るかどうかはいつでも自由です。"),
+    "ko-KR": ("보드를 푸는 동안 광고 없음", "플레이 도중에는 광고가 끼어들지 않아요. 광고는 보드와 보드 사이나 앱으로 돌아왔을 때만 나올 수 있고, 보상 동영상은 언제나 직접 선택해요."),
+}
+
 # Spain: the same text with the local words.
-SPAIN = [("video corto", "vídeo corto"), ("ver videos", "ver vídeos"), ("Agrega amigos", "Añade amigos"), ("teléfonos y tablets", "móviles y tablets")]
+SPAIN = [("video corto", "vídeo corto"), ("ver videos", "ver vídeos"), ("los videos", "los vídeos"), ("Agrega amigos", "Añade amigos"), ("teléfonos y tablets", "móviles y tablets")]
 
 
-def full(t):
+def full(t, no_ads):
     parts = [t[2]]
-    for heading, body in t[3:10]:
+    for heading, body in (*t[3:5], no_ads, *t[5:10]):
         parts.append(heading + "\n" + (body if isinstance(body, str) else "\n".join(f"- {b}" for b in body)))
     return "\n\n".join([*parts, t[10], t[11]])
 
 
-listing = {k: {"title": t[0], "short": t[1], "full": full(t)} for k, t in TEXTS.items()}
+listing = {k: {"title": t[0], "short": t[1], "full": full(t, NO_ADS[k])} for k, t in TEXTS.items()}
 spain = dict(listing["es-419"])
 for a, b in SPAIN:
     assert a in spain["full"], a

@@ -51,7 +51,8 @@ Not covered by the tool: Bangladesh. Its text follows India's.
 
 ## Rules
 
-- "No ads" is searched everywhere, but Jadewell has ads. Never claim it.
+- "No ads" is searched everywhere, but Jadewell shows ads between boards and on return to the app, so never claim it
+  alone. True, and in every description: "No ads while you play a board".
 - Leave out 上海 in Japan (a Sunsoft game series) and 사천성 in Korea (a different game, where tiles are joined by a line).
 - No other game's name, no word lists, no claim that isn't true. "Offline" and "big tiles" are true: every board
   works without internet, and Settings has a large tile picture.
