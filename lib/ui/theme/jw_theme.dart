@@ -1,18 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/locale_text.dart';
 import 'clay.dart';
-import 'fill.dart';
 import 'jw_fonts.dart';
 import 'jw_palette.dart';
 import 'jw_tokens.dart';
 
-export 'fill.dart' show FillDecoration;
 export 'jw_palette.dart';
 
-/// Text styles of DESIGN_SYSTEM.md §4, resolved against one theme's colours.
+/// The Koi Garden type scale, resolved against one theme's colours: Outfit
+/// throughout, bold and tightly set for names and numbers, medium for text.
 ///
 /// Every style carries `textPrimary`; use `copyWith(color: …)` for others.
-/// Mono styles (num*) use JetBrains Mono with tabular figures and −0.02em.
+/// The num* styles use tabular figures so changing digits don't jitter.
 ///
 /// UI styles fall back to Noto Sans Arabic for Arabic glyphs. With [tracked]
 /// false (the Arabic UI) they carry no letter spacing: Arabic is cursive, and
@@ -20,28 +20,28 @@ export 'jw_palette.dart';
 @immutable
 class JwTextStyles {
   JwTextStyles(JwColors c, {bool tracked = true})
-    : display = _ui(40, 44, FontWeight.w700, tracked ? -0.02 : 0, c.textPrimary),
-      h1 = _ui(28, 32, FontWeight.w700, tracked ? -0.02 : 0, c.textPrimary),
-      h2 = _ui(26, 29, FontWeight.w700, tracked ? -0.02 : 0, c.textPrimary),
-      h3 = _ui(19, 24, FontWeight.w700, tracked ? -0.01 : 0, c.textPrimary),
-      title = _ui(21, 23, FontWeight.w700, tracked ? -0.01 : 0, c.textPrimary),
-      body = _ui(15, 22, FontWeight.w400, 0, c.textPrimary),
-      callout = _ui(14, 19, FontWeight.w500, 0, c.textPrimary),
-      button = _ui(16, 20, FontWeight.w700, 0, c.textPrimary),
-      caption = _ui(12.5, 16, FontWeight.w500, 0, c.textMuted),
-      eyebrow = _ui(12, 14, FontWeight.w700, tracked ? 0.14 : 0, c.textMuted),
-      numXl = mono(52, FontWeight.w700, c.textPrimary),
-      numL = mono(24, FontWeight.w700, c.textPrimary),
-      numM = mono(15, FontWeight.w600, c.textPrimary),
-      glyph = const TextStyle(
-        fontFamily: JwFonts.glyph,
-        fontSize: 17,
-        height: 1,
-        fontWeight: FontWeight.w700,
-      );
+    : display = _ui(48, 51, FontWeight.w700, tracked ? -2 : 0, c.textPrimary),
+      h1 = _ui(39, 41, FontWeight.w700, tracked ? -1 : 0, c.textPrimary),
+      brand = _ui(31, 33, FontWeight.w700, tracked ? -1 : 0, c.textPrimary),
+      h2 = _ui(25, 27, FontWeight.w700, tracked ? -0.7 : 0, c.textPrimary),
+      h3 = _ui(21, 25, FontWeight.w700, tracked ? -0.5 : 0, c.textPrimary),
+      title = _ui(17, 21, FontWeight.w700, 0, c.textPrimary),
+      body = _ui(16, 23, FontWeight.w500, 0, c.textPrimary),
+      callout = _ui(14, 18, FontWeight.w500, 0, c.textPrimary),
+      button = _ui(18, 22, FontWeight.w700, 0, c.textPrimary),
+      caption = _ui(13, 17, FontWeight.w500, 0, c.textMuted),
+      eyebrow = _ui(12, 15, FontWeight.w700, tracked ? 1.3 : 0, c.textPrimary),
+      numXl = number(62, FontWeight.w500, c.textPrimary, tracking: -3),
+      numL = number(23, FontWeight.w700, c.textPrimary),
+      numM = number(16, FontWeight.w500, c.textPrimary),
+      glyph = const TextStyle(fontFamily: JwFonts.glyph, fontSize: 17, height: 1, fontWeight: FontWeight.w700);
 
+  /// The name of the thing on screen (Lotus, Board cleared).
   final TextStyle display;
   final TextStyle h1;
+
+  /// The wordmark, board names and dialog titles.
+  final TextStyle brand;
   final TextStyle h2;
   final TextStyle h3;
   final TextStyle title;
@@ -59,25 +59,24 @@ class JwTextStyles {
   /// Tile glyph (Noto Sans SC 700). Sizes 11 / 12 / 17 per §3.
   final TextStyle glyph;
 
-  static TextStyle _ui(double size, double lh, FontWeight w, double em, Color color) =>
-      TextStyle(
-        fontFamily: JwFonts.ui,
-        fontFamilyFallback: const [JwFonts.arabic],
-        fontSize: size,
-        height: lh / size,
-        fontWeight: w,
-        letterSpacing: em * size,
-        color: color,
-        leadingDistribution: TextLeadingDistribution.even,
-      );
-
-  /// A JetBrains Mono numeral style at any size (tabular, −0.02em).
-  static TextStyle mono(double size, FontWeight weight, Color color) => TextStyle(
-    fontFamily: JwFonts.mono,
+  static TextStyle _ui(double size, double lh, FontWeight w, double tracking, Color color) => TextStyle(
+    fontFamily: JwFonts.ui,
+    fontFamilyFallback: const [JwFonts.arabic],
     fontSize: size,
-    height: 1.2,
+    height: lh / size,
+    fontWeight: w,
+    letterSpacing: tracking,
+    color: color,
+    leadingDistribution: TextLeadingDistribution.even,
+  );
+
+  /// Numerals at any size, with tabular figures.
+  static TextStyle number(double size, FontWeight weight, Color color, {double tracking = 0}) => TextStyle(
+    fontFamily: JwFonts.ui,
+    fontSize: size,
+    height: 1.15,
     fontWeight: weight,
-    letterSpacing: -0.02 * size,
+    letterSpacing: tracking,
     color: color,
     fontFeatures: const [FontFeature.tabularFigures()],
     leadingDistribution: TextLeadingDistribution.even,
@@ -120,8 +119,8 @@ class JwRadii {
   double get pill => JwRadius.pill;
 }
 
-/// Jadewell theme extension: every colour token, the §4 text styles,
-/// spacing, radii and clay helpers. Read with `JwTheme.of(context)` or
+/// Jadewell theme extension: every colour token, the text styles, spacing,
+/// radii and surface helpers. Read with `JwTheme.of(context)` or
 /// `context.jw`.
 @immutable
 class JwTheme extends ThemeExtension<JwTheme> {
@@ -135,16 +134,15 @@ class JwTheme extends ThemeExtension<JwTheme> {
   static final JwTheme darkCursive = JwTheme._(Brightness.dark, JwColors.dark, tracked: false);
 
   /// The theme for [b]; [cursive] for a cursive script (Arabic).
-  static JwTheme forBrightness(Brightness b, {bool cursive = false}) => cursive
-      ? (b == Brightness.dark ? darkCursive : lightCursive)
-      : (b == Brightness.dark ? dark : light);
+  static JwTheme forBrightness(Brightness b, {bool cursive = false}) =>
+      cursive ? (b == Brightness.dark ? darkCursive : lightCursive) : (b == Brightness.dark ? dark : light);
 
-  /// Whether text in [locale] is a cursive script that must not be tracked.
-  static bool isCursive(Locale? locale) => locale?.languageCode == 'ar';
+  /// Whether text in [locale] is a joined script that must not be tracked:
+  /// Arabic, and Bengali and Hindi with their connecting headline.
+  static bool isCursive(Locale? locale) => isJoinedScript(locale?.languageCode);
 
   /// The nearest [JwTheme]; falls back to the light theme.
-  static JwTheme of(BuildContext context) =>
-      Theme.of(context).extension<JwTheme>() ?? light;
+  static JwTheme of(BuildContext context) => Theme.of(context).extension<JwTheme>() ?? light;
 
   final Brightness brightness;
   final JwColors colors;
@@ -156,51 +154,45 @@ class JwTheme extends ThemeExtension<JwTheme> {
 
   // Colour tokens.
   Color get bgTop => colors.bgTop;
+  Color get bgMid => colors.bgMid;
   Color get bgBottom => colors.bgBottom;
   Color get surface => colors.surface;
-  Color get surfaceRaised => colors.surfaceRaised;
-  Color get surfaceHi => colors.surfaceHi;
-  Color get surfaceSunken => colors.surfaceSunken;
+  Color get panel => colors.panel;
+  Color get panelBorder => colors.panelBorder;
+  Color get sheet => colors.sheet;
+  Color get disc => colors.disc;
+  Color get divider => colors.divider;
+  Color get field => colors.field;
+  Color get fieldBorder => colors.fieldBorder;
+  Color get track => colors.track;
+  Color get pressed => colors.pressed;
   Color get tileFace => colors.tileFace;
   Color get tileEdge => colors.tileEdge;
-  Color get tileBlocked => colors.tileBlocked;
-  Color get tileBlockedEdge => colors.tileBlockedEdge;
-  Color get tileSelected => colors.tileSelected;
+  Color get tileHot => colors.tileHot;
+  Color get tileHotEdge => colors.tileHotEdge;
   Color get accent => colors.accent;
   Color get onAccent => colors.onAccent;
   Color get accentSoft => colors.accentSoft;
-  Color get jade => colors.jade;
-  Color get jadeDeep => colors.jadeDeep;
+  Color get switchOn => colors.switchOn;
+  Color get star => colors.star;
   Color get textPrimary => colors.textPrimary;
   Color get textMuted => colors.textMuted;
   Color get success => colors.success;
   Color get warning => colors.warning;
   Color get danger => colors.danger;
+  Color get onDanger => colors.onDanger;
   Color get shadow => colors.shadow;
-  Color get inner => colors.inner;
-  Color get highlight => colors.highlight;
-  Color get highlightSoft => colors.highlightSoft;
   Color get scrim => colors.scrim;
   double get blockedFaceOpacity => colors.blockedFaceOpacity;
 
-  /// Glyph saturation on blocked tiles (35 % light, 45 % dark).
-  double get blockedFaceSaturation => isDark ? 0.45 : 0.35;
+  /// The artwork's colours for this theme.
+  KoiInks get koi => isDark ? KoiInks.dark : KoiInks.day;
 
-  /// Hint ring + glow on tiles (`#FFC93C` / dark `#FFD15C`).
-  Color get tileHinted => isDark ? colors.warning : JwFill.yellow.mid;
+  /// [fill] and the ink that sits on it, in this theme.
+  Color fillColor(JwFill fill) => isDark ? fill.nightColor : fill.color;
+  Color onFill(JwFill fill) => isDark ? fill.nightOn : fill.on;
 
-  /// The six fills with this theme's recipe strengths:
-  /// `jw.fills.purple`, `jw.fills.all`, `jw.fills.glowAlpha`.
-  JwFills get fills => isDark ? JwFills.dark : JwFills.light;
-
-  /// Small text in the purple fill colour (light `#4F3CC9`, 7:1 on white;
-  /// dark uses [accent]).
-  Color get purpleText => isDark ? colors.accent : JwFill.purple.edge;
-
-  /// Blob opacity on [PopBackground]-style decor (1 light, .42 dark).
-  double get blobOpacity => isDark ? 0.42 : 1;
-
-  /// A [ClayDecoration] at [level] in this theme.
+  /// A surface at [level] in this theme.
   ClayDecoration clay(
     ClayLevel level, {
     double radius = JwRadius.pill,
@@ -216,43 +208,12 @@ class JwTheme extends ThemeExtension<JwTheme> {
     extraShadows: extraShadows,
   );
 
-  /// A [FillDecoration] of [fill] with this theme's recipe strengths.
-  /// Cards/knobs/buttons: edge 5 + glow (the defaults); badges: `edge: 3,
-  /// glow: false`.
-  FillDecoration fill(
-    JwFill fill, {
-    double radius = JwRadius.lg,
-    double edge = JwFills.cardEdge,
-    bool glow = true,
-    double pressed = 0,
-    bool dip = false,
-  }) => FillDecoration(fill: fill, colors: colors, radius: radius, edge: edge, glow: glow, pressed: pressed, dip: dip);
+  /// The floating panel most content sits on.
+  ClayDecoration panelBox({double radius = JwRadius.xl}) => clay(ClayLevel.raised, radius: radius);
 
-  /// The fill recipe's inner highlight and shade (no edge, no glow), for
-  /// gradient surfaces that are not full fills (toggle track, chips).
-  List<ClayShadow> get fillInsets => [
-    ClayShadow.inset(2, 3, 6, 0, JwBase.white.withValues(alpha: fills.highlightAlpha)),
-    ClayShadow.inset(-3, -5, 10, 0, JwBase.black.withValues(alpha: fills.shadeAlpha)),
-  ];
-
-  /// A flat (edgeless, glowless) clay surface in [fill]'s gradient with the
-  /// fill insets: toggle-on tracks, tinted chips, avatars.
-  ClayDecoration fillFlat(JwFill fill, {double radius = JwRadius.pill, List<ClayShadow> extraShadows = const []}) =>
-      ClayDecoration(
-        level: ClayLevel.flat,
-        colors: colors,
-        color: fill.mid,
-        gradient: JwFills.gradient(fill),
-        radius: radius,
-        extraShadows: [...fillInsets, ...extraShadows],
-      );
-
-  /// The knob/orb gradient (surfaceHi → surfaceRaised, lit top-left).
-  Gradient get knobGradient => LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [surfaceHi, surfaceRaised],
-  );
+  /// A solid [fill] surface.
+  ClayDecoration solid(JwFill fill, {double radius = JwRadius.xl}) =>
+      clay(ClayLevel.flat, color: fillColor(fill), radius: radius);
 
   @override
   JwTheme copyWith() => this;
@@ -260,8 +221,7 @@ class JwTheme extends ThemeExtension<JwTheme> {
   /// Themes snap rather than interpolate: clay pictures are cached per theme
   /// and an interpolated palette would record a new set every frame.
   @override
-  JwTheme lerp(covariant JwTheme? other, double t) =>
-      other == null || t < 0.5 ? this : other;
+  JwTheme lerp(covariant JwTheme? other, double t) => other == null || t < 0.5 ? this : other;
 }
 
 extension JwThemeContext on BuildContext {
@@ -270,8 +230,8 @@ extension JwThemeContext on BuildContext {
 }
 
 /// The app [ThemeData] for [brightness], with [JwTheme] attached, bundled
-/// fonts and no ink splashes (clay presses instead). [cursive] drops letter
-/// spacing for Arabic ([JwTheme.isCursive]).
+/// fonts and no ink splashes (surfaces press instead). [cursive] drops letter
+/// spacing for joined scripts ([JwTheme.isCursive]).
 ThemeData buildJwThemeData(Brightness brightness, {bool cursive = false}) {
   final jw = JwTheme.forBrightness(brightness, cursive: cursive);
   final c = jw.colors;
@@ -280,16 +240,16 @@ ThemeData buildJwThemeData(Brightness brightness, {bool cursive = false}) {
     brightness: brightness,
     primary: c.accent,
     onPrimary: c.onAccent,
-    secondary: c.jade,
-    onSecondary: c.onAccent,
-    tertiary: c.jadeDeep,
-    onTertiary: c.surfaceHi,
+    secondary: c.accentSoft,
+    onSecondary: c.textPrimary,
+    tertiary: c.switchOn,
+    onTertiary: JwBase.white,
     error: c.danger,
-    onError: c.surfaceHi,
+    onError: c.onDanger,
     surface: c.surface,
     onSurface: c.textPrimary,
     onSurfaceVariant: c.textMuted,
-    surfaceContainerHighest: c.surfaceRaised,
+    surfaceContainerHighest: c.sheet,
     outline: c.textMuted,
     shadow: c.shadow,
     scrim: c.scrim,
@@ -311,7 +271,7 @@ ThemeData buildJwThemeData(Brightness brightness, {bool cursive = false}) {
       headlineMedium: t.h2,
       headlineSmall: t.h3,
       titleLarge: t.title,
-      titleMedium: t.button,
+      titleMedium: t.title,
       titleSmall: t.callout,
       bodyLarge: t.body,
       bodyMedium: t.body,

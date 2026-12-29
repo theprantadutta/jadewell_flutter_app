@@ -8,32 +8,39 @@ import 'package:jadewell_flutter_app/data/repositories/memory_repositories.dart'
 import 'package:jadewell_flutter_app/data/repositories/repositories.dart';
 import 'package:jadewell_flutter_app/state/data_providers.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
+import 'package:jadewell_flutter_app/ui/screens/home/collection_view.dart';
 import 'package:jadewell_flutter_app/ui/screens/home/home_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/golden_helpers.dart' show loadJwFonts;
-import '../meta_checks.dart' show applyCase, maybeShot, overflowCases;
+import '../meta_checks.dart' show applyCase, maybeShot, overflowCases, resetApp;
 import 'screen_harness.dart';
 
 /// Every layout card state with the real catalogue (real names), at phone
 /// (390 × 844) and tablet (600 × 1005, the Tab A9 at 1.33 dpr) widths and
 /// at 100 % and 130 % text: any RenderFlex overflow fails the test.
 GameResult _clear(String id, int ms, int stars) => GameResult(
-      layoutId: id,
-      seed: 1,
-      generatorVersion: 1,
-      outcome: GameOutcome.cleared,
-      timeMs: ms,
-      stars: stars,
-      hintsUsed: 0,
-      undos: 0,
-      shufflesUsed: 0,
-      tilesMatched: 4,
-      longestStreak: 1,
-      playedAt: DateTime(2026, 11, 15),
-    );
+  layoutId: id,
+  seed: 1,
+  generatorVersion: 1,
+  outcome: GameOutcome.cleared,
+  timeMs: ms,
+  stars: stars,
+  hintsUsed: 0,
+  undos: 0,
+  shufflesUsed: 0,
+  tilesMatched: 4,
+  longestStreak: 1,
+  playedAt: DateTime(2026, 11, 15),
+);
 
-Future<void> _pumpHome(WidgetTester tester, {required Size size, required double textScale, required bool populated}) async {
+Future<void> _pumpHome(
+  WidgetTester tester, {
+  required Size size,
+  required double textScale,
+  required bool populated,
+  bool collection = false,
+}) async {
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   final repo = MemoryProgressRepository();
@@ -49,7 +56,7 @@ Future<void> _pumpHome(WidgetTester tester, {required Size size, required double
     tester,
     initial: '/home',
     size: size,
-    screens: {'/home': (_) => const HomeScreen()},
+    screens: {'/home': (_) => HomeScreen(collection: collection)},
     overrides: [
       catalogueRepositoryProvider.overrideWithValue(FakeCatalogueRepository(_catalogue)),
       progressRepositoryProvider.overrideWithValue(repo),
@@ -66,7 +73,7 @@ Future<void> _pumpHome(WidgetTester tester, {required Size size, required double
 /// Scrolls the whole collection so every section gets laid out.
 Future<void> _scrollThrough(WidgetTester tester) async {
   final list = find.byType(Scrollable).first;
-  for (var i = 0; i < 14; i++) {
+  for (var i = 0; i < 4; i++) {
     await tester.drag(list, const Offset(0, -400));
     await tester.pumpAndSettle();
   }
@@ -81,7 +88,7 @@ void main() {
     _catalogue = await AssetCatalogueRepository().load();
   });
 
-  const sizes = {'narrow': Size(360, 780), 'phone': Size(390, 844), 'tablet': Size(600, 1005)};
+  const sizes = {'narrow': Size(360, 780), 'phone': Size(390, 844), 'tablet': Size(509, 853)};
   for (final c in overflowCases(english: sizes)) {
     for (final populated in const [true, false]) {
       testWidgets('home ${populated ? 'populated' : 'first run'} · ${c.tag}: no overflow', (tester) async {
@@ -90,6 +97,15 @@ void main() {
         expect(find.byType(HomeScreen), findsOneWidget);
         await _scrollThrough(tester);
         expect(tester.takeException(), isNull);
+        // Every chapter of the collection.
+        await resetApp(tester);
+        await _pumpHome(tester, size: c.size, textScale: c.scale, populated: populated, collection: true);
+        for (final chapter in _catalogue.chapters) {
+          tester.widget<CollectionView>(find.byType(CollectionView)).onChapter(chapter.id);
+          await tester.pumpAndSettle();
+          await _scrollThrough(tester);
+          expect(tester.takeException(), isNull, reason: chapter.id);
+        }
       });
     }
   }
@@ -122,7 +138,6 @@ void main() {
     }
   }
 }
-
 
 class _NeverCatalogue implements CatalogueRepository {
   @override

@@ -37,27 +37,29 @@ void main() {
   });
 
   List<Object?> stages() => [
-        for (final e in analytics.events)
-          if (e.$1 == 'app_update') e.$2['stage'],
-      ];
+    for (final e in analytics.events)
+      if (e.$1 == 'app_update') e.$2['stage'],
+  ];
 
   /// Home after one clear, so the reminder primer would be next in line.
   Future<void> pump(WidgetTester tester, FakeStore store, {Size size = const Size(390, 844)}) async {
     final repo = MemoryProgressRepository();
-    await repo.recordResult(GameResult(
-      layoutId: 'sprout',
-      seed: 1,
-      generatorVersion: 1,
-      outcome: GameOutcome.cleared,
-      timeMs: 60000,
-      stars: 3,
-      hintsUsed: 0,
-      undos: 0,
-      shufflesUsed: 0,
-      tilesMatched: 4,
-      longestStreak: 1,
-      playedAt: DateTime(2026, 12, 15),
-    ));
+    await repo.recordResult(
+      GameResult(
+        layoutId: 'sprout',
+        seed: 1,
+        generatorVersion: 1,
+        outcome: GameOutcome.cleared,
+        timeMs: 60000,
+        stars: 3,
+        hintsUsed: 0,
+        undos: 0,
+        shufflesUsed: 0,
+        tilesMatched: 4,
+        longestStreak: 1,
+        playedAt: DateTime(2026, 12, 15),
+      ),
+    );
     await pumpScreen(
       tester,
       initial: '/home',

@@ -76,13 +76,35 @@ Windows); verify on the Mac:
 - `Info.plist`: iPhone portrait only; iPad portrait + upside-down with `UIRequiresFullScreen = true` (required so iPad may restrict orientation; it also opts out of Split View/Slide Over, which suits a full-screen game). Verify on an iPad that rotation stays portrait and that App Store validation accepts it.
 - Dart also calls `SystemChrome.setPreferredOrientations([portraitUp, portraitDown])` in `main.dart`.
 
-## App icon (Clay Pop reskin)
+## App icon (Garden Pair)
 
-`ios/Runner/Assets.xcassets/AppIcon.appiconset` was replaced with the Clay Pop
-full legacy size set (20-1024, iPhone + iPad + marketing, opaque RGB). Verify it on
-a simulator in light, dark and tinted home-screen modes on the Mac. If you prefer
-the Xcode 15+ single-size format with dedicated dark and tinted variants, it lives
-in the design package at `design/icons/ios/AppIcon-single-size.appiconset`.
+`ios/Runner/Assets.xcassets/AppIcon.appiconset` holds the Garden Pair mark in the
+full legacy size set (20-1024, iPhone + iPad + marketing, opaque RGB, square
+corners), rendered by `python tool/brand/generate.py`. The set has no dark or
+tinted variants, so iOS derives them. Check it on the Mac in light, dark and
+tinted home-screen modes.
+
+## Splash (native koi pond)
+
+Written on Windows and **never compiled or run**. Files: `Runner/KoiSplashView.swift`
+(new, registered in `project.pbxproj`), `Runner/SceneDelegate.swift` (installs it),
+`LaunchScreen.storyboard`, and the `LaunchWater` colour (light + dark) and
+`LaunchBlossom` image in `Assets.xcassets`. The old `LaunchImage` and
+`LaunchBackground` sets are gone.
+
+How it works: the storyboard shows flat water with the open blossom in the middle.
+`SceneDelegate` lays `KoiSplashView` over the window with the same picture, which
+plays the pond in (0.64 s, Core Animation), then idles. On Flutter's first frame it
+settles and crossfades (0.22 s) to the Flutter splash, which paints the same still
+scene. It never takes touches and removes itself after 8 s whatever happens.
+
+- [ ] Runner compiles. If `SceneDelegate.scene(_:willConnectTo:options:)` is rejected as an override, check it against Flutter's current `FlutterSceneDelegate` docs
+- [ ] Cold start in light and dark: no white or black frame, the blossom doesn't jump between the storyboard and the view, and the koi scene doesn't shift on the hand-off to Flutter (use Slow Animations in the simulator)
+- [ ] "Jadewell" is in Outfit Bold (it is read from Flutter's assets) and lines up with Flutter's
+- [ ] Settings > Accessibility > Motion > Reduce Motion: a still scene, no movement
+- [ ] iPhone SE size and an iPad, portrait and upside down: proportions match, nothing is cut off
+- [ ] Taps work as soon as Home shows, and no `KoiSplashView` is left in the view hierarchy
+- [ ] iOS caches launch screens: delete the app (or restart the device) if the old purple one still shows
 
 ## Daily reminder (local notifications)
 

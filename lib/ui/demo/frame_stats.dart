@@ -16,7 +16,7 @@ const kFrameBudgetUs = 16667;
 /// `JWPERF seg=game:turtle frames=812 build_p50=2.1 build_p90=3.4 build_p99=6.0 build_max=9.8
 ///  raster_p50=3.0 ... over_budget=0 (0.0%) severe=0`
 ///
-/// A frame is "over budget" when its build (UI thread) or raster (GPU
+/// A frame is "over budget" when its build (UI thread, from the vsync on) or raster (GPU
 /// thread) phase took longer than 16.7 ms, i.e. it would miss a 60 Hz vsync.
 /// "Severe" is over 33 ms (two vsyncs or more).
 class FrameStats {
@@ -38,8 +38,10 @@ class FrameStats {
     _listening = true;
     SchedulerBinding.instance.addTimingsCallback(_onTimings);
     final display = PlatformDispatcher.instance.displays.firstOrNull;
-    debugPrint('JWPERF display refresh=${display?.refreshRate.toStringAsFixed(1)}Hz '
-        'size=${display?.size.width.round()}x${display?.size.height.round()} budget=16.7ms');
+    debugPrint(
+      'JWPERF display refresh=${display?.refreshRate.toStringAsFixed(1)}Hz '
+      'size=${display?.size.width.round()}x${display?.size.height.round()} budget=16.7ms',
+    );
   }
 
   /// Starts measuring [name], closing (and printing) the current segment.
@@ -76,7 +78,8 @@ class FrameStats {
   void _onTimings(List<FrameTiming> timings) {
     if (_segment == null) return;
     for (final t in timings) {
-      final b = t.buildDuration.inMicroseconds, r = t.rasterDuration.inMicroseconds;
+      // With the wait for a busy UI thread: a late start misses the vsync too.
+      final b = (t.vsyncOverhead + t.buildDuration).inMicroseconds, r = t.rasterDuration.inMicroseconds;
       _build.add(b);
       _raster.add(r);
       final worst = math.max(b, r);
@@ -84,8 +87,10 @@ class FrameStats {
       if (_segStartUs == 0) _segStartUs = at;
       if (worst > kFrameBudgetUs) {
         _over++;
-        debugPrint('JWPERF slow seg=$_segment frame=${_build.length} at=+${(at - _segStartUs) ~/ 1000}ms '
-            'build=${(b / 1000).toStringAsFixed(1)} raster=${(r / 1000).toStringAsFixed(1)}');
+        debugPrint(
+          'JWPERF slow seg=$_segment frame=${_build.length} at=+${(at - _segStartUs) ~/ 1000}ms '
+          'build=${(b / 1000).toStringAsFixed(1)} raster=${(r / 1000).toStringAsFixed(1)}',
+        );
       }
       if (worst > 2 * kFrameBudgetUs) _severe++;
     }

@@ -10,10 +10,10 @@ import 'golden_helpers.dart';
 
 void main() {
   test('CSS blur maps to sigma blur/2 and spread is kept', () {
-    final s = ClayLevel.raised.shadows(JwColors.light)[2];
-    expect(s.blur, 24);
-    expect(s.sigma, 12);
-    expect(s.spread, -10);
+    final s = ClayLevel.floating.shadows(JwColors.light)[1];
+    expect(s.blur, 34);
+    expect(s.sigma, 17);
+    expect(s.spread, -8);
     expect(s.inset, isFalse);
   });
 

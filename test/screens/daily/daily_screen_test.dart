@@ -38,7 +38,10 @@ void main() {
     });
 
     test('counts down to the next UTC midnight', () {
-      expect(untilNextUtcMidnight(DateTime.utc(2026, 11, 15, 22, 44, 53)), const Duration(hours: 1, minutes: 15, seconds: 7));
+      expect(
+        untilNextUtcMidnight(DateTime.utc(2026, 11, 15, 22, 44, 53)),
+        const Duration(hours: 1, minutes: 15, seconds: 7),
+      );
       expect(untilNextUtcMidnight(DateTime.utc(2026, 12, 31)), const Duration(days: 1));
       // A local time is converted first.
       final local = DateTime.utc(2026, 11, 15, 12).toLocal();
@@ -97,10 +100,10 @@ void main() {
       ),
     );
     expect(find.text('Lotus'), findsOneWidget);
-    expect(find.text('Sunday 15 November'), findsOneWidget);
+    expect(find.text('SUNDAY · NOVEMBER 15'), findsOneWidget);
     expect(find.text('14 tiles · Medium · same deal for everyone'), findsOneWidget);
-    expect(find.text('days'), findsOneWidget);
-    expect(find.text('15'), findsOneWidget); // today's bead
+    expect(find.text('5 days'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Sunday')), findsWidgets); // today's bead
     expect(find.text('Be the first today'), findsOneWidget);
     expect(find.text("Play today's board"), findsOneWidget);
     await tester.tap(find.text("Play today's board"));
@@ -111,13 +114,20 @@ void main() {
   testWidgets('cleared today: time, stars and the unranked replay', (tester) async {
     await pumpDaily(
       tester,
-      const DailyStatus(date: '2026-11-15', layoutId: 'lotus', seed: 1, firstClearMs: 298000, firstClearStars: 3, streak: 1),
+      const DailyStatus(
+        date: '2026-11-15',
+        layoutId: 'lotus',
+        seed: 1,
+        firstClearMs: 298000,
+        firstClearStars: 3,
+        streak: 1,
+      ),
       top: const [DailyTopEntry(rank: 1, name: 'Mira K.', timeMs: 298000)],
     );
     expect(find.text('Cleared in 4:58'), findsOneWidget);
     expect(find.text('Play again (unranked)'), findsOneWidget);
     expect(find.text('Mira K.'), findsOneWidget);
-    expect(find.text('day'), findsOneWidget);
+    expect(find.text('1 day'), findsOneWidget);
   });
 
   testWidgets('streak repair offer: rewarded ad repairs and logs', (tester) async {
@@ -161,7 +171,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('streak-repair-watch')));
     await tester.pumpAndSettle();
     expect(repo.repairs, 1);
-    expect(analytics.events.where((e) => e.$1 == AnalyticsEvents.rewardOffer).last.$2, {'kind': 'streak_repair', 'result': 'plus'});
+    expect(analytics.events.where((e) => e.$1 == AnalyticsEvents.rewardOffer).last.$2, {
+      'kind': 'streak_repair',
+      'result': 'plus',
+    });
     await tester.pumpAndSettle(const Duration(seconds: 3));
   });
 
@@ -203,12 +216,29 @@ void main() {
   for (final c in overflowCases()) {
     testWidgets('daily layout · ${c.tag}: no overflow', (tester) async {
       applyCase(tester, c);
-      await pumpDaily(tester, week, top: top3, size: c.size, catalogue: _real,
-          repo: _FakeDailyRepository(const StreakRepairOffer(restoredStreak: 12, missedDate: '2026-11-14')));
+      await pumpDaily(
+        tester,
+        week,
+        top: top3,
+        size: c.size,
+        catalogue: _real,
+        repo: _FakeDailyRepository(const StreakRepairOffer(restoredStreak: 12, missedDate: '2026-11-14')),
+      );
       await expectNoOverflow(tester);
       await resetApp(tester);
-      await pumpDaily(tester, const DailyStatus(date: '2026-11-15', layoutId: 'lotus', seed: 1, firstClearMs: 3725000, firstClearStars: 3, streak: 1),
-          size: c.size, catalogue: _real);
+      await pumpDaily(
+        tester,
+        const DailyStatus(
+          date: '2026-11-15',
+          layoutId: 'lotus',
+          seed: 1,
+          firstClearMs: 3725000,
+          firstClearStars: 3,
+          streak: 1,
+        ),
+        size: c.size,
+        catalogue: _real,
+      );
       await expectNoOverflow(tester);
       await tester.pumpAndSettle(const Duration(seconds: 3));
     });

@@ -10,11 +10,8 @@ import '../../../state/app_providers.dart';
 import '../../../state/data_providers.dart';
 import '../../../state/entitlement_providers.dart' show entitlementProvider;
 import '../../../state/platform_providers.dart';
-import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../../theme/clay.dart';
 import '../../theme/jw_theme.dart';
-import '../../theme/jw_tokens.dart';
 import '../../widgets/widgets.dart';
 
 /// Non-null while yesterday's missed daily can be bridged with a rewarded ad.
@@ -59,7 +56,6 @@ class _StreakRepairCardState extends ConsumerState<StreakRepairCard> {
     setState(() => _busy = true);
     final l = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final warning = context.jw.warning;
     var repaired = false;
     final analytics = ref.read(analyticsProvider);
     final plus = ref.read(adServiceProvider).plus;
@@ -70,10 +66,12 @@ class _StreakRepairCardState extends ConsumerState<StreakRepairCard> {
       } catch (e, st) {
         ref.read(crashReporterProvider).recordNonFatal(e, st, reason: 'ad_streak_repair_throw');
       }
-      unawaited(analytics.log(AnalyticsEvents.rewardOffer, {
-        'kind': 'streak_repair',
-        'result': rewarded ? (plus ? 'plus' : 'accepted') : 'unavailable',
-      }));
+      unawaited(
+        analytics.log(AnalyticsEvents.rewardOffer, {
+          'kind': 'streak_repair',
+          'result': rewarded ? (plus ? 'plus' : 'accepted') : 'unavailable',
+        }),
+      );
       if (rewarded) {
         final repo = await ref.read(dailyRepositoryProvider.future);
         repaired = await repo.repairStreak();
@@ -94,7 +92,7 @@ class _StreakRepairCardState extends ConsumerState<StreakRepairCard> {
               fit: BoxFit.scaleDown,
               child: JwToast(
                 message: repaired ? l.dailyRepairDone(offer.restoredStreak) : l.dailyRepairFailed,
-                beadColor: repaired ? null : warning,
+                icon: repaired ? JwIcons.flame : JwIcons.info,
               ),
             ),
           ),
@@ -109,49 +107,52 @@ class _StreakRepairCardState extends ConsumerState<StreakRepairCard> {
   @override
   Widget build(BuildContext context) {
     final offer = ref.watch(streakRepairOfferProvider).value;
-    if (offer == null) return const SizedBox.shrink();
+    // Folds away once the streak is mended, while the day's bead fills below.
+    return JwReveal(child: offer == null ? null : _card(context, offer));
+  }
+
+  Widget _card(BuildContext context, StreakRepairOffer offer) {
     final jw = context.jw;
     final l = AppLocalizations.of(context);
     // Jadewell Plus bridges it without a video (same rules otherwise).
     final plus = ref.watch(entitlementProvider).plus || ref.watch(adServiceProvider).plus;
     return Padding(
-      padding: const EdgeInsets.only(top: 18),
-      child: DecoratedBox(
-        decoration: jw.clay(ClayLevel.raised, radius: 24),
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 14, 14),
-          child: Row(
-            children: [
-              // Coral = streaks, yellow = rewards (DESIGN_SYSTEM §4).
-              const JwIconWell(icon: JwIcons.flame, fill: JwFill.coral, size: 40),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l.dailyRepairTitle(offer.restoredStreak),
-                      style: jw.text.body.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
-                    ),
-                    Text(
-                      plus ? l.dailyRepairPlusBody : l.dailyRepairBody,
-                      style: jw.text.caption.copyWith(fontSize: 13.5, fontWeight: FontWeight.w400),
-                    ),
-                  ],
+      padding: const EdgeInsets.only(top: 16),
+      child: JwPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const JwDisc(icon: JwIcons.flame),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(l.dailyRepairTitle(offer.restoredStreak), style: jw.text.title),
+                      const SizedBox(height: 2),
+                      Text(
+                        plus ? l.dailyRepairPlusBody : l.dailyRepairBody,
+                        style: jw.text.callout.copyWith(color: jw.textMuted),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              PrimaryButton(
-                key: const ValueKey('streak-repair-watch'),
-                label: plus ? l.dailyRepairPlusAction : l.dailyRepairAction,
-                icon: plus ? JwIcons.sparkle : JwIcons.video,
-                fill: JwFill.yellow,
-                height: 42,
-                onHaptic: ref.read(hapticsProvider).selection,
-                onPressed: _busy ? null : () => _watch(offer),
-              ),
-            ],
-          ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            JwButton.primary(
+              key: const ValueKey('streak-repair-watch'),
+              label: plus ? l.dailyRepairPlusAction : l.dailyRepairAction,
+              icon: plus ? JwIcons.sparkle : JwIcons.video,
+              small: true,
+              expand: true,
+              busy: _busy,
+              onHaptic: ref.read(hapticsProvider).selection,
+              onPressed: () => _watch(offer),
+            ),
+          ],
         ),
       ),
     );

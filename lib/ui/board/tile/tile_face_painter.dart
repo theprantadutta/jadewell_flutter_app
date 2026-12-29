@@ -1,41 +1,10 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 
 import '../../theme/jw_fonts.dart';
 import '../../theme/jw_palette.dart';
 import 'tile_face_spec.dart';
-
-/// Tile face palette (DESIGN_SYSTEM §3 face inks, from [JwFaceInks]): the
-/// same in both themes.
-abstract final class TilePalette {
-  static const blue = JwFaceInks.circleBlue;
-  static const green = JwFaceInks.circleGreen;
-  static const red = JwFaceInks.circleRed;
-  static const teal = JwFaceInks.bamboo;
-  static const plum = JwFaceInks.characterNumeral;
-  static const wind = JwFaceInks.winds;
-  static const wan = JwFaceInks.characterWan;
-  static const rose = JwFaceInks.flowers;
-  static const amber = JwFaceInks.seasons;
-  static const jade = JwFaceInks.jade;
-
-  static Color element(TileKind kind, String key) => JwFaceInks.element(key);
-}
-
-/// Colour matrix for glyphs on blocked tiles: [saturation] (0…1) and
-/// [opacity] folded into one matrix.
-List<double> tileGlyphMatrix({double saturation = 1, double opacity = 1}) {
-  const lr = 0.2126, lg = 0.7152, lb = 0.0722;
-  final s = saturation, i = 1 - s;
-  return [
-    lr * i + s, lg * i, lb * i, 0, 0, //
-    lr * i, lg * i + s, lb * i, 0, 0,
-    lr * i, lg * i, lb * i + s, 0, 0,
-    0, 0, 0, opacity, 0,
-  ];
-}
 
 /// Greyscale matrix (used for the readability proof).
 const List<double> kGreyscaleMatrix = [
@@ -45,61 +14,54 @@ const List<double> kGreyscaleMatrix = [
   0, 0, 0, 1, 0,
 ];
 
-/// Paints one face's glyphs into its glyph box (the canvas size; 21.5 × 28.5
-/// at 1×). Geometry comes from `tile-faces.json`; sizes scale with the box.
+/// Paints one face's glyphs into its glyph box (the canvas size). Geometry
+/// comes from `tile-faces.json`; sizes scale with the box.
 ///
-/// Circles are clay beads, bamboo are capsules with a vertical sheen (the
-/// 1-bamboo has a coral cap), characters are a numeral over 萬, winds and
-/// dragons a single glyph (white dragon: blue rounded frame), flowers and
-/// seasons a glyph with its index bottom-right. Blocked tiles pass
-/// [glyphOpacity] and [saturation] (applied through one colour matrix).
+/// Circles are rings (the 1 is a bullseye), bamboo are split capsules,
+/// characters a numeral over 萬, winds and dragons a single glyph (white
+/// dragon: a blue frame), flowers and seasons a glyph with its index
+/// bottom-right. Blocked tiles pass [glyphOpacity].
 class TileFacePainter extends CustomPainter {
-  const TileFacePainter(this.face, {this.glyphOpacity = 1, this.saturation = 1});
+  const TileFacePainter(this.face, {this.glyphOpacity = 1});
 
   final TileFaceSpec face;
   final double glyphOpacity;
-  final double saturation;
 
-  static const Size glyphBox = Size(21.5, 28.5);
+  static const Size glyphBox = Size(22.2, 28.9);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final dim = glyphOpacity < 1 || saturation < 1;
-    if (dim) {
-      canvas.saveLayer(
-        (Offset.zero & size).inflate(4),
-        Paint()..colorFilter = ColorFilter.matrix(tileGlyphMatrix(saturation: saturation, opacity: glyphOpacity)),
-      );
-    }
+    final dim = glyphOpacity < 1;
+    if (dim) canvas.saveLayer((Offset.zero & size).inflate(4), JwBase.alphaPaint(glyphOpacity));
     final k = size.width / glyphBox.width;
     switch (face.kind) {
       case TileKind.circles:
-        _circles(canvas, size);
+        _circles(canvas, size, k);
       case TileKind.bamboo:
-        _bamboo(canvas, size);
+        _bamboo(canvas, size, k);
       case TileKind.characters:
-        _text(canvas, face.glyph!, 11 * k, TilePalette.plum, Offset(size.width / 2, size.height * 0.27));
-        _text(canvas, '萬', 12 * k, TilePalette.wan, Offset(size.width / 2, size.height * 0.72));
+        _text(canvas, face.glyph!, 13 * k, JwFaceInks.blue, Offset(size.width / 2, size.height * 0.24));
+        _text(canvas, '萬', 13.5 * k, JwFaceInks.red, Offset(size.width / 2, size.height * 0.75));
       case TileKind.wind:
-        _text(canvas, face.glyph!, 17 * k, TilePalette.wind, size.center(Offset.zero), weight: FontWeight.w900);
+        _text(canvas, face.glyph!, 21 * k, _wind(face.glyph!), size.center(Offset.zero));
       case TileKind.dragon:
         if (face.isWhiteDragon) {
           _whiteDragon(canvas, size, k);
         } else {
-          final c = face.glyph == '中' ? TilePalette.red : TilePalette.green;
-          _text(canvas, face.glyph!, 17 * k, c, size.center(Offset.zero));
+          final c = face.glyph == '中' ? JwFaceInks.red : JwFaceInks.green;
+          _text(canvas, face.glyph!, 21 * k, c, size.center(Offset.zero));
         }
       case TileKind.flower:
       case TileKind.season:
-        final c = face.kind == TileKind.flower ? TilePalette.rose : TilePalette.amber;
-        _text(canvas, face.glyph!, 17 * k, c, Offset(size.width * 0.47, size.height * 0.47));
+        final c = face.kind == TileKind.flower ? JwFaceInks.green : JwFaceInks.amber;
+        _text(canvas, face.glyph!, 19 * k, c, Offset(size.width * 0.46, size.height * 0.44));
         if (face.index != null) {
           _text(
             canvas,
             face.index!,
-            6.6 * k,
+            8 * k,
             c,
-            Offset(size.width + 0.6 * k, size.height + 0.4 * k),
+            Offset(size.width + 1.4 * k, size.height + 1.6 * k),
             family: JwFonts.ui,
             anchor: Alignment.bottomRight,
           );
@@ -108,114 +70,69 @@ class TileFacePainter extends CustomPainter {
     if (dim) canvas.restore();
   }
 
-  void _circles(Canvas canvas, Size size) {
+  /// Each wind keeps one colour, a second cue beside its glyph.
+  static Color _wind(String glyph) => switch (glyph) {
+    '南' => JwFaceInks.blue,
+    '西' => JwFaceInks.red,
+    _ => JwFaceInks.green,
+  };
+
+  void _circles(Canvas canvas, Size size, double k) {
     final n = face.elements.length;
-    final pct = switch (n) {
-      1 => 0.80,
-      2 || 3 => 0.36,
-      4 => 0.34,
-      5 || 6 => 0.30,
-      7 || 8 => 0.25,
-      _ => 0.24,
-    };
-    final d = size.width * pct;
+    final white = Paint()..color = JwFaceInks.white;
     if (n == 1) {
       final c = size.center(Offset.zero);
-      final pale = JwFaceInks.lighten(TilePalette.jade, 0.74);
+      final red = Paint()..color = JwFaceInks.red;
       canvas
-        ..drawCircle(c, d / 2, Paint()..color = pale)
-        ..drawCircle(c, d * 0.335, Paint()..color = TilePalette.jade);
-      paintBead(canvas, c, d * 0.36, TilePalette.red);
+        ..drawCircle(c, 9.6 * k, red)
+        ..drawCircle(c, 5.9 * k, white)
+        ..drawCircle(c, 3.9 * k, red);
       return;
     }
+    final r = (n <= 6 ? 3.9 : 3.3) * k;
     for (final e in face.elements) {
-      paintBead(
-        canvas,
-        Offset(size.width * e.x / 100, size.height * e.y / 100),
-        d,
-        TilePalette.element(face.kind, e.colour),
-      );
+      final c = Offset(size.width * e.x / 100, size.height * e.y / 100);
+      canvas
+        ..drawCircle(c, r, Paint()..color = JwFaceInks.element(e.colour))
+        ..drawCircle(c, r * 0.42, white);
     }
   }
 
-  /// A clay bead: radial highlight at 34% / 30%, inner shade bottom-right.
-  static void paintBead(Canvas canvas, Offset c, double d, Color color) {
-    final r = d / 2;
-    final hi = JwFaceInks.lighten(color, 0.55);
-    final lo = JwFaceInks.darken(color, 0.25);
-    final rect = Rect.fromCircle(center: c, radius: r);
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..shader = ui.Gradient.radial(
-          Offset(rect.left + d * 0.34, rect.top + d * 0.30),
-          d * 0.78,
-          [hi, color, lo],
-          const [0, 0.45, 1],
-        ),
-    );
-  }
-
-  void _bamboo(Canvas canvas, Size size) {
+  void _bamboo(Canvas canvas, Size size, double k) {
     final n = face.elements.length;
-    if (n == 1) {
-      final w = size.width * 0.28, h = size.height * 0.80;
-      final r = Rect.fromCenter(center: size.center(Offset.zero), width: w, height: h);
-      final rr = RRect.fromRectAndRadius(r, Radius.circular(w / 2));
-      canvas
-        ..save()
-        ..clipRRect(rr);
-      _capsuleFill(canvas, r, TilePalette.green);
-      _capsuleFill(canvas, Rect.fromLTWH(r.left, r.top, r.width, h * 0.27), TilePalette.red);
-      canvas.restore();
-      return;
-    }
-    final w = size.width * (n == 8 ? 0.13 : 0.15);
-    final h = size.height * (n == 7 || n == 9 ? 0.26 : 0.34);
+    final (w, h) = switch (n) {
+      1 => (8.4 * k, 23.0 * k),
+      <= 6 => (5.7 * k, 11.4 * k),
+      8 => (4.6 * k, 10.4 * k),
+      _ => (5.2 * k, 8.2 * k),
+    };
     for (final e in face.elements) {
-      final r = Rect.fromCenter(
-        center: Offset(size.width * e.x / 100, size.height * e.y / 100),
-        width: w,
-        height: h,
-      );
+      final r = Rect.fromCenter(center: Offset(size.width * e.x / 100, size.height * e.y / 100), width: w, height: h);
+      final red = e.colour == 'r' || e.colour == 'c3';
       canvas
-        ..save()
-        ..clipRRect(RRect.fromRectAndRadius(r, Radius.circular(w / 2)));
-      _capsuleFill(canvas, r, TilePalette.element(face.kind, e.colour));
-      canvas.restore();
-    }
-  }
-
-  /// Capsule body with a vertical sheen (light band left, shade right).
-  static void _capsuleFill(Canvas canvas, Rect r, Color c) {
-    final hi = JwFaceInks.lighten(c, 0.32);
-    final lo = JwFaceInks.darken(c, 0.14);
-    canvas.drawRect(
-      r,
-      Paint()
-        ..shader = ui.Gradient.linear(
+        ..drawRRect(
+          RRect.fromRectAndRadius(r, Radius.circular(math.min(w * 0.33, 2.6 * k))),
+          Paint()..color = red ? JwFaceInks.bambooRed : JwFaceInks.bamboo,
+        )
+        ..drawLine(
           r.centerLeft,
           r.centerRight,
-          [c, hi, c, lo],
-          const [0, 0.3, 0.62, 1],
-        ),
-    );
+          Paint()
+            ..color = JwFaceInks.white
+            ..strokeWidth = 0.95 * k,
+        );
+    }
   }
 
   void _whiteDragon(Canvas canvas, Size size, double k) {
     final stroke = 2.3 * k;
-    final r = Rect.fromCenter(
-      center: size.center(Offset.zero),
-      width: size.width * 0.56,
-      height: size.height * 0.66,
-    );
+    final r = Rect.fromCenter(center: size.center(Offset.zero), width: size.width * 0.62, height: size.height * 0.70);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(r.deflate(stroke / 2), Radius.circular(math.min(6 * k, r.width / 2))),
+      RRect.fromRectAndRadius(r.deflate(stroke / 2), Radius.circular(3.4 * k)),
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
-        ..color = TilePalette.blue,
+        ..color = JwFaceInks.blue,
     );
   }
 
@@ -257,6 +174,5 @@ class TileFacePainter extends CustomPainter {
   static void clearTextCache() => _textCache.clear();
 
   @override
-  bool shouldRepaint(TileFacePainter old) =>
-      old.face.id != face.id || old.glyphOpacity != glyphOpacity || old.saturation != saturation;
+  bool shouldRepaint(TileFacePainter old) => old.face.id != face.id || old.glyphOpacity != glyphOpacity;
 }

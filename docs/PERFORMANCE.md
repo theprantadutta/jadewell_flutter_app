@@ -124,6 +124,7 @@ at the test view's 3× ratio and captures at 1×, so edges resample slightly.
 
 ```sh
 tool/perf/profile.sh <adb-serial> [seconds=420] [--no-build]
+tool/perf/splash.sh <adb-serial> [cold starts]   # the native splash, from SplashPerf.kt
 ```
 
 The script builds a profile APK with `--dart-define=JW_DEMO=true`, installs it,
@@ -131,7 +132,10 @@ launches it and collects the `JWPERF` log lines into `build/perf/`.
 
 The demo (`lib/ui/demo/demo_driver.dart`) loops: home (scroll) → a full board
 (turtle, fortress, pyramid, butterfly; with hints, an undo and a shuffle) →
-the cleared screen → leaderboard, stats, settings, daily (scrolling each).
+the cleared screen → every other screen (scrolling each); loops alternate the
+dark and light themes.
+`--dart-define=JW_LANGUAGE_TOUR=true` shows the main screens in all 15
+languages instead, and `tool/shots/language_tour.py` saves a screenshot of each.
 `FrameStats` (`lib/ui/demo/frame_stats.dart`) prints one line per segment
 (p50/p90/p99/max build and raster, frames over 16.7 ms, frames over 33 ms)
 and a total per kind after each loop.
@@ -172,6 +176,24 @@ screen (20–35 ms on the A24) and the Android page transition's one-time
 snapshot. Turning the snapshot off was measured and was worse (drawing the
 pages live cost ~17–18 ms per transition frame on Stats and Daily).
 
+### Koi Garden results (2026-12-29, profile mode)
+
+Frames over 16.7 ms / frames drawn, after the redesign, the native splash and
+the 15 languages. The dark board numbers are from the later build; the light
+ones are from the build before it, which differs only in the theme wrapper in
+`app.dart` and some translated text. After that later build only line breaks in
+Korean titles changed.
+
+| | Galaxy A24 (90 Hz panel) | Galaxy Tab A9 (60 Hz) |
+|---|---|---|
+| Board in play, dark | 1 / 16,698 | 3 / 11,459 |
+| Board in play, light | 1 / 11,543 | 4 / 7,919 |
+| Native splash, 5 cold starts | 0 dropped | 0 dropped |
+
+Other screens lose a few single frames per visit, nearly all in the first
+600 ms while they open. The very first launch after an install drops more
+splash frames (11 on the A24, 1 on the tablet, measured once).
+
 ### Board tile rebuilds
 
 `BoardView` caches each tile's widget together with its inputs and hands
@@ -201,10 +223,9 @@ and the rules below are judged at 60 Hz.
 1. **No blur at frame time.** No `MaskFilter.blur`, `ImageFilter.blur`,
    `BackdropFilter` or `BoxShadow` with a blur radius on anything that is on
    screen while something animates, unless it goes through `JwRasterCache`.
-   Use `jw.clay(...)` for raised/sunken looks and `jw.fill(...)` /
-   `FillBox` / `FillPressable` (lib/ui/components) for Clay Pop fills; both
-   are cached, and a fill press only moves textures and a plain edge rect.
-   `PopBackground` caches its blobs.
+   Use `jw.clay(...)` / `jw.panelBox()`, which are cached. Surfaces too large
+   to cache (a panel many screens tall, like the legal pages) must not have a
+   shadow at all: it is blurred again on every scrolled frame.
 2. **No per-item `saveLayer`.** Avoid `Opacity`, `ColorFiltered`,
    `ShaderMask` and `saveLayer` around list items, tiles or anything repeated.
    Bake static effects (desaturation, dimming) into the cached texture, and
@@ -220,7 +241,7 @@ and the rules below are judged at 60 Hz.
 5. **Don't rasterize what changes every frame.** A texture per animated size
    is worse than drawing directly; clay already guards against it. New
    cached painters should do the same.
-6. **Measure on the A24.** Run the harness after any visual change to boards,
+6. **Build long content lazily** (`SliverList.builder`), and measure on the A24. Run the harness after any visual change to boards,
    cards or sheets and keep raster p90 under 16.7 ms. Look for
    `Canvas::saveLayer` counts and long `SurfaceFrame::Submit` /
    `SurfaceFrame::Encode` events in `build/<key>.timeline.json`.

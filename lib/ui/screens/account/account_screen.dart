@@ -13,13 +13,11 @@ import '../../../platform/auth/auth_service.dart';
 import '../../../state/app_providers.dart';
 import '../../../state/platform_providers.dart';
 import '../../../state/session_controller.dart';
-import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../l10n/locale_text.dart';
 import '../../router.dart';
-import '../../theme/clay.dart';
+import '../../theme/jw_tablet_scale.dart';
 import '../../theme/jw_theme.dart';
-import '../../theme/jw_tokens.dart';
 import '../../widgets/widgets.dart';
 import '../legal/legal_screen.dart';
 import '../settings/screen_chrome.dart';
@@ -56,30 +54,29 @@ abstract final class Usernames {
 /// existing account ([flow] `sign_in`) with [provider] (`google`, `apple`,
 /// `email`) failed with [kind] (`cancelled` included: a funnel step too).
 void logAccountLinkFailed(AnalyticsService analytics, String provider, AuthErrorKind kind, {required String flow}) =>
-    unawaited(analytics.log(
-          AnalyticsEvents.accountLinkFailed,
-          {'provider': provider, 'kind': kind.name, 'flow': flow},
-        ));
+    unawaited(
+      analytics.log(AnalyticsEvents.accountLinkFailed, {'provider': provider, 'kind': kind.name, 'flow': flow}),
+    );
 
 String? authErrorMessage(AppLocalizations l, AuthErrorKind kind) => switch (kind) {
-      AuthErrorKind.cancelled => null,
-      AuthErrorKind.credentialInUse => l.authErrorCredentialInUse,
-      AuthErrorKind.emailInUse => l.authErrorEmailInUse,
-      AuthErrorKind.invalidCredentials => l.authErrorInvalidCredentials,
-      AuthErrorKind.weakPassword => l.authErrorWeakPassword,
-      AuthErrorKind.invalidEmail => l.authErrorInvalidEmail,
-      AuthErrorKind.network => l.authErrorNetwork,
-      AuthErrorKind.unsupported => l.authErrorUnsupported,
-      AuthErrorKind.unknown => l.authErrorUnknown,
-    };
+  AuthErrorKind.cancelled => null,
+  AuthErrorKind.credentialInUse => l.authErrorCredentialInUse,
+  AuthErrorKind.emailInUse => l.authErrorEmailInUse,
+  AuthErrorKind.invalidCredentials => l.authErrorInvalidCredentials,
+  AuthErrorKind.weakPassword => l.authErrorWeakPassword,
+  AuthErrorKind.invalidEmail => l.authErrorInvalidEmail,
+  AuthErrorKind.network => l.authErrorNetwork,
+  AuthErrorKind.unsupported => l.authErrorUnsupported,
+  AuthErrorKind.unknown => l.authErrorUnknown,
+};
 
 /// Human label for a Firebase provider id.
 String providerLabel(AppLocalizations l, String provider) => switch (provider) {
-      'google.com' => l.accountProviderGoogle,
-      'apple.com' => l.accountProviderApple,
-      'password' => l.accountProviderEmail,
-      _ => provider,
-    };
+  'google.com' => l.accountProviderGoogle,
+  'apple.com' => l.accountProviderApple,
+  'password' => l.accountProviderEmail,
+  _ => provider,
+};
 
 /// Account: profile (avatar, name, username, friend code) and either the
 /// guest link options or the linked providers with Sign out.
@@ -113,115 +110,125 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
 
     if (user != null && _nameOverride == user.displayName) _nameOverride = null;
 
+    final providers = identity?.providers ?? const <String>[];
     return JwPage(
       title: l.accountTitle,
       onHaptic: haptic,
       child: ListView(
-        padding: EdgeInsets.fromLTRB(16, 22, 16, 28 + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(22, 20, 22, 28 + MediaQuery.paddingOf(context).bottom),
         children: [
           _ProfileCard(
             user: user,
             displayName: _nameOverride ?? user?.displayName,
             loading: sessionAsync.isLoading && session == null,
-            onEdit: user == null ? null : () => _editName(user),
             onRetry: () => ref.read(sessionProvider.notifier).ensureBackendSession(force: true),
             offline: session != null && user == null && session.lastFailure != null,
             onHaptic: haptic,
+            // Without the sign-in rows a tablet has room for a bigger flower.
+            large: !isGuest && JwTabletScale.isTablet(context),
           ),
           if (isGuest) ...[
-            JwEyebrow(l.accountKeepProgress),
-            DecoratedBox(
-              decoration: jw.clay(ClayLevel.raised, radius: 24),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const JwIconWell(icon: JwIcons.shield, fill: JwFill.sky),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Text(l.accountGuestExplainer, style: jw.text.body.copyWith(fontSize: 15.5)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    JwBusyButton(
-                      key: const ValueKey('account-google'),
-                      label: l.accountContinueGoogle,
-                      variant: JwButtonVariant.secondary,
-                      busy: _busy == AccountMethod.google,
-                      onHaptic: haptic,
-                      onPressed: _busy == null ? () => _link(AccountMethod.google) : null,
-                    ),
-                    if (_showApple) ...[
-                      const SizedBox(height: 12),
-                      JwBusyButton(
-                        key: const ValueKey('account-apple'),
-                        label: l.accountContinueApple,
-                        variant: JwButtonVariant.secondary,
-                        busy: _busy == AccountMethod.apple,
-                        onHaptic: haptic,
-                        onPressed: _busy == null ? () => _link(AccountMethod.apple) : null,
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    JwBusyButton(
-                      key: const ValueKey('account-email'),
-                      label: l.accountContinueEmail,
-                      variant: JwButtonVariant.secondary,
-                      busy: _busy == AccountMethod.email,
-                      onHaptic: haptic,
-                      onPressed: _busy == null ? _openEmail : null,
-                    ),
-                  ],
-                ),
-              ),
+            JwSectionTitle(l.accountKeepProgress),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
+              child: Text(l.accountGuestExplainer, style: jw.text.body.copyWith(color: jw.textMuted)),
             ),
-          ] else ...[
-            JwEyebrow(l.accountSignedInWith),
             JwListGroup(
               children: [
-                for (final p in identity!.providers)
-                  JwListRow(
-                    icon: p == 'password' ? JwIcons.text : JwIcons.user,
-                    badgeFill: p == 'password' ? JwFill.mint : JwFill.purple,
-                    title: providerLabel(l, p),
-                    value: identity.email,
-                    trailing: const IconBadge(icon: JwIcons.check, fill: JwFill.mint, size: 24),
-                  ),
+                _method(AccountMethod.google, l.accountContinueGoogle, haptic, () => _link(AccountMethod.google)),
+                if (_showApple)
+                  _method(AccountMethod.apple, l.accountContinueApple, haptic, () => _link(AccountMethod.apple)),
+                _method(AccountMethod.email, l.accountContinueEmail, haptic, _openEmail),
               ],
             ),
-            const SizedBox(height: 26),
-            JwBusyButton(
-              key: const ValueKey('account-signout'),
-              label: l.accountSignOut,
-              icon: JwIcons.door,
-              variant: JwButtonVariant.secondary,
-              busy: _signingOut,
+            const SizedBox(height: 4),
+            JwButton.tertiary(
+              label: l.emailHaveAccount,
+              expand: true,
               onHaptic: haptic,
-              onPressed: _signOut,
+              onPressed: _busy == null ? () => _openEmail(signIn: true) : null,
             ),
           ],
-          const SizedBox(height: 10),
-          LegalLinks(docs: const [LegalDoc.privacy], onHaptic: haptic),
           const SizedBox(height: 16),
           JwListGroup(
             children: [
+              if (user != null)
+                JwListRow(
+                  key: const ValueKey('account-edit'),
+                  icon: JwIcons.user,
+                  title: l.accountEditProfile,
+                  chevron: true,
+                  onHaptic: haptic,
+                  onTap: () => _editName(user),
+                ),
+              JwListRow(
+                icon: JwIcons.heart,
+                title: l.settingsFriends,
+                chevron: true,
+                onHaptic: haptic,
+                onTap: () => context.push(AppRoutes.friends),
+              ),
+              if (!isGuest)
+                for (final p in providers)
+                  JwListRow(
+                    icon: p == 'password' ? JwIcons.mail : JwIcons.check,
+                    title: l.accountSignedInWith,
+                    subtitle: identity!.email,
+                    value: providerLabel(l, p),
+                  ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          JwListGroup(
+            children: [
+              if (!isGuest)
+                JwListRow(
+                  key: const ValueKey('account-signout'),
+                  icon: JwIcons.door,
+                  title: l.accountSignOut,
+                  chevron: !_signingOut,
+                  trailing: _signingOut ? const JwSpinner() : null,
+                  onHaptic: haptic,
+                  onTap: _signingOut ? null : _signOut,
+                ),
               JwListRow(
                 key: const ValueKey('account-delete'),
                 icon: JwIcons.trash,
                 title: l.accountDelete,
                 destructive: true,
+                chevron: true,
                 onHaptic: haptic,
                 onTap: _deleting ? null : () => _deleteAccount(isGuest: isGuest),
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          LegalLinks(docs: const [LegalDoc.privacy], onHaptic: haptic),
         ],
       ),
+    );
+  }
+
+  Widget _method(AccountMethod method, String label, VoidCallback haptic, VoidCallback onTap) {
+    final busy = _busy == method;
+    return JwListRow(
+      key: ValueKey('account-${method.name}'),
+      icon: method == AccountMethod.email ? JwIcons.mail : null,
+      // The provider's initial: their logos have their own rules.
+      leading: method == AccountMethod.email
+          ? null
+          : JwDisc(
+              child: Text(
+                method == AccountMethod.google ? 'G' : 'A',
+                textScaler: TextScaler.noScaling,
+                style: context.jw.text.title.copyWith(height: 1),
+              ),
+            ),
+      title: label,
+      chevron: !busy,
+      trailing: busy ? const JwSpinner() : null,
+      onHaptic: haptic,
+      onTap: _busy == null ? onTap : null,
     );
   }
 
@@ -248,7 +255,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         return;
       }
       final message = authErrorMessage(l, e.kind);
-      if (message != null) showJwToast(context, message, beadColor: context.jw.danger);
+      if (message != null) showJwToast(context, message, icon: JwIcons.info);
     } finally {
       if (mounted && _busy == method) setState(() => _busy = null);
     }
@@ -285,18 +292,14 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     } on AuthException catch (e) {
       logAccountLinkFailed(analytics, method.name, e.kind, flow: 'sign_in');
       final message = authErrorMessage(l, e.kind);
-      if (mounted && message != null) showJwToast(context, message, beadColor: context.jw.danger);
+      if (mounted && message != null) showJwToast(context, message, icon: JwIcons.info);
     } finally {
       if (mounted) setState(() => _busy = null);
     }
   }
 
-  Future<void> _openEmail() async {
-    final outcome = await showJwSheet<EmailSheetOutcome>(
-      context,
-      semanticLabel: AppLocalizations.of(context).accountContinueEmail,
-      builder: (_) => const EmailSheet(),
-    );
+  Future<void> _openEmail({bool signIn = false}) async {
+    final outcome = await showJwModal<EmailSheetOutcome>(context, builder: (_) => EmailSheet(signIn: signIn));
     if (!mounted || outcome == null) return;
     final l = AppLocalizations.of(context);
     switch (outcome) {
@@ -325,7 +328,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       unawaited(analytics.log(AnalyticsEvents.signOut));
     } on AuthException catch (e) {
       final message = authErrorMessage(l, e.kind);
-      if (mounted && message != null) showJwToast(context, message, beadColor: context.jw.danger);
+      if (mounted && message != null) showJwToast(context, message, icon: JwIcons.info);
     } finally {
       if (mounted) setState(() => _signingOut = false);
     }
@@ -335,25 +338,23 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   /// on the server, then the device is wiped and a fresh guest starts.
   Future<void> _deleteAccount({required bool isGuest}) async {
     final l = AppLocalizations.of(context);
-    final jw = context.jw;
     final ok = await showDeleteAccountConfirm(context, signedIn: !isGuest);
     if (!ok || !mounted) return;
     setState(() => _deleting = true);
     final navigator = Navigator.of(context, rootNavigator: true);
-    unawaited(showJwDialog<void>(
-      context,
-      barrierDismissible: false,
-      builder: (ctx) => PopScope(
-        canPop: false,
-        child: JwDialog(
-          leading: SizedBox.square(
-            dimension: 40,
-            child: CircularProgressIndicator(strokeWidth: 3, color: ctx.jw.danger),
+    unawaited(
+      showJwModal<void>(
+        context,
+        dismissible: false,
+        builder: (ctx) => PopScope(
+          canPop: false,
+          child: JwDialog(
+            leading: JwSpinner(size: 40, color: ctx.jw.danger),
+            title: l.accountDeleting,
           ),
-          title: l.accountDeleting,
         ),
       ),
-    ));
+    );
     DeleteAccountOutcome outcome;
     try {
       outcome = await ref.read(sessionProvider.notifier).deleteAccount();
@@ -372,16 +373,15 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       case DeleteAccountOutcome.cancelled:
         break;
       case DeleteAccountOutcome.offline:
-        showJwToast(context, l.commonOffline, beadColor: jw.danger);
+        showJwToast(context, l.commonOffline, icon: JwIcons.info);
       case DeleteAccountOutcome.failed:
-        showJwToast(context, l.accountDeleteFailed, beadColor: jw.danger);
+        showJwToast(context, l.accountDeleteFailed, icon: JwIcons.info);
     }
   }
 
   Future<void> _editName(BackendUser user) async {
-    final saved = await showJwSheet<BackendUser>(
+    final saved = await showJwModal<BackendUser>(
       context,
-      semanticLabel: AppLocalizations.of(context).accountEditProfile,
       builder: (_) => _EditProfileSheet(user: user, initialName: _nameOverride ?? user.displayName),
     );
     if (saved == null || !mounted) return;
@@ -393,7 +393,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   }
 }
 
-/// "Delete your account?" with a 64 pt danger badge; true only on Delete.
+/// "Delete your account?"; true only on Delete.
 /// [signedIn] adds the note that Remove ads comes back with Restore.
 Future<bool> showDeleteAccountConfirm(BuildContext context, {required bool signedIn}) {
   final l = AppLocalizations.of(context);
@@ -404,7 +404,6 @@ Future<bool> showDeleteAccountConfirm(BuildContext context, {required bool signe
     confirmLabel: l.accountDeleteConfirm,
     cancelLabel: l.commonCancel,
     destructive: true,
-    leading: JwIconWell(icon: JwIcons.trash, color: context.jw.danger, size: 64),
   );
 }
 
@@ -416,16 +415,16 @@ class _ProfileCard extends StatelessWidget {
     required this.displayName,
     required this.loading,
     required this.offline,
-    required this.onEdit,
     required this.onRetry,
     this.onHaptic,
+    this.large = false,
   });
 
+  final bool large;
   final BackendUser? user;
   final String? displayName;
   final bool loading;
   final bool offline;
-  final VoidCallback? onEdit;
   final VoidCallback onRetry;
   final VoidCallback? onHaptic;
 
@@ -433,150 +432,111 @@ class _ProfileCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final jw = context.jw;
-    final name = displayName ?? l.accountGuest;
     final code = user?.friendCode;
-    return DecoratedBox(
-      decoration: jw.clay(ClayLevel.raised, radius: 26),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                ProfileAvatar(name: name, fill: avatarFill(user?.avatarColor, name), size: 68),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Generated names are up to ~20 chars; shrink rather than cut.
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Text(name, style: jw.text.h2.copyWith(fontSize: 24), maxLines: 1),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        user == null
-                            ? (offline ? l.accountOffline : l.accountConnecting)
-                            : '@${user!.username}',
-                        style: jw.text.body.copyWith(color: jw.textMuted),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                if (onEdit != null) ...[
-                  // Keeps a long name (it scales down to fit) off the button.
-                  const SizedBox(width: 10),
-                  JwIconButton(
-                    icon: JwIcons.text,
-                    semanticLabel: l.accountEditProfile,
-                    size: 42,
-                    iconSize: 19,
-                    onHaptic: onHaptic,
-                    onPressed: onEdit,
-                  ),
-                ],
-              ],
+    return JwPanel(
+      child: Column(
+        children: [
+          if (large) const SizedBox(height: 14),
+          KoiBloom(size: large ? 116 : 66),
+          SizedBox(height: large ? 18 : 10),
+          // Generated names are up to ~20 chars; shrink rather than cut.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(displayName ?? l.accountGuest, maxLines: 1, style: jw.text.brand),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            user == null ? (offline ? l.accountOffline : l.accountConnecting) : handleFor(context, user!.username),
+            textAlign: TextAlign.center,
+            style: jw.text.body,
+          ),
+          if (code != null) ...[
+            const SizedBox(height: 8),
+            FriendCodeRow(code: code, onHaptic: onHaptic, small: true),
+          ] else if (offline && !loading) ...[
+            const SizedBox(height: 14),
+            JwButton.secondary(
+              label: l.commonRetry,
+              icon: JwIcons.replay,
+              small: true,
+              onHaptic: onHaptic,
+              onPressed: onRetry,
             ),
-            if (code != null) ...[
-              const SizedBox(height: 18),
-              FriendCodeRow(code: code, onHaptic: onHaptic),
-            ] else if (offline && !loading) ...[
-              const SizedBox(height: 14),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: JwButton.secondary(
-                  label: l.commonRetry,
-                  icon: JwIcons.replay,
-                  small: true,
-                  onHaptic: onHaptic,
-                  onPressed: onRetry,
-                ),
-              ),
-            ],
           ],
-        ),
+          if (large) const SizedBox(height: 14),
+        ],
       ),
     );
   }
 }
 
-/// "Friend code  [JW-7K3P9Q]  Copy" in a sunken well.
-class FriendCodeRow extends StatelessWidget {
-  const FriendCodeRow({super.key, required this.code, this.onHaptic});
+/// The player's friend code with a Copy button beside it.
+///
+/// Motion: the check draws itself where "Copy" was and the button swells once,
+/// driven by the copy landing; the label comes back after 1.6 s. Reduce
+/// motion: they swap at once.
+class FriendCodeRow extends StatefulWidget {
+  const FriendCodeRow({super.key, required this.code, this.onHaptic, this.small = false});
 
   final String code;
   final VoidCallback? onHaptic;
+  final bool small;
+
+  @override
+  State<FriendCodeRow> createState() => _FriendCodeRowState();
+}
+
+class _FriendCodeRowState extends State<FriendCodeRow> {
+  bool _copied = false;
+  Timer? _reset;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final FriendCodeRow(:code, :small, :onHaptic) = widget;
     final l = AppLocalizations.of(context);
     final jw = context.jw;
     Future<void> copy() async {
       await Clipboard.setData(ClipboardData(text: code));
-      if (context.mounted) showJwToast(context, l.friendCodeCopied);
+      if (!context.mounted) return;
+      showJwToast(context, l.friendCodeCopied);
+      setState(() => _copied = true);
+      _reset?.cancel();
+      _reset = Timer(const Duration(milliseconds: 1600), () {
+        if (mounted) setState(() => _copied = false);
+      });
     }
 
-    return DecoratedBox(
-      decoration: jw.clay(ClayLevel.sunken, radius: 20),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 6, 6),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(upperCaseFor(context, l.friendCodeLabel), style: jw.text.eyebrow.copyWith(fontSize: 11)),
-                  const SizedBox(height: 2),
-                  Semantics(
-                    label: l.friendCodeSemantics(code.split('').join(' ')),
-                    excludeSemantics: true,
-                    child: Text(code, style: jw.text.numM.copyWith(fontSize: 19, letterSpacing: 1.2)),
-                  ),
-                ],
-              ),
-            ),
-            JwButton.secondary(label: l.commonCopy, small: true, onHaptic: onHaptic, onPressed: copy),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Large avatar: the initial on one of the six fills (the one nearest the
-/// profile colour), with a 3 pt base edge.
-class ProfileAvatar extends StatelessWidget {
-  const ProfileAvatar({super.key, required this.name, this.fill, this.size = 68});
-
-  final String name;
-
-  /// Defaults to the fill for [name].
-  final JwFill? fill;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    final f = fill ?? JwAvatar.fillFor(name);
-    final initial = name.isEmpty ? '?' : name.characters.first.toUpperCase();
-    return ExcludeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 3),
-        child: DecoratedBox(
-          decoration: jw.fill(f, radius: size / 2, edge: 3, glow: false),
-          child: SizedBox.square(
-            dimension: size,
-            child: Center(
-              child: Text(initial, style: jw.text.h1.copyWith(fontSize: size * 0.42, color: f.on)),
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            label: '${l.friendCodeLabel}, ${l.friendCodeSemantics(code.split('').join(' '))}',
+            excludeSemantics: true,
+            child: Text(
+              code,
+              style: small ? jw.text.eyebrow.copyWith(fontSize: 14) : jw.text.brand.copyWith(letterSpacing: 0),
             ),
           ),
-        ),
+          const SizedBox(width: 14),
+          JwPulse(
+            on: _copied,
+            child: JwButton.secondary(
+              label: l.commonCopy,
+              small: true,
+              done: _copied,
+              onHaptic: onHaptic,
+              onPressed: copy,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -644,23 +604,23 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
       _uState = !r.isSuccess
           ? _UsernameState.unknown
           : r.value!.available
-              ? _UsernameState.available
-              : switch (r.value!.reason) {
-                  'taken' => _UsernameState.taken,
-                  'reserved' => _UsernameState.reserved,
-                  _ => _UsernameState.invalid,
-                };
+          ? _UsernameState.available
+          : switch (r.value!.reason) {
+              'taken' => _UsernameState.taken,
+              'reserved' => _UsernameState.reserved,
+              _ => _UsernameState.invalid,
+            };
     });
   }
 
   String? _statusText(AppLocalizations l) => switch (_uState) {
-        _UsernameState.unchanged || _UsernameState.unknown => null,
-        _UsernameState.checking => l.accountUsernameChecking,
-        _UsernameState.available => l.accountUsernameAvailable,
-        _UsernameState.taken => l.accountUsernameTaken,
-        _UsernameState.reserved => l.accountUsernameReserved,
-        _UsernameState.invalid => l.accountUsernameRule,
-      };
+    _UsernameState.unchanged || _UsernameState.unknown => null,
+    _UsernameState.checking => l.accountUsernameChecking,
+    _UsernameState.available => l.accountUsernameAvailable,
+    _UsernameState.taken => l.accountUsernameTaken,
+    _UsernameState.reserved => l.accountUsernameReserved,
+    _UsernameState.invalid => l.accountUsernameRule,
+  };
 
   Future<void> _save() async {
     final l = AppLocalizations.of(context);
@@ -689,10 +649,9 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
       _nameError = null;
       _usernameError = null;
     });
-    final r = await ref.read(authApiProvider).updateProfile(
-          displayName: nameChanged ? name : null,
-          username: usernameChanged ? username : null,
-        );
+    final r = await ref
+        .read(authApiProvider)
+        .updateProfile(displayName: nameChanged ? name : null, username: usernameChanged ? username : null);
     if (!mounted) return;
     if (r.isSuccess) {
       Navigator.of(context).pop(r.value);
@@ -721,64 +680,71 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
     final locked = _lockedUntil;
     final status = _statusText(l);
     final good = _uState == _UsernameState.available;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Center(child: IconBadge(icon: JwIcons.user, fill: JwFill.purple, size: 60)),
-        const SizedBox(height: 14),
-        Text(l.accountEditProfile, style: jw.text.h3.copyWith(fontSize: 21), textAlign: TextAlign.center),
-        const SizedBox(height: 14),
-        JwEyebrow(l.accountNamePlaceholder),
-        const SizedBox(height: 8),
-        JwTextField(
-          controller: _name,
-          hint: l.accountNamePlaceholder,
-          maxLength: DisplayNames.maxLength,
-          textCapitalization: TextCapitalization.words,
-          textInputAction: TextInputAction.next,
-          errorText: _nameError,
-          onChanged: (_) {
-            if (_nameError != null) setState(() => _nameError = null);
-          },
-        ),
-        const SizedBox(height: 4),
-        Text(l.accountNameHint, style: jw.text.caption.copyWith(color: jw.textMuted)),
-        const SizedBox(height: 16),
-        JwEyebrow(l.accountUsernameLabel),
-        const SizedBox(height: 8),
-        if (locked != null) ...[
-          JwTextField(controller: _username, hint: l.accountUsernameLabel, mono: true, enabled: false),
-          const SizedBox(height: 4),
-          Text(
-            l.accountUsernameLocked(MaterialLocalizations.of(context).formatMediumDate(locked.toLocal())),
-            style: jw.text.caption.copyWith(color: jw.textMuted),
-          ),
-        ] else ...[
-          JwTextField(
-            controller: _username,
-            hint: l.accountUsernameLabel,
-            mono: true,
-            maxLength: Usernames.maxLength,
-            textInputAction: TextInputAction.done,
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9_]'))],
-            errorText: _usernameError,
-            onChanged: _onUsernameChanged,
-            onSubmitted: (_) => _save(),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            status ?? l.accountUsernameHint,
-            style: jw.text.caption.copyWith(color: good ? jw.success : jw.textMuted),
-          ),
-        ],
-        const SizedBox(height: 18),
-        JwBusyButton(
+    final hint = jw.text.callout.copyWith(color: jw.textMuted);
+    return JwDialog(
+      title: l.accountEditProfile,
+      actions: [
+        JwButton.primary(
           label: l.commonSave,
+          expand: true,
           busy: _saving,
           onPressed: _uState == _UsernameState.checking ? null : _save,
         ),
+        JwButton.tertiary(
+          label: l.commonCancel,
+          expand: true,
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+        ),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          JwTextField(
+            controller: _name,
+            label: l.accountNamePlaceholder,
+            hint: l.accountNamePlaceholder,
+            maxLength: DisplayNames.maxLength,
+            textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.next,
+            errorText: _nameError,
+            onChanged: (_) {
+              if (_nameError != null) setState(() => _nameError = null);
+            },
+          ),
+          const SizedBox(height: 6),
+          Text(l.accountNameHint, style: hint),
+          const SizedBox(height: 17),
+          if (locked != null) ...[
+            JwTextField(
+              controller: _username,
+              label: l.accountUsernameLabel,
+              hint: l.accountUsernameLabel,
+              enabled: false,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              l.accountUsernameLocked(
+                latinDigits(MaterialLocalizations.of(context).formatMediumDate(locked.toLocal())),
+              ),
+              style: hint,
+            ),
+          ] else ...[
+            JwTextField(
+              controller: _username,
+              label: l.accountUsernameLabel,
+              hint: l.accountUsernameLabel,
+              maxLength: Usernames.maxLength,
+              textInputAction: TextInputAction.done,
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9_]'))],
+              errorText: _usernameError,
+              onChanged: _onUsernameChanged,
+              onSubmitted: (_) => _save(),
+            ),
+            const SizedBox(height: 6),
+            Text(status ?? l.accountUsernameHint, style: hint.copyWith(color: good ? jw.success : null)),
+          ],
+        ],
+      ),
     );
   }
 }

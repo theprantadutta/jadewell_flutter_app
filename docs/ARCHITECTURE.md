@@ -21,7 +21,7 @@ Phase 3 deliverable. Status: **awaiting approval**. Backend counterpart: `jadewe
 | Daily | Same deal for everyone; **first clear of the day is the ranked result**; server replays the move log |
 | Leaderboard tabs | Today · This week · **Friends** (friend codes + invite links) |
 | Audio | Royalty-free music + SFX; separate **Music** and **Sound effects** toggles; mixes with the user's music |
-| Languages | English only, but every string goes through `gen-l10n` ARB files from the start |
+| Languages | 15 (`lib/ui/l10n/app_languages.dart`): the device's by default, or picked in Settings → Language; anything else falls back to English |
 | Ads | AdMob only, no mediation yet. Test IDs in debug; real IDs from `ADMOB-NOTE.txt` (gitignored) |
 | iOS | All code and config written now; built and tested later on a Mac (`docs/IOS_HANDOFF.md`) |
 | CI | **None** (no GitHub Actions). Layer check runs in a pre-commit hook and in `flutter test` |
@@ -55,7 +55,7 @@ lib/
     board/               BoardView, TileWidget, TileFacePainter (from tile-faces.json), animations driven by GameEvents
     screens/             splash, how to play×3 (the old onboarding), home/layout select, game, cleared, daily, leaderboard, stats, settings, store, friends, account
     motion/              JwMotion helpers, reduce-motion resolver
-    l10n/                ARB files (app_en.arb) → generated AppLocalizations
+    l10n/                ARB files (app_en.arb is the template, 14 translations) → generated AppLocalizations
   platform/
     analytics/           AnalyticsService interface + NoOp, DebugPrint, Firebase impls
     crash/               Crashlytics wrapper (release only)
@@ -69,7 +69,7 @@ lib/
 assets/
   layouts/*.json, layouts/index.json
   tile-faces.json
-  fonts/ (Outfit, JetBrains Mono, Noto Sans SC subset) + OFL licences
+  fonts/ (Outfit, Noto Sans SC and Arabic subsets) + OFL licences
   audio/music/*.ogg, audio/sfx/*.wav
   icons/*.svg
 tool/
@@ -116,7 +116,7 @@ Follows the brief §5 exactly; summary of the parts that shape everything else:
 
 | Table | Purpose |
 |---|---|
-| `settings` | theme, music, sfx, haptics, show timer, tile size, reduce motion (also mirrored in a provider) |
+| `settings` | theme, language (null = the device's, schema 5), music, sfx, haptics, show timer, tile size, reduce motion (also mirrored in a provider) |
 | `layout_progress` | layoutId, unlocked(by: clear/ad/chapter), bestTimeMs, bestStars, clears, lastPlayedAt |
 | `saved_game` | in-progress board per layout (seed, generatorVersion, faces, removed, history, elapsed) for Resume |
 | `game_results` | every finished/abandoned game: layout, seed, outcome, timeMs, stars, hints, undos, shuffles, tiles matched, longest streak, playedAt (feeds stats + 7-day chart) |
@@ -158,15 +158,15 @@ Drift's generated `*.g.dart` files are gitignored: after a fresh clone (or any t
 
 ## 5. UI
 
-- **Theme**: `jw_tokens.dart` copied verbatim → `JwTheme extends ThemeExtension` for light/dark; system/light/dark from settings. Outfit (UI), JetBrains Mono (all numerals, tabular), Noto Sans SC subset to the 25 glyphs. All bundled.
+- **Theme**: `jw_tokens.dart` copied verbatim → `JwTheme extends ThemeExtension` for light/dark; system/light/dark from settings. Outfit (UI and numerals), Noto Sans SC subset to the 25 glyphs. All bundled.
 - **ClayDecoration**: custom `Decoration` painting outer shadows with `MaskFilter.blur` and inset shadows as blurred inverse paths; cached per (size, level, theme) via `PictureRecorder`. Tiles reuse three cached pictures.
-- **Board**: `Stack` of `Positioned` tiles sorted (z, y, x), `RepaintBoundary` per tile, fit-to-area scaling (0.8×–1.6× on phones, up to 2.2× on tablets of 600 dp and wider), pinch-zoom up to 2× only below 0.8×. Faces painted from `tile-faces.json` by `TileFacePainter` (beads, capsules) + text glyphs. Four-channel playable/blocked distinction; goldens for the full board in both themes + greyscale.
-- **Motion**: every entry of `MOTION_SPEC.md` with `JwMotion` durations/curves, reduce-motion from the setting **or** `MediaQuery.disableAnimations`; shared-element layout → board, cleared beat sheet, combo chips, counter rolls. Input never blocked except the first 60% of board entry.
+- **Board**: `Stack` of `Positioned` tiles sorted (z, y, x), `RepaintBoundary` per tile, fit-to-area scaling (0.8×–1.6× on phones, up to 2.2× on tablets), pinch-zoom up to 2× only below 0.8×. Faces painted from `tile-faces.json` by `TileFacePainter` (beads, capsules) + text glyphs. Four-channel playable/blocked distinction; goldens for the full board in both themes + greyscale.
+- **Motion**: every entry of `MOTION_SPEC.md` with `JwMotion` durations/curves, reduce-motion from the setting **or** `MediaQuery.disableAnimations`; shared-element layout → board, cleared beat sheet, combo chips, counter rolls. Input never blocked except the first 60% of board entry. Shared pieces live in `lib/ui/widgets/jw_feedback.dart`: `JwPressFade` (text links), `JwResize` and `JwReveal` (content that grows, appears or leaves), `JwPulse` and `JwDrawnCheck` (something finished). Page changes go through `JwPageTransitionsBuilder`, which turns them into a fade when motion is reduced. Every animation carries a comment saying what leads, what drives it and how it ends.
 - **Stars in the UI** (new vs the design, in the same clay language): three star beads on the cleared screen (drop in with the medal beat), small star row on layout cards next to Best, star column on leaderboard rows.
 - **Friends**: a Friends screen (your code, share invite link, add by code, pending requests) reached from the leaderboard's Friends tab and Settings → Account.
-- **Splash**: `flutter_native_splash` (static final frame of option A, both themes) → Flutter continuation (beads pop + wordmark fade, ≈600 ms) → home, or the starter board on first run (play first; no intro pages).
+- **Splash**: drawn in native code, no generator. The launch window is flat pond water with the blossom (Android 12+: the system splash with an animated blossom; iOS: `LaunchScreen.storyboard`), then `KoiSplashView` (Kotlin `android/.../splash/`, Swift `ios/Runner/KoiSplashView.swift`) plays the pond in over the Flutter view and fades out on Flutter's first frame. On Android it is a `SurfaceView` drawn from its own thread, because Flutter's start-up blocks the main one; `tool/perf/splash.sh <serial>` times it. That frame (`SplashScreen`) is the same still scene; `SplashLayout`, `KoiScene.kt` and `KoiSplashView.swift` share their numbers and must change together. Then home, or the starter board on first run (play first; no intro pages). `MainActivity.getRenderMode()` keeps the engine from blocking window drawing until the first frame: recheck it after Flutter upgrades (logcat warns if it falls back to a TextureView). Icons and brand images: `python tool/brand/generate.py`.
 - **Back navigation**: go_router with Android predictive back enabled and iOS edge-swipe (Cupertino page transitions on iOS).
-- **Responsive**: portrait-only; `responsive.dart` (snake-classic pattern) scales layout on tablets; text scale clamped to 1.3× at the root.
+- **Responsive**: portrait-only; on tablets (600 dp and wider) `JwTabletScale` lays the app out on a phone-tall but wider canvas and scales it up, and screens that need their own tablet layout ask `JwTabletScale.isTablet`; text scale clamped to 1.3× at the root.
 
 ## 6. Platform services
 

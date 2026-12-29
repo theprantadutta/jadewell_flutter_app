@@ -38,7 +38,7 @@ class BeadPuffPainter extends CustomPainter {
           canvas,
           center,
           bead * scale,
-          odd ? [JwBase.white, colors.accentSoft, colors.accent] : [JwBase.white, colors.tileFace, colors.tileEdge],
+          odd ? [JwBase.white, colors.accentSoft, colors.switchOn] : [JwBase.white, colors.tileFace, colors.tileEdge],
           opacity,
         );
       }
@@ -104,7 +104,11 @@ class GhostWavePainter extends CustomPainter {
       final opacity = (math.min(1.0, t * 6) * (1 - e)).clamp(0.0, 1.0);
       final center = c + Offset(0, -rise * e);
       final r = disc / 2 * (0.7 + 0.3 * e);
-      canvas.drawCircle(center + const Offset(0, 3), r, shadow..color = colors.shadow.withValues(alpha: colors.shadow.a * opacity));
+      canvas.drawCircle(
+        center + const Offset(0, 3),
+        r,
+        shadow..color = colors.shadow.withValues(alpha: colors.shadow.a * opacity),
+      );
       canvas.drawCircle(
         center,
         r,

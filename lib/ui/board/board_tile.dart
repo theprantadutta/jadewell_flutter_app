@@ -227,7 +227,6 @@ class BoardTileState extends State<BoardTile> with SingleTickerProviderStateMixi
   @override
   Widget build(BuildContext context) {
     final jw = context.jw;
-    final edge = widget.visual.isBlockedLook ? 3.0 : JwTile.edge;
     // One render box paints the tile texture under the per-frame transform
     // and opacity; ticks only repaint it (no rebuild, no layers).
     final moving = TilePaint(
@@ -238,7 +237,6 @@ class BoardTileState extends State<BoardTile> with SingleTickerProviderStateMixi
       fadeFrom: _fadeFrom,
       fade: _fade,
       outlineColor: widget.outlined ? jw.textMuted : null,
-      outlineEdge: edge,
       flashColor: jw.textPrimary.withValues(alpha: 0.28),
     );
 
@@ -260,13 +258,7 @@ class BoardTileState extends State<BoardTile> with SingleTickerProviderStateMixi
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                Positioned(
-                  left: faceLeft,
-                  top: 0,
-                  width: JwTile.face.width,
-                  height: JwTile.face.height,
-                  child: moving,
-                ),
+                Positioned(left: faceLeft, top: 0, width: JwTile.face.width, height: JwTile.face.height, child: moving),
               ],
             ),
           ),
@@ -283,8 +275,7 @@ class TileRasterScope extends InheritedWidget {
 
   final double scale;
 
-  static double of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<TileRasterScope>()?.scale ?? 1;
+  static double of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<TileRasterScope>()?.scale ?? 1;
 
   @override
   bool updateShouldNotify(TileRasterScope oldWidget) => oldWidget.scale != scale;

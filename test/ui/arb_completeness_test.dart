@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jadewell_flutter_app/ui/l10n/app_languages.dart';
 
 /// Every translation carries every English key, with placeholders and
 /// plural/select arguments that gen-l10n can bind.
@@ -93,16 +94,17 @@ Map<String, Object?> _arb(String locale) =>
 void main() {
   final en = _arb('en');
   final keys = en.keys.where((k) => !k.startsWith('@')).toList();
-  final locales = Directory('lib/ui/l10n')
-      .listSync()
-      .map((f) => RegExp(r'app_(\w+)\.arb$').firstMatch(f.path)?.group(1))
-      .whereType<String>()
-      .where((l) => l != 'en')
-      .toList()
-    ..sort();
+  final locales =
+      Directory('lib/ui/l10n')
+          .listSync()
+          .map((f) => RegExp(r'app_(\w+)\.arb$').firstMatch(f.path)?.group(1))
+          .whereType<String>()
+          .where((l) => l != 'en')
+          .toList()
+        ..sort();
 
-  test('the four translations are present', () {
-    expect(locales, containsAll(['ar', 'es', 'pt', 'tr']));
+  test('every language Settings offers is translated, and the other way round', () {
+    expect({...locales, 'en'}, appLanguages.keys.toSet());
   });
 
   test('English placeholders are declared', () {

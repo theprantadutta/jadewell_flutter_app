@@ -11,7 +11,11 @@ import 'package:material_ui/material_ui.dart';
 import '../home/screen_harness.dart';
 
 void main() {
-  Future<(RecordingAnalytics, MemorySettingsRepository)> pump(WidgetTester tester, AppSettings settings, {Catalogue? catalogue}) async {
+  Future<(RecordingAnalytics, MemorySettingsRepository)> pump(
+    WidgetTester tester,
+    AppSettings settings, {
+    Catalogue? catalogue,
+  }) async {
     final analytics = RecordingAnalytics();
     final repo = MemorySettingsRepository(settings);
     await pumpScreen(
@@ -69,5 +73,44 @@ void main() {
     expect(find.text('home'), findsOneWidget);
     expect((await repo.read()).onboardingDone, isFalse);
     expect(analytics.names, isNot(contains(AnalyticsEvents.onboardingComplete)));
+  });
+
+  test('layout: the numbers the native splash screens share', () {
+    final design = SplashLayout(const Size(390, 824));
+    expect(design.unit, 1);
+    expect(design.y(SplashLayout.bloomY), 229);
+    expect(design.y(SplashLayout.artTop), 385);
+    // Same picture at any scale: twice the size, twice the distances.
+    final tablet = SplashLayout(const Size(780, 1648));
+    expect(tablet.unit, 2);
+    expect(tablet.y(SplashLayout.wordBaseline), closeTo(642, 0.001));
+    expect(tablet.x(0), 0);
+  });
+
+  for (final size in const [Size(360, 640), Size(412, 915), Size(800, 1280)]) {
+    testWidgets('fits ${size.width.toInt()} × ${size.height.toInt()} without overflow or debug text', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pump(tester, const AppSettings(onboardingDone: true));
+      expect(tester.takeException(), isNull);
+      for (final text in ['Jadewell', 'MAHJONG SOLITAIRE']) {
+        final rendered = tester.widget<RichText>(find.descendant(of: find.text(text), matching: find.byType(RichText)));
+        expect(
+          rendered.text.style!.decoration,
+          isNot(TextDecoration.underline),
+          reason: 'splash text needs a Material above it',
+        );
+      }
+      await finish(tester);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('unmounted mid-load: no late navigation or errors', (tester) async {
+    await pump(tester, const AppSettings());
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.takeException(), isNull);
   });
 }

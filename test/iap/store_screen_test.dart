@@ -3,8 +3,8 @@ import 'package:jadewell_flutter_app/data/repositories/entitlement_repository.da
 import 'package:jadewell_flutter_app/platform/analytics/analytics_service.dart';
 import 'package:jadewell_flutter_app/platform/haptics/haptic_service.dart';
 import 'package:jadewell_flutter_app/platform/iap/purchase_service.dart';
-import 'package:jadewell_flutter_app/state/entitlement_providers.dart';
 import 'package:jadewell_flutter_app/state/app_providers.dart' show sharedPreferencesProvider;
+import 'package:jadewell_flutter_app/state/entitlement_providers.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
 import 'package:jadewell_flutter_app/state/plus_trial.dart';
 import 'package:jadewell_flutter_app/state/session_controller.dart';
@@ -108,15 +108,15 @@ void main() {
   testWidgets('ready: value first, two cards with Plus pre-selected, CTA follows the selection', (tester) async {
     await pump(tester, readyBoth);
     expect(find.text('Play without interruptions'), findsOneWidget);
-    expect(find.text('Jadewell Plus'), findsOneWidget);
+    expect(find.text('Jadewell Plus'), findsNWidgets(2)); // the page and its card
     expect(find.text('Remove ads'), findsOneWidget);
     expect(find.text('Best value'), findsOneWidget);
-    expect(find.text(r'$2.99'), findsWidgets);
+    expect(find.text(r'$2.99'), findsOneWidget);
     expect(find.text(r'$0.99'), findsOneWidget);
     expect(find.text('Restore purchase'), findsOneWidget);
     expect(find.text('One-time purchase. No subscription, nothing renews.'), findsOneWidget);
     expect(find.text('Not now'), findsOneWidget);
-    expect(find.text('Get Plus'), findsOneWidget);
+    expect(find.text(r'Get Plus · $2.99'), findsOneWidget);
     expect(params(AnalyticsEvents.iapView), {'source': 'settings', 'state': 'ready'});
 
     await tester.tap(cta());
@@ -127,9 +127,8 @@ void main() {
     await tester.pump();
     await tester.tap(card('remove_ads'));
     await tester.pump();
-    expect(find.text('Get Plus'), findsNothing);
-    // The card title and the CTA label.
-    expect(find.text('Remove ads'), findsNWidgets(2));
+    expect(find.textContaining('Get Plus'), findsNothing);
+    expect(find.text(r'Remove ads · $0.99'), findsOneWidget);
     await tester.tap(cta());
     await tester.pump();
     expect(service.bought, [ProductIds.plus, ProductIds.removeAds]);
@@ -227,7 +226,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.textContaining("didn't go through"), findsOneWidget);
-    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text(r'Try again · $2.99'), findsOneWidget);
     await tester.tap(cta());
     await tester.pump();
     expect(service.bought, [ProductIds.plus]);
@@ -282,8 +281,7 @@ void main() {
   });
 
   group('StoreController.derive', () {
-    StoreState derive(StoreStatus s, [Entitlement owned = Entitlement.none]) =>
-        StoreController.derive(s, owned: owned);
+    StoreState derive(StoreStatus s, [Entitlement owned = Entitlement.none]) => StoreController.derive(s, owned: owned);
 
     test('maps every status', () {
       expect(derive(const StoreLoading()).view, StoreView.loading);
@@ -308,8 +306,12 @@ void main() {
       expect(verifying.offer(ProductIds.plus), isNotNull);
       expect(derive(const StorePurchased(ProductIds.plus, products: bothProducts), plusOwned).restoredOnly, isFalse);
       expect(derive(readyBoth, plusOwned).restoredOnly, isTrue);
-      expect(derive(StoreReady(products: bothProducts, pending: {ProductIds.removeAds})).offer(ProductIds.removeAds)!.pending,
-          isTrue);
+      expect(
+        derive(StoreReady(products: bothProducts, pending: {ProductIds.removeAds}))
+            .offer(ProductIds.removeAds)!
+            .pending,
+        isTrue,
+      );
     });
   });
 
@@ -331,6 +333,22 @@ void main() {
           await tester.pump(const Duration(milliseconds: 400));
           await expectNoOverflow(tester);
         }
+        // With the free trial running.
+        final now = DateTime.now().toUtc();
+        await resetApp(tester);
+        await pump(
+          tester,
+          readyBoth,
+          prefs: {
+            'jw.plus_trial.started_at': now.toIso8601String(),
+            'jw.plus_trial.ends_at': now.add(const Duration(days: 3)).toIso8601String(),
+          },
+          size: c.size,
+          brightness: b,
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text(caseL10n(c).plusTrialActiveTitle), findsOneWidget);
+        await expectNoOverflow(tester);
       }
     });
   }

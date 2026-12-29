@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- First: the outer petals unfurl, the cream heart follows 80 ms behind.
+     Driver: time (520 ms), played by the system splash screen.
+     Ending: fully open and still; KoiSplashView carries on from this pose. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/splash_blossom_bud">
+    <target android:name="petals">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:valueType="floatType" android:valueFrom="0.68" android:valueTo="1"
+                    android:startOffset="0" android:duration="480" android:interpolator="@interpolator/splash_settle" />
+                <objectAnimator android:propertyName="scaleY" android:valueType="floatType" android:valueFrom="0.68" android:valueTo="1"
+                    android:startOffset="0" android:duration="480" android:interpolator="@interpolator/splash_settle" />
+                <objectAnimator android:propertyName="rotation" android:valueType="floatType" android:valueFrom="-30" android:valueTo="0"
+                    android:startOffset="0" android:duration="480" android:interpolator="@interpolator/splash_settle" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="heart">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:valueType="floatType" android:valueFrom="0.35" android:valueTo="1"
+                    android:startOffset="80" android:duration="440" android:interpolator="@interpolator/splash_settle" />
+                <objectAnimator android:propertyName="scaleY" android:valueType="floatType" android:valueFrom="0.35" android:valueTo="1"
+                    android:startOffset="80" android:duration="440" android:interpolator="@interpolator/splash_settle" />
+                <objectAnimator android:propertyName="rotation" android:valueType="floatType" android:valueFrom="24" android:valueTo="0"
+                    android:startOffset="80" android:duration="440" android:interpolator="@interpolator/splash_settle" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="core">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:valueType="floatType" android:valueFrom="0.6" android:valueTo="1"
+                    android:startOffset="40" android:duration="440" android:interpolator="@interpolator/splash_settle" />
+                <objectAnimator android:propertyName="scaleY" android:valueType="floatType" android:valueFrom="0.6" android:valueTo="1"
+                    android:startOffset="40" android:duration="440" android:interpolator="@interpolator/splash_settle" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

@@ -20,24 +20,24 @@ import '../meta_checks.dart';
 import 'screen_harness.dart';
 
 GameResult _clear(String id) => GameResult(
-      layoutId: id,
-      seed: 1,
-      generatorVersion: 1,
-      outcome: GameOutcome.cleared,
-      timeMs: 60000,
-      stars: 3,
-      hintsUsed: 0,
-      undos: 0,
-      shufflesUsed: 0,
-      tilesMatched: 4,
-      longestStreak: 1,
-      playedAt: DateTime(2026, 11, 15),
-    );
+  layoutId: id,
+  seed: 1,
+  generatorVersion: 1,
+  outcome: GameOutcome.cleared,
+  timeMs: 60000,
+  stars: 3,
+  hintsUsed: 0,
+  undos: 0,
+  shufflesUsed: 0,
+  tilesMatched: 4,
+  longestStreak: 1,
+  playedAt: DateTime(2026, 11, 15),
+);
 
 /// A review prompter that reports whether it asked this session.
 class _Review extends ReviewPrompter {
   _Review(this.asked, SharedPreferences prefs)
-      : super(store: const NoOpStoreListing(), prefs: () => prefs, stats: () async => const PlayerStats());
+    : super(store: const NoOpStoreListing(), prefs: () => prefs, stats: () async => const PlayerStats());
 
   final bool asked;
 
@@ -125,10 +125,11 @@ void main() {
     expect(find.text(title), findsNothing);
     expect(notifications.requests, 0);
     expect(prefs.getInt(ReminderController.asksKey), 1);
-    expect(
-      analytics.events.where((e) => e.$1 == 'reminder_prompt').single.$2,
-      {'result': 'declined', 'source': 'home', 'attempt': 1},
-    );
+    expect(analytics.events.where((e) => e.$1 == 'reminder_prompt').single.$2, {
+      'result': 'declined',
+      'source': 'home',
+      'attempt': 1,
+    });
   });
 
   testWidgets('"Turn on reminders" asks the OS and confirms', (tester) async {
@@ -138,10 +139,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(notifications.requests, 1);
     expect(find.text('Daily reminder is on'), findsOneWidget);
-    expect(
-      analytics.events.where((e) => e.$1 == 'reminder_prompt').single.$2,
-      {'result': 'accepted', 'source': 'home', 'attempt': 1},
-    );
+    expect(analytics.events.where((e) => e.$1 == 'reminder_prompt').single.$2, {
+      'result': 'accepted',
+      'source': 'home',
+      'attempt': 1,
+    });
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
   });

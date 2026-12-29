@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 
 import '../../engine/engine.dart';
+import '../theme/jw_tablet_scale.dart';
 import '../theme/jw_theme.dart';
 import '../theme/jw_tokens.dart';
 import '../widgets/reduce_motion.dart';
@@ -271,7 +272,9 @@ class BoardViewState extends State<BoardView> with TickerProviderStateMixin {
                 );
           _play(p, exit);
         }
-        final exitLength = reduce ? const Duration(milliseconds: 150) : MatchExit.out * (isFinal ? MatchExit.finalScale : 1);
+        final exitLength = reduce
+            ? const Duration(milliseconds: 150)
+            : MatchExit.out * (isFinal ? MatchExit.finalScale : 1);
         _after(exitLength + const Duration(milliseconds: 20), () {
           setState(() {
             _exiting.remove(a);
@@ -376,7 +379,10 @@ class BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     final centers = [for (var i = 0; i < _layout.length; i++) _geo.faceCenter(i)];
     final total = GhostWavePainter.totalMs(centers, origin);
     _wave?.dispose();
-    final c = AnimationController(vsync: this, duration: Duration(milliseconds: total.round()));
+    final c = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: total.round()),
+    );
     c.addListener(() => _waveMs.value = c.value * total);
     c.addStatusListener((s) {
       if (s == AnimationStatus.completed) {
@@ -488,7 +494,13 @@ class BoardViewState extends State<BoardView> with TickerProviderStateMixin {
           outlined: inputs.outlined,
           faceFade: _faceFade,
           initialEffects: effects ?? const [],
-          onTap: inputs.tappable ? _tapHandlers.putIfAbsent(i, () => () => widget.onTileTap?.call(i)) : null,
+          onTap: inputs.tappable
+              ? _tapHandlers.putIfAbsent(
+                  i,
+                  () =>
+                      () => widget.onTileTap?.call(i),
+                )
+              : null,
         ),
       );
       // A tile built with one-shot effects must not be reused as is.
@@ -519,8 +531,9 @@ class BoardViewState extends State<BoardView> with TickerProviderStateMixin {
               tween: Tween(end: showSlots ? 1 : 0),
               duration: reduce ? Duration.zero : JwMotion.slow,
               curve: JwMotion.easeOutSoft,
-              builder: (context, v, _) =>
-                  CustomPaint(painter: GhostSlotsPainter(slots: slots, color: jw.textMuted, opacity: v)),
+              builder: (context, v, _) => CustomPaint(
+                painter: GhostSlotsPainter(slots: slots, color: jw.textMuted, opacity: v),
+              ),
             ),
           ),
           AbsorbPointer(
@@ -528,13 +541,21 @@ class BoardViewState extends State<BoardView> with TickerProviderStateMixin {
             // Tiles paint cached textures; one boundary for the whole set
             // keeps their motion from repainting the rest of the screen.
             child: RepaintBoundary(
-              child: SizedBox.fromSize(size: _geo.size, child: Stack(clipBehavior: Clip.none, children: tiles)),
+              child: SizedBox.fromSize(
+                size: _geo.size,
+                child: Stack(clipBehavior: Clip.none, children: tiles),
+              ),
             ),
           ),
           if (widget.tapCue case final cue? when !widget.faceDown && cue < _layout.length && !g.removed.contains(cue))
             Positioned.fill(
               child: IgnorePointer(
-                child: TapCue(key: ValueKey('tapCue:$cue'), center: _geo.faceCenter(cue), color: jw.accent, reduce: reduce),
+                child: TapCue(
+                  key: ValueKey('tapCue:$cue'),
+                  center: _geo.faceCenter(cue),
+                  color: jw.accent,
+                  reduce: reduce,
+                ),
               ),
             ),
           Positioned.fill(
@@ -566,7 +587,7 @@ class BoardViewState extends State<BoardView> with TickerProviderStateMixin {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final tablet = MediaQuery.sizeOf(context).shortestSide >= BoardFit.tabletBreakpoint;
+        final tablet = JwTabletScale.isTablet(context);
         final fit = BoardFit.compute(
           constraints.biggest,
           _geo.size,
@@ -673,8 +694,8 @@ class _TapCueState extends State<TapCue> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-        painter: _TapCuePainter(center: widget.center, color: widget.color, t: widget.reduce ? null : _ctrl),
-      );
+    painter: _TapCuePainter(center: widget.center, color: widget.color, t: widget.reduce ? null : _ctrl),
+  );
 }
 
 class _TapCuePainter extends CustomPainter {

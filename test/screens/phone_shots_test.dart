@@ -4,7 +4,8 @@
 //
 //   JW_SHOTS=1 flutter test test/screens/phone_shots_test.dart --update-goldens
 //
-// Output: build/phone_shots/<screen>_<light|dark>.png
+// Output: build/phone_shots/<screen>_<light|dark>.png, or tablet_<...> at the
+// Tab A9's size with JW_SHOTS=tablet.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -14,45 +15,35 @@ import 'package:jadewell_flutter_app/data/repositories/asset_catalogue_repositor
 import 'package:jadewell_flutter_app/data/repositories/memory_repositories.dart';
 import 'package:jadewell_flutter_app/state/data_providers.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
+import 'package:jadewell_flutter_app/ui/board/tile/tile_face_spec.dart';
 import 'package:jadewell_flutter_app/ui/screens/home/home_screen.dart';
+import 'package:jadewell_flutter_app/ui/screens/onboarding/onboarding_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ui/golden_helpers.dart' show loadJwFonts;
 import 'home/screen_harness.dart';
+import 'meta_checks.dart' show maybeShot;
 
 final bool _enabled = Platform.environment.containsKey('JW_SHOTS');
 
 GameResult _clear(String id, int ms, int stars) => GameResult(
-      layoutId: id,
-      seed: 1,
-      generatorVersion: 1,
-      outcome: GameOutcome.cleared,
-      timeMs: ms,
-      stars: stars,
-      hintsUsed: 0,
-      undos: 0,
-      shufflesUsed: 0,
-      tilesMatched: 4,
-      longestStreak: 1,
-      playedAt: DateTime(2026, 11, 15),
-    );
+  layoutId: id,
+  seed: 1,
+  generatorVersion: 1,
+  outcome: GameOutcome.cleared,
+  timeMs: ms,
+  stars: stars,
+  hintsUsed: 0,
+  undos: 0,
+  shufflesUsed: 0,
+  tilesMatched: 4,
+  longestStreak: 1,
+  playedAt: DateTime(2026, 11, 15),
+);
 
 late Catalogue _catalogue;
 
-/// Loads every [Image] on screen for real, then repaints.
-Future<void> _settleImages(WidgetTester tester) async {
-  await tester.runAsync(() async {
-    for (final e in find.byType(Image).evaluate()) {
-      await precacheImage((e.widget as Image).image, e);
-    }
-  });
-  await tester.pumpAndSettle();
-}
-
-Future<void> _shot(WidgetTester tester, String name) async {
-  await _settleImages(tester);
-  await expectLater(find.byType(MaterialApp), matchesGoldenFile('../../build/phone_shots/$name.png'));
-}
+Future<void> _shot(WidgetTester tester, String name) => maybeShot(tester, name, depth: 2);
 
 Future<MemoryProgressRepository> _homeRepo({required bool populated}) async {
   final repo = MemoryProgressRepository();
@@ -79,7 +70,7 @@ void main() {
           tester,
           initial: '/home',
           brightness: b,
-          size: const Size(390, 2060),
+          size: const Size(390, 844),
           screens: {'/home': (_) => const HomeScreen()},
           overrides: [
             catalogueRepositoryProvider.overrideWithValue(FakeCatalogueRepository(_catalogue)),
@@ -92,8 +83,30 @@ void main() {
           ],
         );
         await tester.pumpAndSettle();
-        await _shot(tester, populated ? 'home_$theme' : 'empty_collection_$theme');
+        await _shot(tester, populated ? 'home_$theme' : 'first_run_$theme');
+        if (!populated) return;
+        await tester.tap(find.text('All layouts'));
+        await tester.pumpAndSettle();
+        await _shot(tester, 'collection_$theme');
       });
     }
+
+    testWidgets('how to play $theme', skip: !_enabled, (tester) async {
+      final faces = TileFaceSpec.parse(File(TileFaceSpec.assetPath).readAsStringSync());
+      await pumpScreen(
+        tester,
+        initial: '/how',
+        brightness: b,
+        size: const Size(390, 844),
+        screens: {'/how': (_) => const OnboardingScreen()},
+        overrides: [onboardingFacesProvider.overrideWith((ref) async => faces)],
+      );
+      await tester.pumpAndSettle();
+      for (var i = 1; i <= 3; i++) {
+        await _shot(tester, 'lesson_${i}_$theme');
+        if (i < 3) await tester.tap(find.byKey(const ValueKey('onboarding-next')));
+        await tester.pumpAndSettle();
+      }
+    });
   }
 }

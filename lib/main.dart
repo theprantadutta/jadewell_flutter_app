@@ -41,6 +41,8 @@ import 'state/reminder_controller.dart';
 import 'state/reminder_policy.dart';
 import 'state/session_controller.dart';
 import 'ui/demo/demo_driver.dart' show kDemoMode;
+import 'ui/demo/demo_settings.dart';
+import 'ui/l10n/app_languages.dart';
 import 'ui/l10n/generated/app_localizations.dart';
 import 'ui/theme/jw_fonts.dart';
 import 'ui/theme/jw_tokens.dart';
@@ -116,16 +118,22 @@ Future<void> _start(CrashReporter crash) async {
       displayServiceProvider.overrideWithValue(RefreshRateDisplayService()),
       // Play in-app updates and reviews. The iOS App Store id goes here once
       // the iOS app is listed (Rate Jadewell is hidden on iOS until then).
-      if (!kDemoMode) storeListingProvider.overrideWithValue(PlayStoreListingService(packageName: 'com.pranta.jadewell')),
+      if (!kDemoMode)
+        storeListingProvider.overrideWithValue(PlayStoreListingService(packageName: 'com.pranta.jadewell')),
       // Daily-board reminder (local notifications; never in demo mode).
       if (!kDemoMode) ...[
-        notificationServiceProvider.overrideWithValue(LocalNotificationService(
-          channelName: _l10n.reminderChannelName,
-          channelDescription: _l10n.reminderChannelDescription,
-          accent: JwColors.light.jadeDeep,
-          errors: crash,
-        )),
-        reminderTextsProvider.overrideWithValue(_reminderTexts),
+        notificationServiceProvider.overrideWith(
+          (ref) => LocalNotificationService(
+            channelName: () => _l10n(ref).reminderChannelName,
+            channelDescription: () => _l10n(ref).reminderChannelDescription,
+            accent: JwColors.light.accent,
+            errors: crash,
+          ),
+        ),
+        reminderTextsProvider.overrideWith(
+          (ref) =>
+              (message, streak) => _reminderTexts(_l10n(ref), message, streak),
+        ),
       ],
       // Demo mode (profile runs, docs/PERFORMANCE.md): no ads, and progress,
       // stats and dailies stay in memory, so the self-playing app never
@@ -138,7 +146,10 @@ Future<void> _start(CrashReporter crash) async {
           ref.onDispose(ads.dispose);
           return ads;
         }),
-      settingsRepositoryProvider.overrideWith((ref) => ref.watch(driftSettingsRepositoryProvider)),
+      settingsRepositoryProvider.overrideWith((ref) {
+        final saved = ref.watch(driftSettingsRepositoryProvider);
+        return kDemoMode ? DemoSettingsRepository(saved) : saved;
+      }),
       if (!kDemoMode) ...[
         progressRepositoryProvider.overrideWith((ref) => ref.watch(driftProgressRepositoryProvider)),
         statsRepositoryProvider.overrideWith((ref) => ref.watch(driftStatsRepositoryProvider)),
@@ -165,11 +176,20 @@ Future<void> _start(CrashReporter crash) async {
   if (!kDemoMode) startBackgroundSync(container); // outbox → backend; never blocks
 
   // Guest sign-in + backend exchange, fire-and-forget.
-  unawaited(container.read(sessionProvider.future).then((_) {}, onError: (Object e, StackTrace st) {
-    debugPrint('session: start-up sign-in failed: $e');
-    // Offline is expected (the guest session retries); anything else is a bug.
-    if (!(e is AuthException && e.kind == AuthErrorKind.network)) crash.recordNonFatal(e, st, reason: 'startup_sign_in');
-  }));
+  unawaited(
+    container
+        .read(sessionProvider.future)
+        .then(
+          (_) {},
+          onError: (Object e, StackTrace st) {
+            debugPrint('session: start-up sign-in failed: $e');
+            // Offline is expected (the guest session retries); anything else is a bug.
+            if (!(e is AuthException && e.kind == AuthErrorKind.network)) {
+              crash.recordNonFatal(e, st, reason: 'startup_sign_in');
+            }
+          },
+        ),
+  );
 
   startPurchases(container); // store connect + reconcile in the background; entitlement → ad service
 
@@ -177,21 +197,19 @@ Future<void> _start(CrashReporter crash) async {
   DiagnosticsBridge.start(container); // crash keys + the remaining analytics user properties
 
   // Ads: consent (UMP/ATT), SDK and preloads start after the first frame, never blocking start-up.
-  if (!kDemoMode) WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(container.read(adServiceProvider).init()));
+  if (!kDemoMode) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(container.read(adServiceProvider).init()));
+  }
 
   runApp(UncontrolledProviderScope(container: container, child: const JadewellApp()));
 }
 
-/// Copy outside a widget tree (notifications): the device locale, English
-/// when it isn't supported.
-AppLocalizations get _l10n {
-  final device = PlatformDispatcher.instance.locale;
-  final supported = AppLocalizations.supportedLocales.any((l) => l.languageCode == device.languageCode);
-  return lookupAppLocalizations(supported ? Locale(device.languageCode) : const Locale('en'));
-}
+/// Copy outside a widget tree (notifications), in the language on screen.
+AppLocalizations _l10n(Ref ref) => lookupAppLocalizations(
+  resolveAppLocale(ref.read(settingsProvider).value?.language, PlatformDispatcher.instance.locales),
+);
 
-({String title, String body}) _reminderTexts(ReminderMessage message, int streak) {
-  final l = _l10n;
+({String title, String body}) _reminderTexts(AppLocalizations l, ReminderMessage message, int streak) {
   return switch (message) {
     ReminderMessage.streak => (title: l.reminderStreakTitle(streak), body: l.reminderStreakBody),
     ReminderMessage.daily => (title: l.reminderDailyTitle, body: l.reminderDailyBody),

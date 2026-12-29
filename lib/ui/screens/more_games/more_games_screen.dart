@@ -7,15 +7,13 @@ import '../../../data/models/cross_promo.dart';
 import '../../../platform/analytics/analytics_service.dart';
 import '../../../state/cross_promo_providers.dart';
 import '../../../state/platform_providers.dart';
-import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../../theme/clay.dart';
+import '../../theme/jw_tablet_scale.dart';
 import '../../theme/jw_theme.dart';
-import '../../theme/jw_tokens.dart';
 import '../../widgets/widgets.dart';
 import '../settings/screen_chrome.dart';
 
-/// More games: the owner's other games, one card each, opened only from
+/// More games: the owner's other games, one row each, opened only from
 /// Settings → More games (docs/CROSS_PROMO.md). Only games live on this
 /// platform's store are listed ([promotedGamesProvider]).
 ///
@@ -38,8 +36,7 @@ class MoreGamesScreen extends ConsumerStatefulWidget {
 class _MoreGamesScreenState extends ConsumerState<MoreGamesScreen> {
   late final AnalyticsService _analytics;
 
-  /// Cards already logged as `shown` on this visit (a lazy list rebuilds a
-  /// card scrolled back into view).
+  /// Games already logged as `shown` on this visit.
   final _shown = <String>{};
 
   @override
@@ -72,25 +69,28 @@ class _MoreGamesScreenState extends ConsumerState<MoreGamesScreen> {
     final haptic = ref.watch(hapticsProvider).selection;
     return JwPage(
       title: l.moreGamesTitle,
-      subtitle: l.moreGamesSubtitle,
       onHaptic: haptic,
-      child: ListView.builder(
-        padding: EdgeInsets.fromLTRB(16, 18, 16, 24 + MediaQuery.paddingOf(context).bottom),
-        itemCount: games.length,
-        itemBuilder: (context, i) {
-          final game = games[i];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: MoreGameCard(
-              key: ValueKey('more-games-${game.id}'),
-              game: game,
-              description: moreGameDescription(l, game.id),
-              onShown: () => _onShown(game),
-              onHaptic: haptic,
-              onOpen: () => _open(game, game.urlFor(platform)!),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(22, 0, 22, 24 + MediaQuery.paddingOf(context).bottom),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            JwSectionTitle(l.moreGamesSubtitle, top: 18),
+            JwListGroup(
+              children: [
+                for (final game in games)
+                  MoreGameRow(
+                    key: ValueKey('more-games-${game.id}'),
+                    game: game,
+                    description: moreGameDescription(l, game.id),
+                    onShown: () => _onShown(game),
+                    onHaptic: haptic,
+                    onOpen: () => _open(game, game.urlFor(platform)!),
+                  ),
+              ],
             ),
-          );
-        },
+          ],
+        ),
       ),
     );
   }
@@ -98,20 +98,19 @@ class _MoreGamesScreenState extends ConsumerState<MoreGamesScreen> {
 
 /// The translated one-liner for a promoted game, or null if it has none.
 String? moreGameDescription(AppLocalizations l, String id) => switch (id) {
-      'snake_classic' => l.moreGamesSnakeClassic,
-      'cosmo_strike' => l.moreGamesCosmoStrike,
-      'sunstone' => l.moreGamesSunstone,
-      'pourfect' => l.moreGamesPourfect,
-      'screw_out' => l.moreGamesScrewOut,
-      'gridwell' => l.moreGamesGridwell,
-      'featherwell' => l.moreGamesFeatherwell,
-      _ => null,
-    };
+  'snake_classic' => l.moreGamesSnakeClassic,
+  'cosmo_strike' => l.moreGamesCosmoStrike,
+  'sunstone' => l.moreGamesSunstone,
+  'pourfect' => l.moreGamesPourfect,
+  'screw_out' => l.moreGamesScrewOut,
+  'gridwell' => l.moreGamesGridwell,
+  'featherwell' => l.moreGamesFeatherwell,
+  _ => null,
+};
 
-/// One game: its icon, name and line, and a Get button. The whole card
-/// opens the store page too.
-class MoreGameCard extends StatefulWidget {
-  const MoreGameCard({
+/// One game: its icon, name and line, and Get. The row opens its store page.
+class MoreGameRow extends StatefulWidget {
+  const MoreGameRow({
     super.key,
     required this.game,
     required this.description,
@@ -123,16 +122,16 @@ class MoreGameCard extends StatefulWidget {
   final PromotedGame game;
   final String? description;
 
-  /// Called once when the card is first built (the `shown` count).
+  /// Called once when the row is first built (the `shown` count).
   final VoidCallback onShown;
   final VoidCallback onOpen;
   final VoidCallback? onHaptic;
 
   @override
-  State<MoreGameCard> createState() => _MoreGameCardState();
+  State<MoreGameRow> createState() => _MoreGameRowState();
 }
 
-class _MoreGameCardState extends State<MoreGameCard> {
+class _MoreGameRowState extends State<MoreGameRow> {
   @override
   void initState() {
     super.initState();
@@ -143,59 +142,26 @@ class _MoreGameCardState extends State<MoreGameCard> {
   Widget build(BuildContext context) {
     final jw = context.jw;
     final l = AppLocalizations.of(context);
-    const icon = 60.0;
-    final description = widget.description;
-    return ClayPressable(
-      decoration: jw.clay(ClayLevel.raised, radius: 24),
-      onTap: widget.onOpen,
-      onHaptic: widget.onHaptic,
-      semanticLabel: l.moreGamesCardSemantics(widget.game.name, description ?? ''),
-      pressedScale: 0.985,
-      padding: const EdgeInsetsDirectional.fromSTEB(14, 14, 14, 14),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(icon * 0.23),
-            child: Image.asset(
-              widget.game.iconAsset,
-              width: icon,
-              height: icon,
-              filterQuality: FilterQuality.medium,
-              // A missing asset must never break the screen.
-              errorBuilder: (_, _, _) => const SizedBox.square(dimension: icon),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // The store name, never translated.
-                Text(
-                  widget.game.name,
-                  style: jw.text.h3.copyWith(fontSize: 18, height: 1.2),
-                ),
-                if (description != null) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    description,
-                    style: jw.text.callout.copyWith(fontSize: 14.5, fontWeight: FontWeight.w400, color: jw.textMuted),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          PrimaryButton(
-            label: l.moreGamesGet,
-            height: 40,
-            fill: JwFill.mint,
-            onHaptic: widget.onHaptic,
-            onPressed: widget.onOpen,
-          ),
-        ],
+    final icon = JwTabletScale.isTablet(context) ? 72.0 : 53.0;
+    return JwListRow(
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(icon * 0.28),
+        child: Image.asset(
+          widget.game.iconAsset,
+          width: icon,
+          height: icon,
+          filterQuality: FilterQuality.medium,
+          // A missing asset must never break the screen.
+          errorBuilder: (_, _, _) => SizedBox.square(dimension: icon),
+        ),
       ),
+      // The store name, never translated.
+      title: widget.game.name,
+      subtitle: widget.description,
+      trailing: Text(l.moreGamesGet, style: jw.text.title.copyWith(color: jw.accent)),
+      semanticLabel: l.moreGamesCardSemantics(widget.game.name, widget.description ?? ''),
+      onHaptic: widget.onHaptic,
+      onTap: widget.onOpen,
     );
   }
 }

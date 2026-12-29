@@ -14,7 +14,6 @@ import 'package:jadewell_flutter_app/state/game/game_controller.dart';
 import 'package:jadewell_flutter_app/state/game/game_launch.dart';
 import 'package:jadewell_flutter_app/state/game/game_providers.dart';
 import 'package:jadewell_flutter_app/state/game/game_view_state.dart';
-import 'package:jadewell_flutter_app/ui/components/components.dart';
 import 'package:jadewell_flutter_app/ui/l10n/generated/app_localizations.dart';
 import 'package:jadewell_flutter_app/ui/router.dart';
 import 'package:jadewell_flutter_app/ui/screens/cleared/cleared_screen.dart';
@@ -22,8 +21,9 @@ import 'package:jadewell_flutter_app/ui/screens/game/game_modals.dart';
 import 'package:jadewell_flutter_app/ui/screens/game/game_screen.dart';
 import 'package:jadewell_flutter_app/ui/screens/game/game_widgets.dart';
 import 'package:jadewell_flutter_app/ui/theme/jw_theme.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:jadewell_flutter_app/ui/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart' as material_ui show GlobalMaterialLocalizations;
+import 'package:material_ui/material_ui.dart';
 
 import '../ui/golden_helpers.dart';
 
@@ -74,10 +74,22 @@ Widget _app(GoRouter router, Brightness brightness, MemoryProgressRepository rep
 GoRouter _router(String initial) => GoRouter(
   initialLocation: initial,
   routes: [
-    GoRoute(path: AppRoutes.home, builder: (_, _) => const Scaffold(body: Center(child: Text('home')))),
-    GoRoute(path: '/game/:layoutId', builder: (_, s) => GameScreen(layoutId: s.pathParameters['layoutId']!)),
-    GoRoute(path: '/cleared/:layoutId', builder: (_, s) => ClearedScreen(layoutId: s.pathParameters['layoutId']!)),
-    GoRoute(path: AppRoutes.settings, builder: (_, _) => const Scaffold(body: Center(child: Text('settings')))),
+    GoRoute(
+      path: AppRoutes.home,
+      builder: (_, _) => const Scaffold(body: Center(child: Text('home'))),
+    ),
+    GoRoute(
+      path: '/game/:layoutId',
+      builder: (_, s) => GameScreen(layoutId: s.pathParameters['layoutId']!),
+    ),
+    GoRoute(
+      path: '/cleared/:layoutId',
+      builder: (_, s) => ClearedScreen(layoutId: s.pathParameters['layoutId']!),
+    ),
+    GoRoute(
+      path: AppRoutes.settings,
+      builder: (_, _) => const Scaffold(body: Center(child: Text('settings'))),
+    ),
   ],
 );
 
@@ -88,7 +100,7 @@ Future<void> _wait(WidgetTester tester, int ms) async {
   }
 }
 
-Finder _knob(int i) => find.descendant(of: find.byType(FillKnob).at(i), matching: find.byType(FillPressable));
+Finder _knob(int i) => find.descendant(of: find.byType(GameTool).at(i), matching: find.byType(ClayPressable));
 
 void main() {
   setUpAll(loadJwFonts);
@@ -101,11 +113,13 @@ void main() {
     (Brightness.light, const Size(390, 844), 1.3),
     (Brightness.dark, const Size(360, 780), 1.0),
     (Brightness.light, const Size(360, 780), 1.3),
-    (Brightness.dark, const Size(600, 1005), 1.0),
-    (Brightness.light, const Size(600, 1005), 1.3),
+    (Brightness.dark, const Size(509, 853), 1.0),
+    (Brightness.light, const Size(509, 853), 1.3),
   ];
   for (final (brightness, size, scale) in configs) {
-    final tag = size.width == 390 && scale == 1.0 ? brightness.name : '${brightness.name} ${size.width.toInt()}x${size.height.toInt()} @$scale';
+    final tag = size.width == 390 && scale == 1.0
+        ? brightness.name
+        : '${brightness.name} ${size.width.toInt()}x${size.height.toInt()} @$scale';
     testWidgets('play the turtle through to the cleared screen ($tag)', (tester) async {
       tester.view
         ..physicalSize = size * 2
@@ -194,8 +208,8 @@ void main() {
       await _shot(tester, '10b_cleared_mid_${brightness.name}');
       await _wait(tester, 1900);
       await _shot(tester, '10_cleared_${brightness.name}');
-      expect(find.text('Board cleared!'), findsOneWidget);
-      expect(find.textContaining('Next:'), findsOneWidget);
+      expect(find.text('Board cleared'), findsOneWidget);
+      expect(find.textContaining('Next ·'), findsOneWidget);
 
       // Head start offer: skip it.
       await _wait(tester, 2000);
@@ -216,63 +230,66 @@ void main() {
   for (final (brightness, size, scale) in const [
     (Brightness.light, Size(390, 844), 1.0),
     (Brightness.dark, Size(360, 780), 1.3),
-    (Brightness.light, Size(600, 1005), 1.0),
+    (Brightness.light, Size(509, 853), 1.0),
   ]) {
-    testWidgets('starter board: coach, then cleared ($brightness ${size.width.toInt()}x${size.height.toInt()} @$scale)', (tester) async {
-      tester.view
-        ..physicalSize = size * 2
-        ..devicePixelRatio = 2;
-      addTearDown(tester.view.reset);
-      tester.platformDispatcher.textScaleFactorTestValue = scale;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      final repo = MemoryProgressRepository();
-      final router = _router(AppRoutes.game('sprout'));
-      addTearDown(router.dispose);
-      await tester.pumpWidget(_app(router, brightness, repo));
-      for (var i = 0; i < 10; i++) {
-        await _wait(tester, 50);
-      }
-      final container = ProviderScope.containerOf(tester.element(find.byType(GameScreen)));
-      const launch = GameLaunch.layout('sprout');
-      GameViewState state() => container.read(gameControllerProvider(launch));
-      final c = container.read(gameControllerProvider(launch).notifier);
-      expect(state().phase, GamePhase.playing);
-      expect(state().tilesLeft, 40);
-      await _wait(tester, 2200);
-      await _shot(tester, 'starter_coach_${brightness.name}');
+    testWidgets(
+      'starter board: coach, then cleared ($brightness ${size.width.toInt()}x${size.height.toInt()} @$scale)',
+      (tester) async {
+        tester.view
+          ..physicalSize = size * 2
+          ..devicePixelRatio = 2;
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final repo = MemoryProgressRepository();
+        final router = _router(AppRoutes.game('sprout'));
+        addTearDown(router.dispose);
+        await tester.pumpWidget(_app(router, brightness, repo));
+        for (var i = 0; i < 10; i++) {
+          await _wait(tester, 50);
+        }
+        final container = ProviderScope.containerOf(tester.element(find.byType(GameScreen)));
+        const launch = GameLaunch.layout('sprout');
+        GameViewState state() => container.read(gameControllerProvider(launch));
+        final c = container.read(gameControllerProvider(launch).notifier);
+        expect(state().phase, GamePhase.playing);
+        expect(state().tilesLeft, 40);
+        await _wait(tester, 2200);
+        await _shot(tester, 'starter_coach_${brightness.name}');
 
-      // The tip and the pair it means.
-      final coach = state().coach!;
-      expect(find.text('Tap two matching free tiles'), findsOneWidget);
-      expect(find.text('Warm-up'), findsOneWidget);
-      c
-        ..tap(coach.$1)
-        ..tap(coach.$2);
-      await _wait(tester, 900);
-      expect(state().coach, isNull);
-      expect(find.text('Tap two matching free tiles'), findsNothing);
-      expect(find.byType(GameCounterChip), findsWidgets);
-
-      while (!state().game!.isCleared) {
-        final (a, b) = findHint(state().game!)!;
+        // The tip and the pair it means.
+        final coach = state().coach!;
+        expect(find.text('Tap two matching free tiles'), findsOneWidget);
+        expect(find.text('WARM-UP'), findsOneWidget);
         c
-          ..tap(a)
-          ..tap(b);
-        await _wait(tester, 120);
-      }
-      await _wait(tester, 2100);
-      expect(find.byType(ClearedScreen), findsOneWidget);
-      await _wait(tester, 2800);
-      expect(find.text('Board cleared!'), findsOneWidget);
-      expect(find.text('Next: Pyramid'), findsOneWidget);
-      await _shot(tester, 'starter_cleared_${brightness.name}');
-      // No head-start (video) offer after the first board.
-      await _wait(tester, 2000);
-      expect(find.text('Head start'), findsNothing);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(seconds: 1));
-    });
+          ..tap(coach.$1)
+          ..tap(coach.$2);
+        await _wait(tester, 900);
+        expect(state().coach, isNull);
+        expect(find.text('Tap two matching free tiles'), findsNothing);
+        expect(find.byType(JwReading), findsWidgets);
+
+        while (!state().game!.isCleared) {
+          final (a, b) = findHint(state().game!)!;
+          c
+            ..tap(a)
+            ..tap(b);
+          await _wait(tester, 120);
+        }
+        await _wait(tester, 2100);
+        expect(find.byType(ClearedScreen), findsOneWidget);
+        await _wait(tester, 2800);
+        expect(find.text('Board cleared'), findsOneWidget);
+        expect(find.text('Next · Pyramid'), findsOneWidget);
+        await _shot(tester, 'starter_cleared_${brightness.name}');
+        // No head-start (video) offer after the first board.
+        await _wait(tester, 2000);
+        expect(find.text('Head start'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 1));
+      },
+    );
   }
 
   testWidgets('a deadlocked board shows the no-moves sheet (screen 07)', (tester) async {

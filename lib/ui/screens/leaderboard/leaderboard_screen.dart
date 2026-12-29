@@ -9,19 +9,16 @@ import '../../../data/repositories/social_repository.dart';
 import '../../../state/data_providers.dart';
 import '../../../state/platform_providers.dart';
 import '../../../state/social_providers.dart';
-import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../router.dart';
 import '../../theme/jw_theme.dart';
-import '../../theme/jw_tokens.dart';
-import '../../widgets/empty_state/jw_empty_state.dart';
 import '../../widgets/skeleton/jw_skeleton.dart';
 import '../../widgets/widgets.dart';
 import '../home/layout_labels.dart' show LayoutLabels;
 import '../settings/screen_chrome.dart';
 import 'leaderboard_widgets.dart';
 
-/// Leaderboard (screens 13 / 17b): Today · This week · Friends. The server
+/// Leaderboard: Today · This week · Friends. The server
 /// ranks (stars desc, then time asc); this screen only displays.
 class LeaderboardScreen extends ConsumerStatefulWidget {
   const LeaderboardScreen({super.key, this.initialTab = LeaderboardKind.daily});
@@ -35,6 +32,9 @@ class LeaderboardScreen extends ConsumerStatefulWidget {
 class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
   late LeaderboardKind _tab = widget.initialTab;
 
+  /// Which way the last tab change went: 1 forward, -1 back.
+  int _way = 1;
+
   @override
   void initState() {
     super.initState();
@@ -44,6 +44,18 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.invalidate(leaderboardProvider(_tab));
     });
+  }
+
+  Widget _slide(Widget child, Animation<double> animation) {
+    final fade = FadeTransition(opacity: animation, child: child);
+    if (JwReduceMotion.of(context)) return fade;
+    final entering = child.key == ValueKey(_tab);
+    final side = (entering ? 24.0 : -24.0) * _way * (Directionality.of(context) == TextDirection.rtl ? -1 : 1);
+    return AnimatedBuilder(
+      animation: animation,
+      child: fade,
+      builder: (_, c) => Transform.translate(offset: Offset(side * (1 - animation.value), 0), child: c),
+    );
   }
 
   @override
@@ -59,10 +71,6 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
 
     return JwPage(
       title: l.leaderboardTitle,
-      // The weekly tab sums the week's dailies, so it isn't "Daily · <layout>".
-      subtitle: _tab == LeaderboardKind.weekly
-          ? l.leaderboardWeeklySubtitle
-          : (layoutName == null ? l.leaderboardDaily : l.leaderboardDailyLayout(layoutName)),
       onHaptic: haptic,
       // The list fades under the tabs itself (below), not under the header.
       scrollFade: false,
@@ -70,29 +78,43 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-            child: BadgeTabs<LeaderboardKind>(
-              tabs: {
-                LeaderboardKind.daily: BadgeTab(label: l.leaderboardToday, icon: JwIcons.sun, fill: JwFill.yellow),
-                LeaderboardKind.weekly: BadgeTab(label: l.leaderboardThisWeek, icon: JwIcons.cal, fill: JwFill.sky),
-                LeaderboardKind.friends: BadgeTab(label: l.leaderboardFriends, icon: JwIcons.heart, fill: JwFill.mint),
+            padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
+            child: JwSegmented<LeaderboardKind>(
+              segments: {
+                LeaderboardKind.daily: l.leaderboardToday,
+                LeaderboardKind.weekly: l.leaderboardThisWeek,
+                LeaderboardKind.friends: l.leaderboardFriends,
               },
               selected: _tab,
               onHaptic: haptic,
-              onChanged: (t) => setState(() => _tab = t),
+              onChanged: (t) => setState(() {
+                _way = t.index > _tab.index ? 1 : -1;
+                _tab = t;
+              }),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 19, 22, 4),
+            // The weekly tab sums the week's dailies, so it isn't
+            // "Daily · <layout>".
+            child: JwTag(
+              _tab == LeaderboardKind.weekly
+                  ? l.leaderboardWeeklySubtitle
+                  : (layoutName == null ? l.leaderboardDaily : l.leaderboardDailyLayout(layoutName)),
+              textAlign: TextAlign.center,
             ),
           ),
           Expanded(
+            // Motion: the tab's indicator leads; the new list follows from
+            // its side as the old one leaves by the other (220 ms, slowing
+            // into place). Reduce motion: a cross-fade.
             child: AnimatedSwitcher(
-              duration: JwReduceMotion.of(context) ? const Duration(milliseconds: 150) : const Duration(milliseconds: 220),
+              duration: Duration(milliseconds: JwReduceMotion.of(context) ? 150 : 220),
+              switchInCurve: Curves.easeOutCubic,
+              transitionBuilder: _slide,
               child: KeyedSubtree(
                 key: ValueKey(_tab),
-                child: _TabBody(
-                  kind: _tab,
-                  view: view,
-                  layoutName: layoutName,
-                  onHaptic: haptic,
-                ),
+                child: _TabBody(kind: _tab, view: view, layoutName: layoutName, onHaptic: haptic),
               ),
             ),
           ),
@@ -119,20 +141,18 @@ class _TabBody extends ConsumerWidget {
 
     return JwSkeletonSwitcher(
       loading: loading,
-      skeleton: const JwSkeletonScope(child: LeaderboardSkeleton()),
+      skeleton: const JwSkeletonPage(heights: [200, 220, 57]),
       builder: (context) {
         final page = v!.page;
         final others = page?.entries.where((e) => !e.isMe).length ?? 0;
 
         // Friends tab with nobody to compare against.
         if (kind == LeaderboardKind.friends && (page != null || v.isUnavailable) && others == 0) {
-          return _centered(
-            JwEmptyState(
-              illustration: const EmptyPodium(),
+          return JwMomentPage(
+            child: JwMoment(
               title: l.leaderboardNoFriendsTitle,
               body: l.leaderboardNoFriendsBody,
               actionLabel: l.leaderboardAddFriends,
-              actionIcon: JwIcons.user,
               onHaptic: onHaptic,
               onAction: () => context.push(AppRoutes.friends),
             ),
@@ -140,31 +160,28 @@ class _TabBody extends ConsumerWidget {
         }
 
         if (page == null || page.isEmpty) {
-          final offline = !v.isUnavailable &&
+          final offline =
+              !v.isUnavailable &&
               (v.failure == ApiFailure.offlineOrTransport ||
                   v.failure == ApiFailure.timeout ||
                   v.failure == ApiFailure.serverUnavailable);
           if (offline) {
-            return _centered(
-              JwEmptyState(
-                icon: JwIcons.restore,
+            return JwMomentPage(
+              child: JwMoment(
                 title: l.commonOfflineTitle,
                 body: l.leaderboardOfflineBody,
                 actionLabel: l.commonRetry,
-                actionIcon: JwIcons.replay,
                 onHaptic: onHaptic,
                 onAction: () => unawaited(refresh()),
               ),
             );
           }
           final weekly = kind == LeaderboardKind.weekly;
-          return _centered(
-            JwEmptyState(
-              illustration: const EmptyPodium(),
+          return JwMomentPage(
+            child: JwMoment(
               title: weekly ? l.leaderboardEmptyWeekTitle : l.leaderboardEmptyTitle,
               body: layoutName == null ? l.leaderboardEmptyBodyGeneric : l.leaderboardEmptyBody(layoutName!),
               actionLabel: l.leaderboardPlayToday,
-              actionIcon: JwIcons.play,
               onHaptic: onHaptic,
               onAction: () => context.push(AppRoutes.dailyPlay),
             ),
@@ -183,29 +200,34 @@ class _TabBody extends ConsumerWidget {
                 top: 22,
                 bottom: me == null ? 0 : 28,
                 child: RefreshIndicator(
-                color: context.jw.accent,
-                backgroundColor: context.jw.surfaceRaised,
-                onRefresh: refresh,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(16, 18, 16, me == null ? 24 + MediaQuery.paddingOf(context).bottom : 16),
-                  children: [
-                    JwFadeUp(child: Podium(entries: top)),
-                    if (rest.isNotEmpty) ...[
-                      const SizedBox(height: 14),
-                      JwFadeUp(
-                        index: 1,
-                        child: JwListGroup(children: [for (final e in rest) LeaderboardRow(entry: e)]),
-                      ),
+                  color: context.jw.accent,
+                  backgroundColor: context.jw.sheet,
+                  onRefresh: refresh,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      22,
+                      14,
+                      22,
+                      me == null ? 24 + MediaQuery.paddingOf(context).bottom : 16,
+                    ),
+                    children: [
+                      JwFadeUp(child: Podium(entries: top)),
+                      if (rest.isNotEmpty) ...[
+                        const SizedBox(height: 20),
+                        JwFadeUp(
+                          index: 1,
+                          child: JwListGroup(children: [for (final e in rest) LeaderboardRow(entry: e)]),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
               ),
             ),
             if (me != null)
               Padding(
-                padding: EdgeInsets.fromLTRB(16, 4, 16, 16 + MediaQuery.paddingOf(context).bottom),
+                padding: EdgeInsets.fromLTRB(22, 4, 22, 16 + MediaQuery.paddingOf(context).bottom),
                 child: YouRow(me: me, caption: _youCaption(l, me, page)),
               ),
           ],
@@ -222,15 +244,4 @@ class _TabBody extends ConsumerWidget {
       LeaderboardKind.daily => pct == null ? l.leaderboardYouRank(me.entry.rank) : l.leaderboardYouTopToday(pct),
     };
   }
-
-  static Widget _centered(Widget child) => LayoutBuilder(
-        builder: (context, box) => SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: box.maxHeight - 48),
-            // Upper half, as in 17b.
-            child: Align(alignment: const Alignment(0, -0.5), child: child),
-          ),
-        ),
-      );
 }

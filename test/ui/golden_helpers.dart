@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jadewell_flutter_app/ui/board/tile/tile_face_painter.dart';
 import 'package:jadewell_flutter_app/ui/board/tile/tile_face_spec.dart';
-import 'package:jadewell_flutter_app/ui/theme/jw_background.dart';
 import 'package:jadewell_flutter_app/ui/theme/jw_fonts.dart';
 import 'package:jadewell_flutter_app/ui/theme/jw_raster_cache.dart';
 import 'package:jadewell_flutter_app/ui/theme/jw_theme.dart';
@@ -13,7 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 bool _fontsLoaded = false;
 
-/// Loads the real bundled fonts so goldens render Outfit, JetBrains Mono and
+/// Loads the real bundled fonts so goldens render Outfit and
 /// Noto Sans SC instead of the test font.
 Future<void> loadJwFonts() async {
   if (_fontsLoaded) return;
@@ -52,8 +51,8 @@ Widget goldenFrame({
       child: Builder(
         builder: (context) => DefaultTextStyle(
           style: context.jw.text.body,
-          child: JwBackground(
-            orbs: false,
+          child: ColoredBox(
+            color: context.jw.bgMid,
             child: Padding(padding: const EdgeInsets.all(16), child: child),
           ),
         ),
@@ -78,7 +77,12 @@ Widget goldenFrame({
 
 /// Pumps [widget] on a tall surface, waits for async assets (SVG), and
 /// compares the framed area with [goldenName].
-Future<void> expectGolden(WidgetTester tester, Widget widget, String goldenName, {Size surface = const Size(420, 2400)}) async {
+Future<void> expectGolden(
+  WidgetTester tester,
+  Widget widget,
+  String goldenName, {
+  Size surface = const Size(420, 2400),
+}) async {
   await tester.binding.setSurfaceSize(surface);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(widget);

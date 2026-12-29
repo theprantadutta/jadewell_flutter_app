@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,21 +7,19 @@ import 'package:material_ui/material_ui.dart';
 import '../../../platform/analytics/analytics_service.dart';
 import '../../../state/platform_providers.dart';
 import '../../board/tile/tile_face_spec.dart';
-import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../router.dart';
-import '../../theme/clay.dart';
-import '../../theme/jw_background.dart';
+import '../../theme/jw_tablet_scale.dart';
 import '../../theme/jw_theme.dart';
 import '../../theme/jw_tokens.dart';
 import '../../widgets/widgets.dart';
+import '../settings/screen_chrome.dart';
 import 'onboarding_illustrations.dart';
 
 /// The 42 tile faces (asset, loads in a few ms).
 final onboardingFacesProvider = FutureProvider<List<TileFaceSpec>>((ref) => TileFaceSpec.load());
 
-/// How to play x3: match, free rule, solvable (the onboarding screens
-/// 02a-02c). Opened from Settings → How to play; Close or the last page's
+/// How to play: match, free rule, solvable (three lessons). Opened from Settings → How to play; Close or the last page's
 /// button goes back.
 ///
 /// No longer part of first run: a new player goes from the splash straight
@@ -77,215 +73,104 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final jw = context.jw;
     final l = AppLocalizations.of(context);
     final haptics = ref.read(hapticsProvider);
     final faces = ref.watch(onboardingFacesProvider).value;
     final last = _page == OnboardingScreen.pageCount - 1;
+    Widget lesson(int n, String title, String body, Widget Function(List<TileFaceSpec>) art) => _Lesson(
+      tag: l.onboardingStepOf(n, OnboardingScreen.pageCount),
+      title: title,
+      body: body,
+      illustration: faces == null ? null : art(faces),
+    );
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: jw.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      child: Scaffold(
-        body: JwBackground(
-          child: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(24, 8, 8, 0),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                l.onboardingStepOf(_page + 1, OnboardingScreen.pageCount),
-                                style: jw.text.body.copyWith(fontSize: 16, color: jw.textMuted),
-                              ),
-                            ),
-                          ),
-                          JwButton.tertiary(
-                            key: const ValueKey('onboarding-skip'),
-                            label: l.onboardingClose,
-                            onHaptic: haptics.selection,
-                            onPressed: _close,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: PageView(
-                        controller: _pages,
-                        onPageChanged: _onPageChanged,
-                        children: [
-                          _Page(
-                            fill: JwFill.purple,
-                            confetti: true,
-                            title: l.onboardingMatchTitle,
-                            body: Text(l.onboardingMatchBody),
-                            illustration: (s) => faces == null
-                                ? const SizedBox.shrink()
-                                : MatchIllustration(faces: faces, s: s, badge: l.onboardingMatchBadge),
-                          ),
-                          _Page(
-                            fill: JwFill.sky,
-                            title: l.onboardingFreeTitle,
-                            body: Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(text: '${l.onboardingFreeBodyLead} '),
-                                  TextSpan(
-                                    text: l.onboardingFreeBodyAnd,
-                                    style: TextStyle(fontWeight: FontWeight.w700, color: jw.textPrimary),
-                                  ),
-                                  TextSpan(text: ' ${l.onboardingFreeBodyTail}'),
-                                ],
-                              ),
-                            ),
-                            illustration: (s) => faces == null
-                                ? const SizedBox.shrink()
-                                : FreeRuleIllustration(
-                                    faces: faces,
-                                    s: s,
-                                    labels: FreeRuleLabels(
-                                      leftClear: l.onboardingFreeLeftClear,
-                                      bothBlocked: l.onboardingFreeBothBlocked,
-                                      covered: l.onboardingFreeCovered,
-                                      middle: l.onboardingFreeMiddle,
-                                      edge: l.onboardingFreeEdge,
-                                    ),
-                                  ),
-                          ),
-                          _Page(
-                            fill: JwFill.mint,
-                            title: l.onboardingSolvableTitle,
-                            body: Text(l.onboardingSolvableBody),
-                            illustration: (s) => faces == null
-                                ? const SizedBox.shrink()
-                                : SolvableIllustration(faces: faces, s: s, badge: l.onboardingSolvableBadge),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _Dots(count: OnboardingScreen.pageCount, index: _page),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-                      child: PrimaryButton(
-                        key: const ValueKey('onboarding-next'),
-                        label: last ? l.onboardingDone : l.onboardingNext,
-                        trailingIcon: JwIcons.arrow,
-                        height: 60,
-                        expand: true,
-                        onHaptic: last ? haptics.medium : haptics.light,
-                        onPressed: _next,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+    return JwPage(
+      title: l.settingsHowToPlay,
+      backKey: const ValueKey('onboarding-skip'),
+      onHaptic: haptics.selection,
+      onBack: _close,
+      scrollFade: false,
+      bottom: Padding(
+        padding: EdgeInsets.fromLTRB(22, 4, 22, 18 + MediaQuery.paddingOf(context).bottom),
+        child: JwButton.primary(
+          key: const ValueKey('onboarding-next'),
+          label: last ? l.onboardingDone : l.onboardingNext,
+          expand: true,
+          onHaptic: last ? haptics.medium : haptics.light,
+          onPressed: _next,
         ),
+      ),
+      child: PageView(
+        controller: _pages,
+        onPageChanged: _onPageChanged,
+        children: [
+          lesson(1, l.onboardingMatchTitle, l.onboardingMatchBody, (f) => MatchIllustration(faces: f)),
+          lesson(
+            2,
+            l.onboardingFreeTitle,
+            '${l.onboardingFreeBodyLead} ${l.onboardingFreeBodyAnd} ${l.onboardingFreeBodyTail}',
+            (f) => FreeRuleIllustration(faces: f),
+          ),
+          lesson(3, l.onboardingSolvableTitle, l.onboardingSolvableBody, (f) => SolvableIllustration(faces: f)),
+        ],
       ),
     );
   }
 }
 
-class _Page extends StatelessWidget {
-  const _Page({required this.fill, required this.title, required this.body, required this.illustration, this.confetti = false});
+/// One lesson: tiles on the pond, a tag, a big title, a short note and the
+/// koi below while there is room.
+class _Lesson extends StatelessWidget {
+  const _Lesson({required this.tag, required this.title, required this.body, required this.illustration});
 
-  /// The art card's fill (purple / sky / mint).
-  final JwFill fill;
-  final bool confetti;
+  final String tag;
   final String title;
-  final Widget body;
-  final Widget Function(double scale) illustration;
+  final String body;
+  final Widget? illustration;
 
   @override
   Widget build(BuildContext context) {
     final jw = context.jw;
     return LayoutBuilder(
       builder: (context, box) {
-        final cardW = box.maxWidth - 40;
-        // Leave ~40% of the height for the title and body.
-        final s = math.min(cardW / kIllustrationFrame.width, (box.maxHeight * 0.6 - 24) / kIllustrationFrame.height);
-        final cardH = kIllustrationFrame.height * s;
+        final roomy = box.maxHeight > 560;
+        final tablet = JwTabletScale.isTablet(context);
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Full fill card (radius 38); its 5 pt base edge paints below.
-              HeroCard(
-                fill: fill,
-                radius: JwRadius.xxl,
-                padding: EdgeInsets.zero,
-                confetti: confetti,
-                confettiSeed: 1,
-                width: cardW,
-                height: cardH,
-                child: Center(
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const SizedBox(height: 16),
+                // Decorative and laid out in a fixed frame: no OS text scaling.
+                ExcludeSemantics(
                   child: SizedBox(
-                    width: kIllustrationFrame.width * s,
-                    height: cardH,
-                    // Decorative and laid out in a fixed frame: no OS text scaling.
-                    child: ExcludeSemantics(child: MediaQuery.withNoTextScaling(child: illustration(s))),
+                    height: tablet ? 236 : (roomy ? 180 : 142),
+                    child: Center(
+                      child: FittedBox(
+                        fit: tablet ? BoxFit.contain : BoxFit.scaleDown,
+                        child: MediaQuery.withNoTextScaling(child: illustration ?? const SizedBox.shrink()),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 34),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Semantics(header: true, child: Text(title, style: jw.text.h2.copyWith(fontSize: 27, height: 1.15))),
-              ),
-              const SizedBox(height: 14),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: DefaultTextStyle.merge(
-                  style: jw.text.body.copyWith(fontSize: 16.5, height: 1.4, color: jw.textMuted),
-                  child: body,
+                SizedBox(height: roomy ? 28 : 12),
+                Semantics(liveRegion: true, child: JwTag(tag)),
+                const SizedBox(height: 14),
+                Semantics(
+                  header: true,
+                  child: Text(title, textAlign: TextAlign.center, style: jw.text.h1),
                 ),
-              ),
-            ],
+                const SizedBox(height: 14),
+                JwNote(body),
+                if (roomy) ...[const SizedBox(height: 12), KoiScene(width: tablet ? 270 : 220)],
+                const SizedBox(height: 12),
+              ],
+            ),
           ),
         );
       },
-    );
-  }
-}
-
-class _Dots extends StatelessWidget {
-  const _Dots({required this.count, required this.index});
-
-  final int count;
-  final int index;
-
-  @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    final reduce = JwReduceMotion.of(context);
-    return ExcludeSemantics(
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          for (var i = 0; i < count; i++)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 3.5),
-              child: AnimatedContainer(
-                duration: reduce ? Duration.zero : JwMotion.base,
-                curve: JwMotion.springSoft,
-                width: i == index ? 22 : 9,
-                height: 9,
-                decoration: i == index
-                    ? jw.fillFlat(JwFill.purple, radius: 5)
-                    : jw.clay(ClayLevel.sunken, radius: 5),
-              ),
-            ),
-        ],
-      ),
     );
   }
 }

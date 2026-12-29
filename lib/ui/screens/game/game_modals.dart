@@ -2,20 +2,14 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../../l10n/locale_text.dart';
-import '../../theme/clay.dart';
 import '../../theme/jw_theme.dart';
-import '../../theme/jw_tokens.dart';
 import '../../widgets/widgets.dart';
-import 'game_widgets.dart';
 
-/// What the player chose on the pause card (screen 08).
+/// What the player chose on the pause card.
 enum PauseAction { resume, restart, settings, quit }
 
-/// Paused card (screen 08): a 64 pt yellow pause badge, eyebrow, the frozen
-/// time, layout meta, Resume, Restart, Settings and Quit to collection.
+/// Pause: the frozen time, Restart and Settings, Resume and the way out.
 class PausedCard extends StatelessWidget {
   const PausedCard({super.key, required this.time, required this.meta});
 
@@ -27,65 +21,43 @@ class PausedCard extends StatelessWidget {
     final jw = context.jw;
     final l = AppLocalizations.of(context);
     void pop(PauseAction a) => Navigator.of(context).pop(a);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 28),
-      child: DecoratedBox(
-        decoration: jw.clay(ClayLevel.floating, radius: 32),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 30, 22, 14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return JwDialog(
+      leading: const JwDisc(icon: JwIcons.pause),
+      title: l.gamePausedEyebrow,
+      body: meta,
+      actions: [
+        JwButton.primary(label: l.gamePausedResume, expand: true, onPressed: () => pop(PauseAction.resume)),
+        JwButton.tertiary(label: l.gamePausedQuit, expand: true, onPressed: () => pop(PauseAction.quit)),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(time, textAlign: TextAlign.center, style: jw.text.numXl),
+          const SizedBox(height: 12),
+          JwListGroup(
             children: [
-              const Center(child: GameIconWell(icon: JwIcons.pause, fill: JwFill.yellow)),
-              const SizedBox(height: 14),
-              Text(upperCaseFor(context, l.gamePausedEyebrow), textAlign: TextAlign.center, style: jw.text.eyebrow),
-              const SizedBox(height: 4),
-              Text(time, textAlign: TextAlign.center, style: jw.text.numXl.copyWith(fontSize: 52, height: 1.2)),
-              const SizedBox(height: 4),
-              Text(meta, textAlign: TextAlign.center, style: jw.text.callout.copyWith(fontWeight: FontWeight.w400)),
-              const SizedBox(height: 22),
-              JwButton.primary(
-                label: l.gamePausedResume,
-                icon: JwIcons.play,
-                expand: true,
-                onPressed: () => pop(PauseAction.resume),
+              JwListRow(
+                icon: JwIcons.replay,
+                title: l.gamePausedRestart,
+                chevron: true,
+                onTap: () => pop(PauseAction.restart),
               ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: JwButton.secondary(
-                      label: l.gamePausedRestart,
-                      icon: JwIcons.replay,
-                      small: true,
-                      expand: true,
-                      onPressed: () => pop(PauseAction.restart),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: JwButton.secondary(
-                      label: l.gamePausedSettings,
-                      icon: JwIcons.gear,
-                      small: true,
-                      expand: true,
-                      onPressed: () => pop(PauseAction.settings),
-                    ),
-                  ),
-                ],
+              JwListRow(
+                icon: JwIcons.gear,
+                title: l.gamePausedSettings,
+                chevron: true,
+                onTap: () => pop(PauseAction.settings),
               ),
-              const SizedBox(height: 6),
-              JwButton.tertiary(label: l.gamePausedQuit, icon: JwIcons.door, onPressed: () => pop(PauseAction.quit)),
             ],
           ),
-        ),
+          const SizedBox(height: 4),
+        ],
       ),
     );
   }
 }
 
-/// What the player chose on the "No moves" sheet (screen 07).
+/// What the player chose when no moves were left.
 enum NoMovesAction { shuffle, undo, restart }
 
 class NoMovesSheet extends StatelessWidget {
@@ -99,68 +71,25 @@ class NoMovesSheet extends StatelessWidget {
     final jw = context.jw;
     final l = AppLocalizations.of(context);
     void pop(NoMovesAction a) => Navigator.of(context).pop(a);
-    return JwSheet(
-      semanticLabel: l.gameNoMovesTitle,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const GameIconWell(icon: JwIcons.shuffle, fill: JwFill.pink),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l.gameNoMovesTitle, style: jw.text.h3.copyWith(fontSize: 21)),
-                    const SizedBox(height: 4),
-                    Text(l.gameNoMovesMeta(tilesLeft), style: jw.text.callout.copyWith(fontWeight: FontWeight.w400, color: jw.textMuted)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text(l.gameNoMovesBody, style: jw.text.body.copyWith(color: jw.textMuted)),
-          const SizedBox(height: 22),
-          JwButton.primary(
-            label: l.gameNoMovesShuffle,
-            icon: JwIcons.shuffle,
-            expand: true,
-            onPressed: () => pop(NoMovesAction.shuffle),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: JwButton.secondary(
-                  label: l.gameNoMovesUndo,
-                  icon: JwIcons.undo,
-                  expand: true,
-                  onPressed: canUndo ? () => pop(NoMovesAction.undo) : null,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: JwButton.secondary(
-                  label: l.gameNoMovesRestart,
-                  icon: JwIcons.replay,
-                  expand: true,
-                  onPressed: () => pop(NoMovesAction.restart),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+    return JwDialog(
+      leading: const JwDisc(icon: JwIcons.shuffle),
+      title: l.gameNoMovesTitle,
+      body: l.gameNoMovesBody,
+      actions: [
+        JwButton.primary(label: l.gameNoMovesShuffle, expand: true, onPressed: () => pop(NoMovesAction.shuffle)),
+        JwButton.tertiary(
+          label: l.gameNoMovesUndo,
+          expand: true,
+          onPressed: canUndo ? () => pop(NoMovesAction.undo) : null,
+        ),
+        JwButton.tertiary(label: l.gameNoMovesRestart, expand: true, onPressed: () => pop(NoMovesAction.restart)),
+      ],
+      child: Text(l.gameNoMovesMeta(tilesLeft), textAlign: TextAlign.center, style: jw.text.callout),
     );
   }
 }
 
-/// Shuffle confirmation (screen 09): a 68 pt pink badge, title, body, the
-/// free shuffles chip (pink badge), Cancel / Shuffle. Pops `true` to shuffle.
+/// Shuffle confirmation with the free shuffles left. Pops `true` to shuffle.
 class ShuffleConfirmDialog extends StatelessWidget {
   const ShuffleConfirmDialog({super.key, required this.tilesLeft, required this.freeLeft});
 
@@ -169,48 +98,19 @@ class ShuffleConfirmDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final jw = context.jw;
     final l = AppLocalizations.of(context);
-    return Semantics(
-      container: true,
-      scopesRoute: true,
-      namesRoute: true,
-      explicitChildNodes: true,
-      label: l.gameShuffleTitle,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28),
-        child: DecoratedBox(
-          decoration: jw.clay(ClayLevel.floating, radius: 32),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Center(child: GameIconWell(icon: JwIcons.shuffle, fill: JwFill.pink, size: 68)),
-                const SizedBox(height: 16),
-                Text(l.gameShuffleTitle, textAlign: TextAlign.center, style: jw.text.h3.copyWith(fontSize: 21)),
-                const SizedBox(height: 10),
-                Text(l.gameShuffleBody(tilesLeft), textAlign: TextAlign.center, style: jw.text.body.copyWith(color: jw.textMuted)),
-                const SizedBox(height: 18),
-                Center(
-                  child: CounterChip(icon: JwIcons.shuffle, fill: JwFill.pink, value: '$freeLeft', label: l.gameShuffleFreeLeft),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: JwButton.secondary(label: l.commonCancel, expand: true, onPressed: () => Navigator.of(context).pop(false)),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: JwButton.primary(label: l.gameShuffleConfirm, expand: true, onPressed: () => Navigator.of(context).pop(true)),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+    return JwDialog(
+      leading: const JwDisc(icon: JwIcons.shuffle),
+      title: l.gameShuffleTitle,
+      body: l.gameShuffleBody(tilesLeft),
+      actions: [
+        JwButton.primary(label: l.gameShuffleConfirm, expand: true, onPressed: () => Navigator.of(context).pop(true)),
+        JwButton.tertiary(label: l.commonCancel, expand: true, onPressed: () => Navigator.of(context).pop(false)),
+      ],
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: JwStrip(
+          children: [JwReading(icon: JwIcons.shuffle, value: '$freeLeft', label: l.gameShuffleFreeLeft)],
         ),
       ),
     );
@@ -227,7 +127,6 @@ class RewardOfferSheet extends StatefulWidget {
     required this.body,
     required this.watch,
     this.icon = JwIcons.video,
-    this.fill = JwFill.yellow,
     this.plusLabel,
     this.onGetPlus,
   });
@@ -235,9 +134,8 @@ class RewardOfferSheet extends StatefulWidget {
   final String title;
   final String body;
 
-  /// The leading badge: yellow hint for hints, pink shuffle for shuffles.
+  /// What the reward is ([JwIcons] name).
   final String icon;
-  final JwFill fill;
 
   /// Plays the ad and applies the reward; resolves to whether it was granted.
   final Future<bool> Function() watch;
@@ -265,71 +163,37 @@ class _RewardOfferSheetState extends State<RewardOfferSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final jw = context.jw;
     final l = AppLocalizations.of(context);
+    final plus = widget.plusLabel;
     return PopScope(
       canPop: !_loading,
-      child: JwSheet(
-        semanticLabel: widget.title,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                GameIconWell(icon: widget.icon, fill: widget.fill),
-                const SizedBox(width: 16),
-                Expanded(child: Text(widget.title, style: jw.text.h3.copyWith(fontSize: 21))),
-              ],
+      child: JwDialog(
+        leading: JwDisc(icon: widget.icon),
+        title: widget.title,
+        body: widget.body,
+        actions: [
+          JwButton.primary(
+            label: plus ?? (_loading ? l.gameRewardLoading : l.gameRewardWatch),
+            icon: plus == null ? JwIcons.video : JwIcons.sparkle,
+            expand: true,
+            busy: _loading,
+            onPressed: _watch,
+          ),
+          JwButton.tertiary(
+            label: l.gameRewardNotNow,
+            expand: true,
+            onPressed: _loading ? null : () => Navigator.of(context).pop(),
+          ),
+          if (widget.onGetPlus != null && plus == null)
+            GetPlusLink(
+              onPressed: _loading
+                  ? null
+                  : () {
+                      Navigator.of(context).pop();
+                      widget.onGetPlus!();
+                    },
             ),
-            const SizedBox(height: 16),
-            Text(widget.body, style: jw.text.body.copyWith(color: jw.textMuted)),
-            const SizedBox(height: 22),
-            AnimatedSwitcher(
-              duration: JwMotion.quick,
-              child: _loading
-                  ? SizedBox(
-                      key: const ValueKey('loading'),
-                      height: 56,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2.4, color: jw.accent),
-                          ),
-                          if (widget.plusLabel == null) ...[
-                            const SizedBox(width: 12),
-                            Text(l.gameRewardLoading, style: jw.text.button.copyWith(color: jw.textMuted)),
-                          ],
-                        ],
-                      ),
-                    )
-                  : JwButton.primary(
-                      key: const ValueKey('watch'),
-                      label: widget.plusLabel ?? l.gameRewardWatch,
-                      icon: widget.plusLabel == null ? JwIcons.video : JwIcons.sparkle,
-                      expand: true,
-                      onPressed: _watch,
-                    ),
-            ),
-            const SizedBox(height: 6),
-            JwButton.tertiary(
-              label: l.gameRewardNotNow,
-              onPressed: _loading ? null : () => Navigator.of(context).pop(),
-            ),
-            if (widget.onGetPlus != null && widget.plusLabel == null)
-              GetPlusLink(
-                onPressed: _loading
-                    ? null
-                    : () {
-                        Navigator.of(context).pop();
-                        widget.onGetPlus!();
-                      },
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -343,12 +207,11 @@ class QuitDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return JwDialog(
-      leading: const GameIconWell(icon: JwIcons.door, fill: JwFill.purple),
       title: l.gameQuitTitle,
       body: l.gameQuitBody,
       actions: [
-        JwButton.secondary(label: l.gameQuitStay, expand: true, onPressed: () => Navigator.of(context).pop(false)),
         JwButton.primary(label: l.gameQuitLeave, expand: true, onPressed: () => Navigator.of(context).pop(true)),
+        JwButton.tertiary(label: l.gameQuitStay, expand: true, onPressed: () => Navigator.of(context).pop(false)),
       ],
     );
   }
@@ -363,15 +226,12 @@ class RewardedIntroSheet extends StatefulWidget {
     required this.body,
     required this.icon,
     required this.watch,
-    this.fill = JwFill.yellow,
   });
 
   final String title;
   final String body;
   final String icon;
 
-  /// Badge fill (yellow = rewards, the colour-role map).
-  final JwFill fill;
   final Future<bool> Function() watch;
 
   @override
@@ -414,65 +274,26 @@ class _RewardedIntroSheetState extends State<RewardedIntroSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final jw = context.jw;
     final l = AppLocalizations.of(context);
-    return JwSheet(
-      semanticLabel: widget.title,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              GameIconWell(icon: widget.icon, fill: widget.fill, size: 56),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(widget.title, style: jw.text.h3.copyWith(fontSize: 20)),
-                    const SizedBox(height: 4),
-                    Text(widget.body, style: jw.text.callout.copyWith(fontWeight: FontWeight.w400, color: jw.textMuted)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Expanded(
-                child: JwButton.secondary(
-                  label: l.clearedHeadStartSkip,
-                  expand: true,
-                  onPressed: _loading ? null : () => Navigator.of(context).pop(false),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: _loading
-                    ? SizedBox(
-                        height: 56,
-                        child: Center(
-                          child: SizedBox.square(
-                            dimension: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2.4, color: jw.accent),
-                          ),
-                        ),
-                      )
-                    : JwButton.primary(
-                        label: '${l.clearedHeadStartWatch} · $_left',
-                        icon: JwIcons.video,
-                        expand: true,
-                        semanticLabel: '${l.clearedHeadStartWatch}, ${l.clearedHeadStartCountdown(_left)}',
-                        onPressed: _watch,
-                      ),
-              ),
-            ],
-          ),
-        ],
-      ),
+    return JwDialog(
+      leading: JwDisc(icon: widget.icon),
+      title: widget.title,
+      body: widget.body,
+      actions: [
+        JwButton.primary(
+          label: '${l.clearedHeadStartWatch} · $_left',
+          icon: JwIcons.video,
+          expand: true,
+          busy: _loading,
+          semanticLabel: '${l.clearedHeadStartWatch}, ${l.clearedHeadStartCountdown(_left)}',
+          onPressed: _watch,
+        ),
+        JwButton.tertiary(
+          label: l.clearedHeadStartSkip,
+          expand: true,
+          onPressed: _loading ? null : () => Navigator.of(context).pop(false),
+        ),
+      ],
     );
   }
 }
@@ -488,36 +309,11 @@ class GetPlusLink extends StatelessWidget {
   final String? label;
 
   @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    final text = label ?? AppLocalizations.of(context).rewardGetPlus;
-    return Semantics(
-      link: true,
-      button: true,
-      label: text,
-      excludeSemantics: true,
-      onTap: onPressed,
-      child: GestureDetector(
-        key: const ValueKey('get-plus-link'),
-        behavior: HitTestBehavior.opaque,
-        onTap: onPressed,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Center(
-            child: Text(
-              text,
-              textAlign: TextAlign.center,
-              style: jw.text.caption.copyWith(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: jw.purpleText,
-                decoration: TextDecoration.underline,
-                decorationColor: jw.purpleText,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Center(
+    child: JwLink(
+      key: const ValueKey('get-plus-link'),
+      label: label ?? AppLocalizations.of(context).rewardGetPlus,
+      onPressed: onPressed,
+    ),
+  );
 }

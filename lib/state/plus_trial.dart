@@ -53,11 +53,11 @@ class PlusTrial {
   }
 
   PlusTrial copyWith({DateTime? startedAt, DateTime? endsAt, bool? startUnsynced, bool? endOfferShown}) => PlusTrial(
-        startedAt: startedAt ?? this.startedAt,
-        endsAt: endsAt ?? this.endsAt,
-        startUnsynced: startUnsynced ?? this.startUnsynced,
-        endOfferShown: endOfferShown ?? this.endOfferShown,
-      );
+    startedAt: startedAt ?? this.startedAt,
+    endsAt: endsAt ?? this.endsAt,
+    startUnsynced: startUnsynced ?? this.startUnsynced,
+    endOfferShown: endOfferShown ?? this.endOfferShown,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -139,10 +139,15 @@ enum PlusTrialStartResult {
   notEligible,
 }
 
-final plusTrialStoreProvider = Provider<PlusTrialStore>((ref) => PrefsPlusTrialStore(ref.watch(sharedPreferencesProvider)));
+final plusTrialStoreProvider = Provider<PlusTrialStore>(
+  (ref) => PrefsPlusTrialStore(ref.watch(sharedPreferencesProvider)),
+);
 
 /// The clock, injectable for tests.
-final plusTrialClockProvider = Provider<DateTime Function()>((ref) => () => DateTime.now().toUtc());
+final plusTrialClockProvider = Provider<DateTime Function()>(
+  (ref) =>
+      () => DateTime.now().toUtc(),
+);
 
 /// Whether the device starts the trial through the App Store's free product.
 final plusTrialViaStoreProvider = Provider<bool>((ref) => defaultTargetPlatform == TargetPlatform.iOS);
@@ -220,8 +225,7 @@ class PlusTrialController extends Notifier<PlusTrial> {
   }
 
   /// Whether Home should show the one "Your Plus trial ended" offer now.
-  bool shouldOfferAfterEnd() =>
-      state.hasEnded(_now()) && !state.endOfferShown && !ref.read(entitlementProvider).plus;
+  bool shouldOfferAfterEnd() => state.hasEnded(_now()) && !state.endOfferShown && !ref.read(entitlementProvider).plus;
 
   Future<void> markEndOfferShown() => _set(state.copyWith(endOfferShown: true));
 
@@ -261,7 +265,11 @@ final plusTrialActiveProvider = Provider<bool>((ref) {
 });
 
 /// Plus perks are on: owned, or the free trial is running.
-final plusActiveProvider = Provider<bool>((ref) => ref.watch(entitlementProvider).plus || ref.watch(plusTrialActiveProvider));
+final plusActiveProvider = Provider<bool>(
+  (ref) => ref.watch(entitlementProvider).plus || ref.watch(plusTrialActiveProvider),
+);
 
 /// No forced ads: Remove ads or Plus owned, or the free Plus trial is running.
-final adsOffProvider = Provider<bool>((ref) => ref.watch(entitlementProvider).adsRemoved || ref.watch(plusTrialActiveProvider));
+final adsOffProvider = Provider<bool>(
+  (ref) => ref.watch(entitlementProvider).adsRemoved || ref.watch(plusTrialActiveProvider),
+);

@@ -19,13 +19,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ui/golden_helpers.dart' show loadJwFonts;
 import 'home/screen_harness.dart';
-import 'meta_checks.dart' show harnessLocale, localeSizes, translatedLocales;
+import 'meta_checks.dart' show harnessLocale, localeSizes, maybeShot, tabletShots, translatedLocales;
 
 /// The game-flow screens (splash, onboarding, game modals, cleared) must lay
 /// out without overflow on the phone frame (390 × 844) and the tablet
 /// (Tab A9, ≈ 600 × 1005), at text scale 1.0 and 1.3, in both themes. Any
 /// overflow is a FlutterError, which fails the test.
-const _sizes = [Size(360, 780), Size(390, 844), Size(600, 1005)];
+const _sizes = [Size(360, 780), Size(390, 844), Size(509, 853)];
 const _scales = [1.0, 1.3];
 
 void _forEachConfig(void Function(String name, Size size, double scale, Brightness b, Locale locale) body) {
@@ -41,7 +41,13 @@ void _forEachConfig(void Function(String name, Size size, double scale, Brightne
     for (final size in localeSizes.values) {
       for (final scale in _scales) {
         for (final b in Brightness.values) {
-          body('${locale.languageCode} ${size.width.toInt()}x${size.height.toInt()} @$scale ${b.name}', size, scale, b, locale);
+          body(
+            '${locale.languageCode} ${size.width.toInt()}x${size.height.toInt()} @$scale ${b.name}',
+            size,
+            scale,
+            b,
+            locale,
+          );
         }
       }
     }
@@ -63,6 +69,10 @@ Future<void> _settle(WidgetTester tester, int ms) async {
   }
 }
 
+/// With `JW_SHOTS=tablet`, the English tablet cases also write a screenshot.
+bool _tabletShot(Size size, double scale, Locale locale) =>
+    tabletShots && size.width == 509 && scale == 1 && locale.languageCode == 'en';
+
 class _FixedCleared extends LastClearedController {
   _FixedCleared(this.result);
   final ClearedResult result;
@@ -71,29 +81,30 @@ class _FixedCleared extends LastClearedController {
 }
 
 /// [id] outside the translated catalogue keeps [name] as is (a long name).
-ClearedResult _result({required String name, required bool newBest, int stars = 3, String id = 'turtle'}) => ClearedResult(
-  layoutId: id,
-  layoutName: name,
-  chapterId: 'classics',
-  chapterName: 'Classics',
-  tileCount: 144,
-  isDaily: false,
-  stats: ClearStats(
-    elapsedMs: 4087000,
-    hintsUsed: 12,
-    shufflesUsed: 1,
-    rewardedShuffles: 0,
-    undos: 3,
-    longestStreak: 144,
-    tilesMatched: 144,
-    parMs: 360000,
-    stars: stars,
-  ),
-  stars: stars,
-  isNewBest: newBest,
-  previousBestMs: newBest ? 4300000 : 4000000,
-  firstClear: !newBest,
-);
+ClearedResult _result({required String name, required bool newBest, int stars = 3, String id = 'turtle'}) =>
+    ClearedResult(
+      layoutId: id,
+      layoutName: name,
+      chapterId: 'classics',
+      chapterName: 'Classics',
+      tileCount: 144,
+      isDaily: false,
+      stats: ClearStats(
+        elapsedMs: 4087000,
+        hintsUsed: 12,
+        shufflesUsed: 1,
+        rewardedShuffles: 0,
+        undos: 3,
+        longestStreak: 144,
+        tilesMatched: 144,
+        parMs: 360000,
+        stars: stars,
+      ),
+      stars: stars,
+      isNewBest: newBest,
+      previousBestMs: newBest ? 4300000 : 4000000,
+      firstClear: !newBest,
+    );
 
 void main() {
   setUpAll(loadJwFonts);
@@ -107,10 +118,30 @@ void main() {
         (PausedCard(time: '1:08:12', meta: l.gamePausedMeta('Butterfly Garden', l.chapterNameCreatures, 144)), false),
         (const NoMovesSheet(tilesLeft: 144, canUndo: true), true),
         (const ShuffleConfirmDialog(tilesLeft: 144, freeLeft: 2), false),
-        (RewardOfferSheet(title: l.gameRewardHintTitle, body: l.gameRewardHintBody, watch: watch, icon: JwIcons.hint), true),
-        (RewardOfferSheet(title: l.gameRewardShuffleTitle, body: l.gameRewardShuffleBody, watch: watch, icon: JwIcons.shuffle), true),
+        (
+          RewardOfferSheet(title: l.gameRewardHintTitle, body: l.gameRewardHintBody, watch: watch, icon: JwIcons.hint),
+          true,
+        ),
+        (
+          RewardOfferSheet(
+            title: l.gameRewardShuffleTitle,
+            body: l.gameRewardShuffleBody,
+            watch: watch,
+            icon: JwIcons.shuffle,
+          ),
+          true,
+        ),
         // With the quiet "Get Plus · no videos" link, and the Plus variant.
-        (RewardOfferSheet(title: l.gameRewardHintTitle, body: l.gameRewardHintBody, watch: watch, icon: JwIcons.hint, onGetPlus: () {}), true),
+        (
+          RewardOfferSheet(
+            title: l.gameRewardHintTitle,
+            body: l.gameRewardHintBody,
+            watch: watch,
+            icon: JwIcons.hint,
+            onGetPlus: () {},
+          ),
+          true,
+        ),
         (
           RewardOfferSheet(
             title: l.gameRewardShuffleTitle,
@@ -122,10 +153,18 @@ void main() {
           true,
         ),
         // Second chance (no moves left) and the Plus unlock wording.
-        (RewardOfferSheet(title: l.gameSecondChanceTitle, body: l.gameSecondChanceBody, watch: watch, icon: JwIcons.sparkle), true),
+        (
+          RewardOfferSheet(
+            title: l.gameSecondChanceTitle,
+            body: l.gameSecondChanceBody,
+            watch: watch,
+            icon: JwIcons.sparkle,
+          ),
+          true,
+        ),
         (const QuitDialog(), false),
       ];
-      for (final (modal, bottom) in modals) {
+      for (final (i, (modal, bottom)) in modals.indexed) {
         await pumpScreen(
           tester,
           initial: '/m',
@@ -136,14 +175,17 @@ void main() {
             '/m': (_) => Material(
               type: MaterialType.transparency,
               child: SafeArea(
-                child: bottom ? Align(alignment: Alignment.bottomCenter, child: modal) : Center(child: SingleChildScrollView(child: modal)),
+                child: bottom
+                    ? Align(alignment: Alignment.bottomCenter, child: modal)
+                    : Center(child: SingleChildScrollView(child: modal)),
               ),
             ),
           },
           overrides: const [],
         );
         await tester.pump();
-              expect(tester.takeException(), isNull);
+        expect(tester.takeException(), isNull);
+        if (_tabletShot(size, scale, locale)) await maybeShot(tester, 'modal_${i}_${brightness.name}', depth: 2);
       }
     });
 
@@ -199,13 +241,16 @@ void main() {
         // The whole beat sheet, then the Head start sheet on top.
         await _settle(tester, ClearedBeats.end + 1200);
         expect(find.text(l.clearedBoardTitle), findsOneWidget);
+        if (_tabletShot(size, scale, locale)) {
+          await maybeShot(tester, 'cleared_${r.layoutId}_${brightness.name}', depth: 2, settle: false);
+        }
         await tester.pumpWidget(const SizedBox());
         await tester.pump(const Duration(seconds: 6));
       }
     });
 
     testWidgets('onboarding fits ($name)', (tester) async {
-      final l = _configure(tester, scale, locale);
+      _configure(tester, scale, locale);
       await pumpScreen(
         tester,
         initial: '/onboarding',
@@ -223,7 +268,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('onboarding-next')));
         await tester.pumpAndSettle();
       }
-      expect(find.text(l.onboardingStepOf(3, 3)), findsOneWidget);
+      expect(find.textContaining('03 / 03'), findsOneWidget);
     });
 
     testWidgets('splash fits ($name)', (tester) async {
@@ -238,7 +283,9 @@ void main() {
           '/home': (_) => const Scaffold(body: Text('home')),
         },
         overrides: [
-          settingsRepositoryProvider.overrideWithValue(MemorySettingsRepository(const AppSettings(onboardingDone: true))),
+          settingsRepositoryProvider.overrideWithValue(
+            MemorySettingsRepository(const AppSettings(onboardingDone: true)),
+          ),
           analyticsProvider.overrideWithValue(RecordingAnalytics()),
         ],
       );

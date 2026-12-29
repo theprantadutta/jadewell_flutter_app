@@ -69,7 +69,10 @@ class _JwScrollFadeState extends State<JwScrollFade> {
     bottom: _below ? widget.bottom : 0,
     child: NotificationListener<ScrollMetricsNotification>(
       onNotification: (n) => n.depth == 0 && _onMetrics(n.metrics),
-      child: NotificationListener<ScrollNotification>(onNotification: (n) => n.depth == 0 && _onMetrics(n.metrics), child: widget.child),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) => n.depth == 0 && _onMetrics(n.metrics),
+        child: widget.child,
+      ),
     ),
   );
 }
@@ -85,7 +88,8 @@ class _FadeMask extends SingleChildRenderObjectWidget {
   RenderObject createRenderObject(BuildContext context) => _RenderFadeMask(top, topClear, bottom);
 
   @override
-  void updateRenderObject(BuildContext context, _RenderFadeMask renderObject) => renderObject.set(top, topClear, bottom);
+  void updateRenderObject(BuildContext context, _RenderFadeMask renderObject) =>
+      renderObject.set(top, topClear, bottom);
 }
 
 class _RenderFadeMask extends RenderProxyBox {

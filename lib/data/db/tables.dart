@@ -29,6 +29,9 @@ class SettingsTable extends Table {
   BoolColumn get dailyReminder => boolean().withDefault(const Constant(true))();
   BoolColumn get onboardingDone => boolean().withDefault(const Constant(false))();
 
+  /// Added in schema 5. Null follows the device.
+  TextColumn get language => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }

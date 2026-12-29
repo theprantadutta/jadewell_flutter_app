@@ -2,15 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../../theme/clay.dart';
 import '../../theme/jw_theme.dart';
 import '../../theme/jw_tokens.dart';
-import '../jw_logo_tile.dart';
 import '../reduce_motion.dart';
 
-/// Drives the light sweep of every [JwSkeletonBox] below it (MOTION_SPEC §4
-/// "Loading / skeleton": 1500 ms linear, looping). With reduce motion the
-/// boxes are static sunken blocks.
+/// Breathes every [JwSkeletonBox] below it.
+///
+/// Motion: one slow fade of the empty panels, 1 s each way, while content
+/// loads; nothing moves. Reduce motion: still panels.
 class JwSkeletonScope extends StatefulWidget {
   const JwSkeletonScope({super.key, required this.child, this.reduceMotion});
 
@@ -22,7 +21,11 @@ class JwSkeletonScope extends StatefulWidget {
 }
 
 class _JwSkeletonScopeState extends State<JwSkeletonScope> with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
+  late final AnimationController _ctrl = AnimationController(vsync: this, duration: const Duration(seconds: 1));
+  late final Animation<double> _opacity = Tween(
+    begin: 0.8,
+    end: 0.5,
+  ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
 
   @override
   void didChangeDependencies() {
@@ -37,11 +40,10 @@ class _JwSkeletonScopeState extends State<JwSkeletonScope> with SingleTickerProv
   }
 
   void _sync() {
-    final reduce = JwReduceMotion.of(context, widget.reduceMotion);
-    if (reduce) {
+    if (JwReduceMotion.of(context, widget.reduceMotion)) {
       _ctrl.stop();
     } else if (!_ctrl.isAnimating) {
-      unawaited(_ctrl.repeat());
+      unawaited(_ctrl.repeat(reverse: true));
     }
   }
 
@@ -52,81 +54,37 @@ class _JwSkeletonScopeState extends State<JwSkeletonScope> with SingleTickerProv
   }
 
   @override
-  Widget build(BuildContext context) {
-    final reduce = JwReduceMotion.of(context, widget.reduceMotion);
-    return _SkeletonSweep(sweep: reduce ? null : _ctrl, child: widget.child);
-  }
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: FadeTransition(
+      opacity: _opacity,
+      child: RepaintBoundary(child: widget.child),
+    ),
+  );
 }
 
-class _SkeletonSweep extends InheritedWidget {
-  const _SkeletonSweep({required this.sweep, required super.child});
-
-  final Animation<double>? sweep;
-
-  @override
-  bool updateShouldNotify(_SkeletonSweep oldWidget) => oldWidget.sweep != sweep;
-}
-
-/// A sunken clay placeholder block (e0) with the skeleton light sweep.
+/// An empty floating panel standing in for content.
 /// Pass [width] / [height] or let the parent size it.
 class JwSkeletonBox extends StatelessWidget {
-  const JwSkeletonBox({super.key, this.width, this.height, this.radius = 24});
+  const JwSkeletonBox({super.key, this.width, this.height, this.radius = JwRadius.xl});
 
   final double? width;
   final double? height;
   final double radius;
 
   @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    final sweep = context.dependOnInheritedWidgetOfExactType<_SkeletonSweep>()?.sweep;
-    Widget box = DecoratedBox(
-      decoration: jw.clay(ClayLevel.sunken, radius: radius),
-      child: SizedBox(width: width, height: height),
-    );
-    if (sweep != null) {
-      box = CustomPaint(
-        foregroundPainter: _SweepPainter(sweep, jw.isDark ? jw.highlight : jw.highlightSoft, radius),
-        child: box,
-      );
-    }
-    return ExcludeSemantics(child: RepaintBoundary(child: box));
-  }
-}
-
-class _SweepPainter extends CustomPainter {
-  _SweepPainter(this.t, this.color, this.radius) : super(repaint: t);
-
-  final Animation<double> t;
-  final Color color;
-  final double radius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    // A soft band 60% of the width travels from fully left to fully right.
-    final band = size.width * 0.6;
-    final x = -band + (size.width + band) * t.value;
-    final rect = Offset.zero & size;
-    final paint = Paint()
-      ..shader = LinearGradient(
-        colors: [color.withValues(alpha: 0), color, color.withValues(alpha: 0)],
-      ).createShader(Rect.fromLTWH(x, 0, band, size.height));
-    canvas
-      ..save()
-      ..clipRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)))
-      ..drawRect(Rect.fromLTWH(x, 0, band, size.height), paint)
-      ..restore();
-  }
-
-  @override
-  bool shouldRepaint(_SweepPainter old) => old.color != color || old.radius != radius || old.t != t;
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: context.jw.panelBox(radius: radius),
+    child: SizedBox(width: width, height: height),
+  );
 }
 
 /// Shows [skeleton] while [loading], following MOTION_SPEC §4: nothing at all
 /// for the first 120 ms (fast loads skip the skeleton), and once shown the
 /// skeleton stays for at least 300 ms. When content lands it is built with
 /// [builder]; wrap its parts in [JwFadeUp] for the staggered fade-up.
+///
+/// Motion: the content leads, rising as it arrives; the empty panels fade out
+/// under it (180 ms). Reduce motion: the same fade, with nothing rising.
 class JwSkeletonSwitcher extends StatefulWidget {
   const JwSkeletonSwitcher({super.key, required this.loading, required this.skeleton, required this.builder});
 
@@ -146,6 +104,7 @@ class _JwSkeletonSwitcherState extends State<JwSkeletonSwitcher> {
   DateTime? _shownAt;
   bool _showSkeleton = false;
   bool _holding = false;
+  static const _skeletonKey = ValueKey('skeleton');
 
   @override
   void initState() {
@@ -198,22 +157,55 @@ class _JwSkeletonSwitcherState extends State<JwSkeletonSwitcher> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.loading || _holding) {
-      return _showSkeleton ? widget.skeleton : const SizedBox.shrink();
-    }
-    return widget.builder(context);
+    final waiting = widget.loading || _holding;
+    final Widget child = waiting
+        ? (_showSkeleton
+              ? KeyedSubtree(key: _skeletonKey, child: widget.skeleton)
+              : const SizedBox.shrink(key: ValueKey('blank')))
+        : KeyedSubtree(key: const ValueKey('content'), child: widget.builder(context));
+    return AnimatedSwitcher(
+      duration: JwMotion.quick,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        fit: StackFit.passthrough,
+        children: [
+          for (final p in previous)
+            IgnorePointer(
+              key: p.key,
+              child: ExcludeSemantics(child: p),
+            ),
+          ?current,
+        ],
+      ),
+      transitionBuilder: (child, animation) =>
+          child.key == _skeletonKey ? FadeTransition(opacity: animation, child: child) : child,
+      child: child,
+    );
   }
 }
 
-/// Content fade-up: 14 pt rise + fade, 600 ms easeOutSoft, delayed
-/// [index] × 60 ms (MOTION_SPEC §4). Reduce motion: 150 ms fade, no travel.
+/// Content arriving: 14 pt rise + fade.
+///
+/// Motion: the first part leads and each [index] follows 50 ms later, driven
+/// by the page opening; it slows into place (400 ms). Screens open often, so
+/// it stays short. Reduce motion: 150 ms fade, no travel.
 class JwFadeUp extends StatefulWidget {
-  const JwFadeUp({super.key, required this.child, this.index = 0, this.enabled = true, this.reduceMotion});
+  const JwFadeUp({
+    super.key,
+    required this.child,
+    this.index = 0,
+    this.from = const Offset(0, 14),
+    this.enabled = true,
+    this.reduceMotion,
+  });
 
   final Widget child;
 
-  /// Stagger slot (60 ms each).
+  /// Stagger slot (50 ms each).
   final int index;
+
+  /// Where it travels from (a tab's page comes from the tab's side).
+  final Offset from;
 
   /// False shows [child] immediately (e.g. after the first show).
   final bool enabled;
@@ -232,8 +224,8 @@ class _JwFadeUpState extends State<JwFadeUp> with SingleTickerProviderStateMixin
     super.didChangeDependencies();
     if (_ctrl.value == 0 && !_ctrl.isAnimating && _delay == null) {
       final reduce = JwReduceMotion.of(context, widget.reduceMotion);
-      _ctrl.duration = reduce ? const Duration(milliseconds: 150) : JwMotion.slow;
-      final wait = reduce ? Duration.zero : Duration(milliseconds: 60 * widget.index.clamp(0, 10));
+      _ctrl.duration = reduce ? const Duration(milliseconds: 150) : const Duration(milliseconds: 400);
+      final wait = reduce ? Duration.zero : Duration(milliseconds: 50 * widget.index.clamp(0, 10));
       _delay = Timer(wait, () {
         if (mounted) unawaited(_ctrl.forward());
       });
@@ -257,84 +249,45 @@ class _JwFadeUpState extends State<JwFadeUp> with SingleTickerProviderStateMixin
         final t = reduce ? _ctrl.value : JwMotion.easeOutSoft.transform(_ctrl.value);
         return Opacity(
           opacity: t.clamp(0.0, 1.0),
-          child: Transform.translate(offset: Offset(0, reduce ? 0 : 14 * (1 - t)), child: child),
+          child: Transform.translate(offset: reduce ? Offset.zero : widget.from * (1 - t), child: child),
         );
       },
     );
   }
 }
 
-/// The layout-select skeleton of screen 18, in the real radii: the logo
-/// tile (shown for real), greeting and title bars, the daily hero (30), a
-/// section label, three chapter cards (22) and a 2-column card grid (26).
-class JwSkeletonHome extends StatelessWidget {
-  const JwSkeletonHome({super.key, this.columns = 2, this.semanticLabel});
+/// Stand-in panels in a column ([heights] top to bottom) while a page loads.
+class JwSkeletonPage extends StatelessWidget {
+  const JwSkeletonPage({
+    super.key,
+    this.heights = const [210, 58, 95, 95, 95],
+    this.padding = const EdgeInsets.fromLTRB(22, 24, 22, 24),
+    this.semanticLabel,
+  });
 
-  final int columns;
+  final List<double> heights;
+  final EdgeInsetsGeometry padding;
   final String? semanticLabel;
 
   @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: semanticLabel,
-      liveRegion: true,
-      child: JwSkeletonScope(
-        child: LayoutBuilder(
-          builder: (context, box) {
-            const gap = 14.0;
-            final cardW = (box.maxWidth - 32 - gap * (columns - 1)) / columns;
-            return SingleChildScrollView(
-              physics: const NeverScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Row(
-                    children: [
-                      JwLogoTile(size: 54),
-                      SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            JwSkeletonBox(width: 120, height: 14, radius: 7),
-                            SizedBox(height: 12),
-                            FractionallySizedBox(widthFactor: 0.85, child: JwSkeletonBox(height: 20, radius: 10)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
-                  const JwSkeletonBox(height: 172, radius: 30),
-                  const SizedBox(height: 30),
-                  const Align(alignment: AlignmentDirectional.centerStart, child: JwSkeletonBox(width: 160, height: 18, radius: 9)),
-                  const SizedBox(height: 14),
-                  const Row(
-                    children: [
-                      Expanded(child: JwSkeletonBox(height: 84, radius: 22)),
-                      SizedBox(width: 12),
-                      Expanded(child: JwSkeletonBox(height: 84, radius: 22)),
-                      SizedBox(width: 12),
-                      Expanded(child: JwSkeletonBox(height: 84, radius: 22)),
-                    ],
-                  ),
-                  const SizedBox(height: 30),
-                  const Align(alignment: AlignmentDirectional.centerStart, child: JwSkeletonBox(width: 120, height: 18, radius: 9)),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: gap,
-                    runSpacing: gap,
-                    children: [
-                      for (var i = 0; i < columns * 2; i++) JwSkeletonBox(width: cardW, height: 196, radius: 26),
-                    ],
-                  ),
-                ],
+  Widget build(BuildContext context) => Semantics(
+    label: semanticLabel,
+    liveRegion: true,
+    child: JwSkeletonScope(
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: padding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final h in heights)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 20),
+                child: JwSkeletonBox(height: h),
               ),
-            );
-          },
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }

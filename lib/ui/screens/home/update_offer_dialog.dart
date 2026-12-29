@@ -1,11 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../state/store_listing_controller.dart';
-import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../../theme/jw_tokens.dart';
 import '../../widgets/widgets.dart';
-import '../settings/screen_chrome.dart';
 
 /// "Update available" on Home: Update now / Later. Update now hands over to
 /// Play's full-screen update, which downloads, installs and reopens
@@ -20,7 +17,6 @@ Future<void> showUpdateOfferDialog(BuildContext context, AppUpdateController upd
     body: l.updateOfferBody,
     confirmLabel: l.updateOfferNow,
     cancelLabel: l.updateOfferLater,
-    leading: const IconBadge(icon: JwIcons.download, fill: JwFill.mint, size: 68),
   );
   if (accepted) {
     await updates.acceptOffer();

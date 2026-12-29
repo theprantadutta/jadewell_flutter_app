@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Scrollable, ScrollableState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jadewell_flutter_app/data/models/settings.dart';
 import 'package:jadewell_flutter_app/data/repositories/memory_repositories.dart';
@@ -51,34 +52,42 @@ void main() {
     NotificationService notifications = const NoOpNotifications(),
     SharedPreferences? prefs,
     TargetPlatform? storePlatform = TargetPlatform.android,
-  }) =>
-      pumpScreen(
-        tester,
-        const SettingsScreen(),
-        brightness: brightness,
-        size: size,
-        overrides: [
-          settingsRepositoryProvider.overrideWithValue(repo),
-          analyticsProvider.overrideWithValue(analytics),
-          audioProvider.overrideWithValue(audio),
-          hapticsProvider.overrideWithValue(haptics),
-          adServiceProvider.overrideWithValue(FakeAdService(adsRemoved: adsRemoved)),
-          purchaseServiceProvider.overrideWithValue(FakePurchaseService()), // store prices $0.99 / $2.99
-          sessionProvider.overrideWith(() => FakeSession(const BackendSession(identity: guestIdentity, user: testUser))),
-          appVersionProvider.overrideWith((ref) async => '1.0.0 (1)'),
-          displayServiceProvider.overrideWithValue(display),
-          storeListingProvider.overrideWithValue(store),
-          notificationServiceProvider.overrideWithValue(notifications),
-          if (prefs != null) sharedPreferencesProvider.overrideWithValue(prefs),
-          storePlatformProvider.overrideWithValue(storePlatform),
-        ],
-      );
+  }) => pumpScreen(
+    tester,
+    const SettingsScreen(),
+    brightness: brightness,
+    size: size,
+    overrides: [
+      settingsRepositoryProvider.overrideWithValue(repo),
+      analyticsProvider.overrideWithValue(analytics),
+      audioProvider.overrideWithValue(audio),
+      hapticsProvider.overrideWithValue(haptics),
+      adServiceProvider.overrideWithValue(FakeAdService(adsRemoved: adsRemoved)),
+      purchaseServiceProvider.overrideWithValue(FakePurchaseService()), // store prices $0.99 / $2.99
+      sessionProvider.overrideWith(() => FakeSession(const BackendSession(identity: guestIdentity, user: testUser))),
+      appVersionProvider.overrideWith((ref) async => '1.0.0 (1)'),
+      displayServiceProvider.overrideWithValue(display),
+      storeListingProvider.overrideWithValue(store),
+      notificationServiceProvider.overrideWithValue(notifications),
+      if (prefs != null) sharedPreferencesProvider.overrideWithValue(prefs),
+      storePlatformProvider.overrideWithValue(storePlatform),
+    ],
+  );
 
   Finder toggleFor(String label) => find.byWidgetPredicate((w) => w is JwToggle && w.semanticLabel == label);
 
   testWidgets('shows every row of the design plus Music and Sound effects', (tester) async {
     await pump(tester);
-    for (final text in ['Settings', 'FEEDBACK', 'Music', 'Sound effects', 'Haptics', 'DISPLAY', 'Theme', 'Show timer']) {
+    for (final text in [
+      'Settings',
+      'Feedback',
+      'Music',
+      'Sound effects',
+      'Haptics',
+      'Display',
+      'Theme',
+      'Show timer',
+    ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
     await tester.scrollUntilVisible(find.text('Reset progress'), 200);
@@ -86,7 +95,7 @@ void main() {
     expect(find.text('Guest'), findsOneWidget);
     expect(find.text(r'$0.99'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Ad privacy choices'), 200);
-    expect(find.text('LEGAL'), findsOneWidget);
+    expect(find.text('Legal'), findsOneWidget);
     expect(find.text('Ad privacy choices'), findsOneWidget);
   });
 
@@ -123,7 +132,9 @@ void main() {
     expect(find.text('High refresh rate'), findsNothing);
   });
 
-  testWidgets('daily reminder: switching on without permission opens the primer; Turn on asks the OS; off persists', (tester) async {
+  testWidgets('daily reminder: switching on without permission opens the primer; Turn on asks the OS; off persists', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final notifications = FakeNotifications();
@@ -142,18 +153,25 @@ void main() {
     expect(notifications.requests, 1);
     expect(tester.widget<JwToggle>(toggleFor('Daily reminder')).value, isTrue);
     expect((await repo.read()).dailyReminder, isTrue);
-    expect(
-      analytics.events.where((e) => e.$1 == 'reminder_prompt').single.$2,
-      {'result': 'accepted', 'source': 'settings', 'attempt': 1},
-    );
-    expect(analytics.events.where((e) => e.$1 == 'settings_changed').first.$2, {'setting': 'daily_reminder', 'setting_value': 1});
+    expect(analytics.events.where((e) => e.$1 == 'reminder_prompt').single.$2, {
+      'result': 'accepted',
+      'source': 'settings',
+      'attempt': 1,
+    });
+    expect(analytics.events.where((e) => e.$1 == 'settings_changed').first.$2, {
+      'setting': 'daily_reminder',
+      'setting_value': 1,
+    });
 
     tester.widget<JwToggle>(toggleFor('Daily reminder')).onChanged!(false);
     await tester.pump(const Duration(milliseconds: 100));
     expect((await repo.read()).dailyReminder, isFalse);
     expect(notifications.cancelled, isNotEmpty);
     expect(tester.widget<JwToggle>(toggleFor('Daily reminder')).value, isFalse);
-    expect(analytics.events.where((e) => e.$1 == 'settings_changed').last.$2, {'setting': 'daily_reminder', 'setting_value': 0});
+    expect(analytics.events.where((e) => e.$1 == 'settings_changed').last.$2, {
+      'setting': 'daily_reminder',
+      'setting_value': 0,
+    });
 
     // Allowed already: back on straight away, no primer.
     tester.widget<JwToggle>(toggleFor('Daily reminder')).onChanged!(true);
@@ -235,7 +253,11 @@ void main() {
     final link = Uri.https('play.google.com', '/store/apps/details', {'id': 'com.pranta.jadewell'});
 
     Future<void> tapShare(WidgetTester tester) async {
-      await pump(tester, store: FakeStore(const UpdateCheck(state: UpdateState.upToDate), shareLink: link), size: const Size(390, 1600));
+      await pump(
+        tester,
+        store: FakeStore(const UpdateCheck(state: UpdateState.upToDate), shareLink: link),
+        size: const Size(390, 1600),
+      );
       await tester.scrollUntilVisible(find.text('Share Jadewell'), 200);
       await tester.tap(find.text('Share Jadewell'));
       await tester.pump();
@@ -251,7 +273,10 @@ void main() {
       addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(shareChannel, null));
       await tapShare(tester);
       expect(shared, contains(link.toString()));
-      expect(analytics.events.where((e) => e.$1 == 'app_shared').single.$2, {'source': 'settings', 'result': 'unavailable'});
+      expect(analytics.events.where((e) => e.$1 == 'app_shared').single.$2, {
+        'source': 'settings',
+        'result': 'unavailable',
+      });
       expect(find.text('Link copied'), findsNothing);
     });
 
@@ -276,7 +301,11 @@ void main() {
   });
 
   testWidgets('support: no Share row without a store link', (tester) async {
-    await pump(tester, store: FakeStore(const UpdateCheck(state: UpdateState.upToDate)), size: const Size(390, 1600));
+    await pump(
+      tester,
+      store: FakeStore(const UpdateCheck(state: UpdateState.upToDate)),
+      size: const Size(390, 1600),
+    );
     expect(find.text('Share Jadewell'), findsNothing);
   });
 
@@ -339,16 +368,25 @@ void main() {
     await tester.pump();
     expect((await repo.read()).theme, ThemePreference.dark);
 
-    expect(
-      analytics.events.where((e) => e.$1 == AnalyticsEvents.settingsChanged).map((e) => e.$2['setting']),
-      ['music', 'sound_effects', 'haptics', 'show_timer', 'theme'],
-    );
+    expect(analytics.events.where((e) => e.$1 == AnalyticsEvents.settingsChanged).map((e) => e.$2['setting']), [
+      'music',
+      'sound_effects',
+      'haptics',
+      'show_timer',
+      'theme',
+    ]);
     // The name and the new value (1/0 for switches, the enum name otherwise).
+    expect(analytics.events.where((e) => e.$1 == AnalyticsEvents.settingsChanged).map((e) => e.$2['setting_value']), [
+      0,
+      0,
+      0,
+      0,
+      'dark',
+    ]);
     expect(
-      analytics.events.where((e) => e.$1 == AnalyticsEvents.settingsChanged).map((e) => e.$2['setting_value']),
-      [0, 0, 0, 0, 'dark'],
+      analytics.events.every((e) => e.$2.keys.toSet().containsAll({'setting', 'setting_value'}) && e.$2.length == 2),
+      isTrue,
     );
-    expect(analytics.events.every((e) => e.$2.keys.toSet().containsAll({'setting', 'setting_value'}) && e.$2.length == 2), isTrue);
   });
 
   testWidgets('tile face size opens a picker and persists the choice', (tester) async {
@@ -399,7 +437,13 @@ void main() {
       await tester.pumpAndSettle();
       await expectNoOverflow(tester);
       // The tile face size sheet (the overflow scan left the list scrolled).
-      await tester.ensureVisible(find.text(caseL10n(c).settingsTileSize, skipOffstage: false));
+      tester.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text(caseL10n(c).settingsTileSize),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text(caseL10n(c).settingsTileSize));
       await tester.pumpAndSettle();

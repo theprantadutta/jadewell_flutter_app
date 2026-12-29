@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,10 +8,8 @@ import '../../../platform/audio/audio_service.dart';
 import '../../../state/entitlement_providers.dart' show purchaseServiceProvider;
 import '../../../state/platform_providers.dart';
 import '../../../state/plus_trial.dart';
-import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../../theme/clay.dart';
-import '../../theme/jw_background.dart';
+import '../../theme/jw_tablet_scale.dart';
 import '../../theme/jw_theme.dart';
 import '../../theme/jw_tokens.dart';
 import '../../widgets/widgets.dart';
@@ -20,32 +17,26 @@ import '../legal/legal_screen.dart';
 import '../settings/screen_chrome.dart';
 import 'store_controller.dart';
 
-/// Remove ads & Plus (screen 16): two one-time purchases.
+/// Remove ads & Plus: two one-time purchases.
 ///
-/// Built to lead with value and keep the choice simple and honest: a calm
-/// payoff headline and three short benefits, then exactly two selectable
-/// cards (Plus pre-selected, "Best value"), each saying what it includes,
-/// with the store's own localized price. One high-contrast CTA at the
-/// bottom follows the selection; "Not now" and the × close it. "One-time
-/// purchase. No subscription, nothing renews.", Restore purchase, and the
-/// Terms, Privacy and Refund links are always on screen. No countdowns, no
-/// fake social proof, no pre-checked extras.
+/// Leads with the outcome and keeps the choice simple and honest: one calm
+/// headline, then exactly two selectable offers (Plus pre-selected, "Best
+/// value"), each saying what it includes, with the store's own localized
+/// price. One full-width button at the bottom follows the choice and repeats
+/// its price; "Not now" and back close it. "One-time purchase. No
+/// subscription, nothing renews.", Restore purchase, and the Terms, Privacy
+/// and Refund links are always there. No countdowns, no invented reviews, no
+/// made-up "was" prices.
 ///
 /// With no billing or neither product in the store yet, a calm "Not
-/// available yet" card replaces the choice. Owning Remove ads turns the
-/// Plus card into an upgrade; owning Plus shows a thank-you.
+/// available yet" note replaces the choice. Owning Remove ads turns Plus into
+/// an upgrade at its full store price; owning Plus shows a thank-you.
 class StoreScreen extends ConsumerStatefulWidget {
   const StoreScreen({super.key, this.source = 'direct'});
 
   /// Where the player came from (`iap_view` / `iap_dismiss` `source`):
   /// `settings`, `cleared`, `reward_sheet`, … `direct` when unknown.
   final String source;
-
-  /// Screen 16 blobs: yellow and pink below the hero.
-  static const blobs = [
-    PopBlob(JwFill.yellow, Offset(0.0, 0.7), 0.11),
-    PopBlob(JwFill.pink, Offset(1.0, 0.76), 0.1),
-  ];
 
   @override
   ConsumerState<StoreScreen> createState() => _StoreScreenState();
@@ -76,10 +67,12 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
     final last = _last;
     if (!_boughtHere && last != null && last.view != StoreView.thanks) {
       if (!_viewLogged) _logView(last);
-      unawaited(_analytics.log(AnalyticsEvents.iapDismiss, {
-        'source': widget.source,
-        'selected': _selectedOf(last) == null ? 'none' : ProductIds.stripPrefix(_selectedOf(last)!),
-      }));
+      unawaited(
+        _analytics.log(AnalyticsEvents.iapDismiss, {
+          'source': widget.source,
+          'selected': _selectedOf(last) == null ? 'none' : ProductIds.stripPrefix(_selectedOf(last)!),
+        }),
+      );
     }
     super.dispose();
   }
@@ -108,7 +101,7 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
     ref.read(audioProvider).play(Sfx.unlock);
     setState(() => _celebrations++);
     final l = AppLocalizations.of(context);
-    showJwToast(context, productId == ProductIds.plus ? l.storeThanksPlus : l.storeThanks, beadColor: context.jw.jade);
+    showJwToast(context, productId == ProductIds.plus ? l.storeThanksPlus : l.storeThanks, icon: JwIcons.check);
   }
 
   Future<void> _restore() async {
@@ -139,14 +132,12 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
     _boughtHere = true; // not a dismissal
     ref.read(hapticsProvider).success();
     ref.read(audioProvider).play(Sfx.unlock);
-    setState(() => _celebrations++);
-    showJwToast(context, AppLocalizations.of(context).plusTrialStarted, beadColor: context.jw.jade);
+    showJwToast(context, AppLocalizations.of(context).plusTrialStarted, icon: JwIcons.check);
   }
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final jw = context.jw;
     final store = ref.watch(storeControllerProvider);
     _last = store;
     final haptic = ref.watch(hapticsProvider).selection;
@@ -163,294 +154,124 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
     final trial = ref.watch(plusTrialProvider);
     final trialActive = ref.watch(plusTrialActiveProvider);
     final offersPlus = store.offer(ProductIds.plus) != null;
-    final canTrial = offersPlus &&
-        ref.read(plusTrialProvider.notifier).canStart(
-              ownsPlus: store.ownsPlus,
-              storeHasTrial: ref.read(purchaseServiceProvider).plusTrialAvailable,
-            );
-    final bottom = MediaQuery.viewPaddingOf(context).bottom;
-    final top = MediaQuery.viewPaddingOf(context).top;
+    final canTrial =
+        offersPlus &&
+        ref
+            .read(plusTrialProvider.notifier)
+            .canStart(ownsPlus: store.ownsPlus, storeHasTrial: ref.read(purchaseServiceProvider).plusTrialAvailable);
+    final thanks = store.view == StoreView.thanks;
 
-    final (title, subtitle) = switch (store.view) {
-      StoreView.thanks when store.ownsPlus => (l.storePlusOnTitle, l.storePlusOnSubtitle),
-      StoreView.thanks => (l.storePurchasedTitle, l.storePurchasedSubtitle),
-      _ => (l.storeTitle, l.storeSubtitle),
-    };
-
-    final body = <Widget>[
-      _Hero(
-        top: top,
-        title: title,
-        subtitle: subtitle,
-        celebrations: _celebrations,
-        onClose: _close,
-        onRestore: store.ownsPlus ? null : _restore,
-        restoreEnabled: !store.busy,
-        onHaptic: haptic,
-      ),
-      const SizedBox(height: 16),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-        child: switch (store.view) {
-          StoreView.thanks => _ThanksList(plus: store.ownsPlus),
-          _ => const _Benefits(),
-        },
-      ),
-      const SizedBox(height: 14),
-      if (store.view == StoreView.choose)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (i, offer) in store.offers.indexed) ...[
-                if (i > 0) const SizedBox(height: 12),
-                _OfferCard(
-                  offer: offer,
-                  selected: offer.id == selected,
-                  onHaptic: haptic,
-                  onTap: store.busy ? null : () => setState(() => _picked = offer.id),
-                ),
-              ],
-              if (trialActive && !store.ownsPlus) ...[
-                const SizedBox(height: 14),
-                _NoticeCard(
-                  title: l.plusTrialActiveTitle,
-                  body: l.plusTrialActiveBody(trial.daysLeft(DateTime.now().toUtc())),
-                  icon: JwIcons.sparkle,
-                  fill: JwFill.purple,
-                ),
-              ] else if (canTrial) ...[
-                const SizedBox(height: 14),
-                JwButton.secondary(
-                  key: const ValueKey('store-try-plus'),
-                  label: l.plusTrialButton,
-                  icon: JwIcons.sparkle,
-                  expand: true,
-                  onHaptic: haptic,
-                  onPressed: store.busy || _trialBusy ? null : () => unawaited(_startTrial()),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  l.plusTrialNote,
-                  textAlign: TextAlign.center,
-                  style: jw.text.caption.copyWith(fontSize: 13, fontWeight: FontWeight.w500),
-                ),
-              ],
-            ],
-          ),
-        )
-      else if (store.view == StoreView.notAvailable)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: _NoticeCard(title: l.storeNotAvailableTitle, body: l.storeNotAvailableBody, icon: JwIcons.info, fill: JwFill.sky),
-        ),
-      const SizedBox(height: 16),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: LegalLinks(docs: const [LegalDoc.terms, LegalDoc.privacy, LegalDoc.refund], onHaptic: haptic),
-      ),
-      const SizedBox(height: 12),
-    ];
-
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      // White status icons over the purple hero.
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        backgroundColor: jw.surface,
-        body: JwBackground(
-          blobs: StoreScreen.blobs,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: JwScrollFade(
-                  bottom: 24,
-                  child: SingleChildScrollView(
-                    // Up 40 pt: the hero's top corners bleed off the screen
-                    // (the 40 pt freed at the end pads the last link).
-                    child: Transform.translate(
-                      offset: const Offset(0, -40),
-                      child: JwContentBox(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body)),
-                    ),
-                  ),
-                ),
-              ),
-              JwContentBox(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + bottom),
-                  child: _BottomBar(
-                    store: store,
-                    selected: selected,
-                    onHaptic: haptic,
-                    onBuy: (id) => unawaited(ref.read(storeControllerProvider.notifier).buy(id)),
-                    onClose: _close,
-                  ),
-                ),
-              ),
-            ],
-          ),
+    return JwPage(
+      // Plus only names the page while it is there to buy or owned.
+      title: store.ownsPlus || store.view == StoreView.loading || store.offer(ProductIds.plus) != null
+          ? l.storePlusName
+          : l.storeRemoveAdsName,
+      backKey: const ValueKey('store-close'),
+      onBack: _close,
+      onHaptic: haptic,
+      decor: PondDecor.pageTop,
+      bottom: Padding(
+        padding: EdgeInsets.fromLTRB(22, 8, 22, 8 + MediaQuery.paddingOf(context).bottom),
+        child: _BottomBar(
+          store: store,
+          selected: selected,
+          onHaptic: haptic,
+          onBuy: (id) => unawaited(ref.read(storeControllerProvider.notifier).buy(id)),
+          onClose: _close,
         ),
       ),
-    );
-  }
-}
-
-/// Caps the content width on tablets (the cards read badly at 600+ wide).
-class JwContentBox extends StatelessWidget {
-  const JwContentBox({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: child),
-      );
-}
-
-/// The purple hero: × and Restore purchase on top, the mark, the headline.
-class _Hero extends StatelessWidget {
-  const _Hero({
-    required this.top,
-    required this.title,
-    required this.subtitle,
-    required this.celebrations,
-    required this.onClose,
-    required this.onRestore,
-    required this.restoreEnabled,
-    this.onHaptic,
-  });
-
-  final double top;
-  final String title;
-  final String subtitle;
-  final int celebrations;
-  final VoidCallback onClose;
-
-  /// Null hides Restore (Plus owned: nothing more to restore).
-  final VoidCallback? onRestore;
-  final bool restoreEnabled;
-  final VoidCallback? onHaptic;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final jw = context.jw;
-    final on = JwFill.purple.on;
-    final close = MaterialLocalizations.of(context).closeButtonTooltip;
-    // Full-bleed: the screen pulls the whole page up 40 pt, so the top
-    // corners sit above the screen edge.
-    return HeroCard(
-          radius: 40,
-          confetti: true,
-          confettiCount: 5,
-          confettiSeed: 1,
-          padding: EdgeInsets.fromLTRB(16, 40 + top + 12, 16, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  _HeroIconButton(semanticLabel: close, onHaptic: onHaptic, onPressed: onClose),
-                  const SizedBox(width: 12),
-                  if (onRestore != null)
-                    Expanded(
-                      child: _HeroTextButton(
-                        label: l.storeRestore,
-                        onHaptic: onHaptic,
-                        onPressed: restoreEnabled ? onRestore : null,
+      child: LayoutBuilder(
+        builder: (context, box) => JwScrollFade(
+          bottom: 24,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The koi give way to the offers on short screens.
+                Center(
+                  child: KoiScene(
+                    width: thanks && JwTabletScale.isTablet(context)
+                        ? 465
+                        : (box.maxHeight * (JwTabletScale.isTablet(context) ? 0.35 : 0.4)).clamp(130.0, 342.0),
+                  ),
+                ),
+                thanks
+                    ? _Thanks(plus: store.ownsPlus, celebrations: _celebrations)
+                    : JwPanel(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: JwTabletScale.isTablet(context)
+                                  // One line on a tablet, so the links below stay in view.
+                                  ? FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(l.storeTitle, maxLines: 1, style: context.jw.text.h1),
+                                    )
+                                  : Text(l.storeTitle, textAlign: TextAlign.center, style: context.jw.text.h1),
+                            ),
+                            const SizedBox(height: 10),
+                            JwNote(l.storeSubtitle),
+                            if (store.view == StoreView.notAvailable) ...[
+                              const SizedBox(height: 18),
+                              _Notice(
+                                title: l.storeNotAvailableTitle,
+                                body: l.storeNotAvailableBody,
+                                icon: JwIcons.info,
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
+                if (store.view == StoreView.choose)
+                  for (final offer in store.offers) ...[
+                    const SizedBox(height: 10),
+                    _Offer(
+                      offer: offer,
+                      selected: offer.id == selected,
+                      onHaptic: haptic,
+                      onTap: store.busy ? null : () => setState(() => _picked = offer.id),
                     ),
+                  ],
+                // The free trial: a quiet choice under the two offers.
+                if (trialActive && !store.ownsPlus) ...[
+                  const SizedBox(height: 10),
+                  _Notice(
+                    title: l.plusTrialActiveTitle,
+                    body: l.plusTrialActiveBody(trial.daysLeft(DateTime.now().toUtc())),
+                    icon: JwIcons.sparkle,
+                  ),
+                ] else if (canTrial && store.view == StoreView.choose) ...[
+                  const SizedBox(height: 14),
+                  JwButton.secondary(
+                    key: const ValueKey('store-try-plus'),
+                    label: l.plusTrialButton,
+                    icon: JwIcons.sparkle,
+                    expand: true,
+                    onHaptic: haptic,
+                    onPressed: store.busy || _trialBusy ? null : () => unawaited(_startTrial()),
+                  ),
+                  const SizedBox(height: 8),
+                  JwNote(l.plusTrialNote),
                 ],
-              ),
-              Center(child: _CelebratingHero(key: ValueKey(celebrations), celebrate: celebrations > 0)),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: jw.text.h1.copyWith(fontSize: 26, color: on),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: jw.text.body.copyWith(fontSize: 15.5, fontWeight: FontWeight.w600, color: on),
-              ),
-            ],
-          ),
-    );
-  }
-}
-
-/// The hero's close button: a translucent white circle with a white ×.
-class _HeroIconButton extends StatelessWidget {
-  const _HeroIconButton({required this.semanticLabel, required this.onPressed, this.onHaptic});
-
-  final String semanticLabel;
-  final VoidCallback onPressed;
-  final VoidCallback? onHaptic;
-
-  @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    final on = JwFill.purple.on;
-    final deco = jw.clay(ClayLevel.flat, color: on.withValues(alpha: 0.18));
-    return ClayPressable(
-      key: const ValueKey('store-close'),
-      decoration: deco,
-      pressedDecoration: jw.clay(ClayLevel.flat, color: on.withValues(alpha: 0.28)),
-      onTap: onPressed,
-      onHaptic: onHaptic,
-      semanticLabel: semanticLabel,
-      width: 46,
-      height: 46,
-      child: Center(child: JwIcon(JwIcons.x, size: 22, color: on)),
-    );
-  }
-}
-
-/// "Restore purchase" in white on the hero.
-class _HeroTextButton extends StatelessWidget {
-  const _HeroTextButton({required this.label, required this.onPressed, this.onHaptic});
-
-  final String label;
-  final VoidCallback? onPressed;
-  final VoidCallback? onHaptic;
-
-  @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    final on = JwFill.purple.on;
-    return Semantics(
-      button: true,
-      enabled: onPressed != null,
-      label: label,
-      excludeSemantics: true,
-      onTap: onPressed,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onTap: onPressed == null
-            ? null
-            : () {
-                onHaptic?.call();
-                onPressed!();
-              },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 46, minWidth: 64),
-          child: Align(
-            alignment: AlignmentDirectional.centerEnd,
-            widthFactor: 1,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: jw.text.button.copyWith(fontSize: 16, color: on.withValues(alpha: onPressed == null ? 0.6 : 1)),
-                ),
-              ),
+                const SizedBox(height: 8),
+                // Plus owned: nothing more to restore.
+                if (!store.ownsPlus)
+                  Center(
+                    child: JwLink(
+                      label: l.storeRestore,
+                      onPressed: store.busy
+                          ? null
+                          : () {
+                              haptic();
+                              unawaited(_restore());
+                            },
+                    ),
+                  ),
+                LegalLinks(docs: const [LegalDoc.terms, LegalDoc.privacy, LegalDoc.refund], onHaptic: haptic),
+              ],
             ),
           ),
         ),
@@ -459,100 +280,109 @@ class _HeroTextButton extends StatelessWidget {
   }
 }
 
-/// Three short benefits, icon first.
-class _Benefits extends StatelessWidget {
-  const _Benefits();
+/// What the player owns, with one bloom of the blossom after buying.
+///
+/// Motion: the blossom opens first, driven by the purchase landing, and
+/// settles past full size once (600 ms). Reduce motion: already open.
+class _Thanks extends StatelessWidget {
+  const _Thanks({required this.plus, required this.celebrations});
+
+  final bool plus;
+  final int celebrations;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _Benefit(icon: JwIcons.check, fill: JwFill.mint, text: l.storeBenefitNoAds),
-        _Benefit(icon: JwIcons.sparkle, fill: JwFill.yellow, text: l.storeBenefitRewarded),
-        _Benefit(icon: JwIcons.heart, fill: JwFill.pink, text: l.storeBenefitIndie),
-      ],
-    );
-  }
-}
-
-class _Benefit extends StatelessWidget {
-  const _Benefit({required this.icon, required this.fill, required this.text});
-
-  final String icon;
-  final JwFill fill;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
     final jw = context.jw;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-      child: Row(
+    final still = celebrations == 0 || JwReduceMotion.of(context);
+    return JwPanel(
+      child: Column(
         children: [
-          IconBadge(icon: icon, fill: fill, size: 30),
-          const SizedBox(width: 12),
-          Expanded(child: Text(text, style: jw.text.body.copyWith(fontSize: 15.5, fontWeight: FontWeight.w600))),
+          TweenAnimationBuilder<double>(
+            key: ValueKey(celebrations),
+            tween: Tween(begin: still ? 1 : 0.6, end: 1),
+            duration: JwMotion.slow,
+            curve: JwMotion.springSoft,
+            builder: (context, t, child) => Transform.scale(scale: t, child: child),
+            child: const KoiBloom(),
+          ),
+          const SizedBox(height: 12),
+          Semantics(
+            header: true,
+            child: Text(
+              plus ? l.storePlusOnTitle : l.storePurchasedTitle,
+              textAlign: TextAlign.center,
+              style: jw.text.brand,
+            ),
+          ),
+          const SizedBox(height: 10),
+          JwNote(plus ? l.storePlusOnSubtitle : l.storePurchasedSubtitle),
+          const SizedBox(height: 14),
+          _Included(l.storeIncludesNoAds),
+          if (plus) _Included(l.storeIncludesPerks),
         ],
       ),
     );
   }
 }
 
-/// What the player owns, after the thank-you headline.
-class _ThanksList extends StatelessWidget {
-  const _ThanksList({required this.plus});
+/// A ticked line of what a purchase includes.
+class _Included extends StatelessWidget {
+  const _Included(this.text);
 
-  final bool plus;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Center(child: _PurchasedChip(label: plus ? l.storePlusName : l.storeRemoveAdsName)),
-        const SizedBox(height: 14),
-        _Benefit(icon: JwIcons.check, fill: JwFill.mint, text: l.storeIncludesNoAds),
-        if (plus) _Benefit(icon: JwIcons.sparkle, fill: JwFill.yellow, text: l.storeIncludesPerks),
-      ],
+    final jw = context.jw;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: JwIcon(JwIcons.check, size: 16, color: jw.accent),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(text, style: jw.text.callout.copyWith(color: jw.textMuted)),
+          ),
+        ],
+      ),
     );
   }
 }
 
-/// One product as a selectable card: radio, name, badge, price, and what
-/// it includes.
-class _OfferCard extends StatelessWidget {
-  const _OfferCard({required this.offer, required this.selected, required this.onTap, this.onHaptic});
+/// One product as a selectable panel: name, badge, price and what it
+/// includes.
+///
+/// Motion: the ring fills first (180 ms) and the tick is drawn into it
+/// (280 ms) as the button below takes the new price. Reduce motion: they
+/// switch at once.
+class _Offer extends StatelessWidget {
+  const _Offer({required this.offer, required this.selected, required this.onTap, this.onHaptic});
 
   final StoreOffer offer;
   final bool selected;
   final VoidCallback? onTap;
   final VoidCallback? onHaptic;
 
-  static const double _radius = 24;
-  static const double _ring = 2.5;
-
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final jw = context.jw;
-    final reduce = JwReduceMotion.of(context);
-    final duration = reduce ? Duration.zero : JwMotion.quick;
+    final duration = JwReduceMotion.of(context) ? Duration.zero : JwMotion.quick;
     final name = offer.isPlus ? l.storePlusName : l.storeRemoveAdsName;
-    final (String? badge, JwFill badgeFill) = offer.pending
-        ? (l.storePendingTitle, JwFill.sky)
+    final badge = offer.pending
+        ? l.storePendingTitle
         : offer.upgrade
-            ? (l.storeUpgradeBadge, JwFill.mint)
-            : offer.isPlus
-                ? (l.storeBestValue, JwFill.yellow)
-                : (null, JwFill.yellow);
+        ? l.storeUpgradeBadge
+        : offer.isPlus
+        ? l.storeBestValue
+        : null;
     final includes = offer.isPlus
-        ? [
-            if (offer.upgrade) l.storeIncludesRemoveAds else l.storeIncludesNoAds,
-            l.storeIncludesPerks,
-          ]
+        ? [if (offer.upgrade) l.storeIncludesRemoveAds else l.storeIncludesNoAds, l.storeIncludesPerks]
         : [l.storeIncludesNoAds, l.storeIncludesVideos];
 
     return Semantics(
@@ -572,106 +402,53 @@ class _OfferCard extends StatelessWidget {
                 onTap!();
               },
         child: DecoratedBox(
-          decoration: jw.clay(selected ? ClayLevel.raised : ClayLevel.chip, radius: _radius),
+          decoration: jw.panelBox(),
           child: AnimatedContainer(
             duration: duration,
             curve: JwMotion.standard,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(_radius),
-              border: Border.all(color: selected ? jw.tileSelected : JwBase.transparent, width: _ring),
+              borderRadius: BorderRadius.circular(JwRadius.xl),
+              border: Border.all(color: selected ? jw.accent : JwBase.transparent, width: 2),
             ),
-            padding: const EdgeInsetsDirectional.fromSTEB(14, 14, 16, 14),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    _Radio(selected: selected, duration: duration),
+                    AnimatedContainer(
+                      duration: duration,
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: selected ? jw.accent : JwBase.transparent,
+                        border: Border.all(color: selected ? jw.accent : jw.textMuted, width: 2),
+                      ),
+                      child: Center(
+                        child: JwDrawnCheck(on: selected, size: 13, color: jw.onAccent),
+                      ),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(name, style: jw.text.h3.copyWith(fontSize: 18)),
-                          if (badge != null) _Badge(label: badge, fill: badgeFill),
+                          Text(name, style: jw.text.title),
+                          if (badge != null) Text(badge, style: jw.text.callout.copyWith(color: jw.accent)),
                         ],
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Text(
-                      offer.product.price,
-                      style: jw.text.numM.copyWith(fontSize: 19, fontWeight: FontWeight.w700, color: jw.textPrimary),
-                    ),
+                    Text(offer.product.price, style: jw.text.numL.copyWith(fontSize: 20)),
                   ],
                 ),
-                const SizedBox(height: 10),
-                for (final line in includes)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(start: 2, top: 4),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: JwIcon(JwIcons.check, size: 16, color: jw.jade, strokeWidth: JwIcon.badgeStroke),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(line, style: jw.text.body.copyWith(fontSize: 14.5, color: jw.textMuted)),
-                        ),
-                      ],
-                    ),
-                  ),
+                const SizedBox(height: 4),
+                for (final line in includes) _Included(line),
               ],
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _Radio extends StatelessWidget {
-  const _Radio({required this.selected, required this.duration});
-
-  final bool selected;
-  final Duration duration;
-
-  @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    return AnimatedContainer(
-      duration: duration,
-      width: 24,
-      height: 24,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: selected ? jw.accent : JwBase.transparent,
-        border: Border.all(color: selected ? jw.accent : jw.textMuted, width: 2),
-      ),
-      child: selected ? Center(child: JwIcon(JwIcons.check, size: 14, color: jw.onAccent, strokeWidth: JwIcon.badgeStroke)) : null,
-    );
-  }
-}
-
-/// "Best value" / "Upgrade" / "Payment pending" pill.
-class _Badge extends StatelessWidget {
-  const _Badge({required this.label, required this.fill});
-
-  final String label;
-  final JwFill fill;
-
-  @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    return DecoratedBox(
-      decoration: jw.fillFlat(fill, radius: 12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-        child: Text(label, style: jw.text.caption.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: fill.on)),
       ),
     );
   }
@@ -706,10 +483,44 @@ class _BottomBar extends StatelessWidget {
       onHaptic: onHaptic,
       onPressed: onClose,
     );
-    final footnote = Text(
-      l.storeFootnote,
-      textAlign: TextAlign.center,
-      style: jw.text.caption.copyWith(fontSize: 13, fontWeight: FontWeight.w500),
+    Widget cta({required String label, bool busy = false, VoidCallback? onPressed, String? semanticLabel}) =>
+        JwButton.primary(
+          key: const ValueKey('store-cta'),
+          label: label,
+          expand: true,
+          busy: busy,
+          semanticLabel: semanticLabel,
+          onHaptic: onHaptic,
+          onPressed: onPressed,
+        );
+    Widget stack(Widget action, {String? error}) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        JwReveal(
+          child: error == null
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error,
+                      textAlign: TextAlign.center,
+                      style: jw.text.callout.copyWith(color: jw.danger),
+                    ),
+                  ),
+                ),
+        ),
+        action,
+        const SizedBox(height: 8),
+        Text(
+          l.storeFootnote,
+          textAlign: TextAlign.center,
+          style: jw.text.caption.copyWith(color: jw.textMuted),
+        ),
+        notNow,
+      ],
     );
 
     switch (store.view) {
@@ -718,16 +529,7 @@ class _BottomBar extends StatelessWidget {
       case StoreView.notAvailable:
         return notNow;
       case StoreView.loading:
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _PriceButton(label: l.storeGetPlus, busyLabel: l.storeLoadingPrice, busy: true, onPressed: () {}),
-            const SizedBox(height: 8),
-            footnote,
-            notNow,
-          ],
-        );
+        return stack(cta(label: l.storeLoadingPrice, busy: true));
       case StoreView.choose:
         break;
     }
@@ -735,233 +537,40 @@ class _BottomBar extends StatelessWidget {
     final id = selected!;
     final offer = store.offer(id)!;
     final label = offer.isPlus ? l.storeGetPlus : l.storeBuy;
-    final error = store.errorProductId == id && store.purchasingId == null && store.verifyingId == null;
-    final Widget action;
-    if (store.verifyingId == id) {
-      action = _PriceButton(label: l.storeVerifying, busy: true, onPressed: () {});
-    } else if (store.purchasingId == id) {
-      action = _PriceButton(label: label, price: offer.product.price, busy: true, onPressed: () {});
-    } else if (offer.pending) {
-      action = _NoticeCard(title: l.storePendingTitle, body: l.storePendingBody, icon: JwIcons.clock, fill: JwFill.yellow);
-    } else {
-      action = _PriceButton(
-        label: error ? l.storeRetry : label,
-        price: offer.product.price,
-        // Another product's sheet is up: wait for it.
-        enabled: !store.busy,
-        onHaptic: onHaptic,
-        onPressed: () => onBuy(id),
-      );
+    final price = offer.product.price;
+    if (store.verifyingId == id) return stack(cta(label: l.storeVerifying, busy: true));
+    if (store.purchasingId == id) return stack(cta(label: label, busy: true));
+    if (offer.pending) {
+      return stack(_Notice(title: l.storePendingTitle, body: l.storePendingBody, icon: JwIcons.clock));
     }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (error) ...[
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              l.storeErrorBody,
-              textAlign: TextAlign.center,
-              style: jw.text.body.copyWith(fontSize: 14.5, color: jw.danger),
-            ),
-          ),
-          const SizedBox(height: 8),
-        ],
-        action,
-        const SizedBox(height: 8),
-        footnote,
-        notNow,
-      ],
-    );
-  }
-}
-
-/// Mint "✓ Remove ads" / "✓ Jadewell Plus" chip (mint = success).
-class _PurchasedChip extends StatelessWidget {
-  const _PurchasedChip({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    const fill = JwFill.mint;
-    return Semantics(
-      label: label,
-      excludeSemantics: true,
-      child: DecoratedBox(
-        decoration: jw.fillFlat(fill, radius: 22, extraShadows: jw.clay(ClayLevel.chip).resolvedShadows.where((s) => !s.inset).toList()),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                JwIcon(JwIcons.check, size: 18, color: fill.on, strokeWidth: JwIcon.badgeStroke),
-                const SizedBox(width: 8),
-                Flexible(child: Text(label, style: jw.text.button.copyWith(fontSize: 16, color: fill.on))),
-              ],
-            ),
-          ),
-        ),
+    final error = store.errorProductId == id && store.purchasingId == null && store.verifyingId == null;
+    final action = error ? l.storeRetry : label;
+    return stack(
+      cta(
+        label: '$action · $price',
+        semanticLabel: '$action, $price',
+        // Another product's sheet is up: wait for it.
+        onPressed: store.busy ? null : () => onBuy(id),
       ),
+      error: error ? l.storeErrorBody : null,
     );
   }
 }
 
-/// A quiet sunken card: "Not available yet", "Payment pending".
-class _NoticeCard extends StatelessWidget {
-  const _NoticeCard({required this.title, required this.body, required this.icon, required this.fill});
+/// A quiet note: "Not available yet", "Payment pending".
+class _Notice extends StatelessWidget {
+  const _Notice({required this.title, required this.body, required this.icon});
 
   final String title;
   final String body;
   final String icon;
-  final JwFill fill;
 
   @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: DecoratedBox(
-        decoration: jw.clay(ClayLevel.sunken, radius: 24),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Transform.translate(offset: const Offset(0, -1.5), child: IconBadge(icon: icon, fill: fill, size: 30)),
-                  const SizedBox(width: 10),
-                  Flexible(
-                    child: Text(title, style: jw.text.h3.copyWith(fontSize: 18), textAlign: TextAlign.center),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                body,
-                textAlign: TextAlign.center,
-                style: jw.text.body.copyWith(fontSize: 15, color: jw.textMuted),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// "Get Plus · $2.99" with the price in mono; a spinner while busy. The
-/// screen's one primary action (64 pt purple, white text).
-class _PriceButton extends StatelessWidget {
-  const _PriceButton({
-    required this.label,
-    required this.onPressed,
-    this.price,
-    this.busy = false,
-    this.enabled = true,
-    this.busyLabel,
-    this.onHaptic,
-  });
-
-  final String label;
-  final String? price;
-  final VoidCallback onPressed;
-  final bool busy;
-  final bool enabled;
-
-  /// Semantic label while busy (e.g. "Checking the store").
-  final String? busyLabel;
-  final VoidCallback? onHaptic;
-
-  @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    final fg = JwFill.purple.on;
-    final textStyle = jw.text.button.copyWith(color: fg, fontSize: 17.5);
-    final spinner = SizedBox.square(
-      dimension: 20,
-      child: CircularProgressIndicator(strokeWidth: 2.4, color: fg),
-    );
-    final price = this.price;
-    return FillPressable(
-      key: const ValueKey('store-cta'),
-      fill: JwFill.purple,
-      radius: 32,
-      onTap: busy || !enabled ? null : onPressed,
-      onHaptic: onHaptic,
-      semanticLabel: busy ? (busyLabel ?? label) : (price == null ? label : '$label, $price'),
-      dimWhenDisabled: !busy,
-      height: 64,
-      width: double.infinity,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                if (busy && price == null && busyLabel != null)
-                  spinner
-                else ...[
-                  Text(label, style: textStyle),
-                  if (busy) ...[
-                    const SizedBox(width: 12),
-                    spinner,
-                  ] else if (price != null) ...[
-                    Text(' · ', style: textStyle),
-                    Text(price, style: jw.text.numM.copyWith(color: fg, fontSize: 20, fontWeight: FontWeight.w700)),
-                  ],
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The hero, with a one-shot bounce when [celebrate] (fresh purchase).
-class _CelebratingHero extends StatelessWidget {
-  const _CelebratingHero({super.key, this.celebrate = false});
-
-  final bool celebrate;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!celebrate || JwReduceMotion.of(context)) return const _StoreMark();
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 700),
-      curve: Curves.easeOutBack,
-      builder: (context, t, child) => Transform.scale(scale: 0.85 + 0.15 * t, child: child),
-      child: const _StoreMark(),
-    );
-  }
-}
-
-/// The hero mark: the tiles-only logo (two white tiles with mint beads)
-/// floating on the purple hero.
-class _StoreMark extends StatelessWidget {
-  const _StoreMark();
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-        child: Image.asset(
-          'assets/brand/mark_tiles_only_512.png',
-          width: 72,
-          height: 72,
-          filterQuality: FilterQuality.medium,
-          cacheWidth: 216,
-        ),
-      );
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    liveRegion: true,
+    child: JwListGroup(
+      children: [JwListRow(icon: icon, title: title, subtitle: body)],
+    ),
+  );
 }

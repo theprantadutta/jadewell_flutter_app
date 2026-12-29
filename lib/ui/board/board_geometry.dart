@@ -7,9 +7,9 @@ import '../theme/jw_tokens.dart';
 import 'tile/tile_widget.dart';
 
 /// Tile positions of a layout at 1× (DESIGN_SYSTEM §4 and §8): footprint
-/// 32 × 39, a tile on layer z drawn 6 pt higher per layer, no horizontal
-/// offset. The content box is `cols × 32 + edge` by
-/// `rows × 39 + layers × 6 + edge`.
+/// 32 × 39, a tile on layer z drawn 4 pt higher and 2 pt further left per layer.
+/// The content box is `cols × 32 + layers × 2` by
+/// `rows × 39 + layers × 4 + edge`.
 @immutable
 class BoardGeometry {
   const BoardGeometry._(this.origins, this.size, this.maxZ);
@@ -27,13 +27,13 @@ class BoardGeometry {
     final cols = (maxX - minX) / 2 + 1;
     final rows = (maxY - minY) / 2 + 1;
     final size = Size(
-      cols * JwTile.footprint.width + JwTile.edge,
+      cols * JwTile.footprint.width + maxZ * JwTile.layerShift,
       rows * JwTile.footprint.height + maxZ * JwTile.layerStep + JwTile.edge,
     );
     final origins = [
       for (final p in layout.positions)
         Offset(
-          (p.x - minX) * JwTile.footprint.width / 2 + JwTile.edge / 2,
+          (p.x - minX) * JwTile.footprint.width / 2 + (maxZ - p.z) * JwTile.layerShift,
           (p.y - minY) * JwTile.footprint.height / 2 + (maxZ - p.z) * JwTile.layerStep,
         ),
     ];
@@ -83,16 +83,13 @@ class BoardFit {
   }
 
   static const double minScale = 0.8;
+
   /// Phone cap. Was 1.25×; raised so small boards (the 16-tile first board,
   /// Sprout) and boards with spare room get big, readable tiles.
   static const double maxScale = 1.6;
 
-  /// Upper bound on tablets (shortest screen side >= [tabletBreakpoint]).
+  /// Upper bound on tablets (`JwTabletScale.isTablet`).
   static const double tabletMaxScale = 2.2;
-
-  /// Android's tablet line (sw600dp): small tablets such as the 8.7" Tab A9
-  /// (~600 dp) count too. Largest phones are ~440 pt.
-  static const double tabletBreakpoint = 600;
 
   /// Pinch-zoom limit, as an absolute scale.
   static const double maxZoom = 2;

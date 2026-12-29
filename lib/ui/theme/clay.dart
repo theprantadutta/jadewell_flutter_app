@@ -6,7 +6,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
-import 'jw_palette.dart';
 import 'jw_raster_cache.dart';
 import 'jw_tokens.dart';
 
@@ -17,17 +16,9 @@ import 'jw_tokens.dart';
 /// its corner radius) exactly like CSS.
 @immutable
 class ClayShadow {
-  const ClayShadow(
-    this.dx,
-    this.dy,
-    this.blur,
-    this.spread,
-    this.color, {
-    this.inset = false,
-  });
+  const ClayShadow(this.dx, this.dy, this.blur, this.spread, this.color, {this.inset = false});
 
-  const ClayShadow.inset(this.dx, this.dy, this.blur, this.spread, this.color)
-    : inset = true;
+  const ClayShadow.inset(this.dx, this.dy, this.blur, this.spread, this.color) : inset = true;
 
   final double dx;
   final double dy;
@@ -55,148 +46,82 @@ class ClayShadow {
   int get hashCode => Object.hash(dx, dy, blur, spread, color, inset);
 
   @override
-  String toString() =>
-      'ClayShadow(${inset ? 'inset ' : ''}$dx $dy $blur $spread $color)';
+  String toString() => 'ClayShadow(${inset ? 'inset ' : ''}$dx $dy $blur $spread $color)';
 }
 
-/// The elevation levels of DESIGN_SYSTEM.md §5.
+/// The kinds of surface in the pond.
 enum ClayLevel {
-  /// No shadows at all; a plain clay fill.
+  /// A plain fill, no border or shadow.
   flat,
 
-  /// e0 · sunken: plates, tracks, toggle off, skeletons, locked cards.
+  /// Text fields and quiet wells: a panel with a visible outline.
   sunken,
 
-  /// e1 · chip: chips, segmented pill, avatars, knobs.
+  /// Small floating pills (counters, chips): a panel without a shadow.
   chip,
 
-  /// e2 · raised: cards, secondary buttons, pills, tray, list groups.
+  /// Floating panels: cards, list groups, round buttons.
   raised,
 
-  /// e3 · floating: sheets, dialogs, toasts.
+  /// Dialogs and toasts: opaque, with a deeper shadow.
   floating,
 
-  /// Any raised element while pressed.
-  pressed,
-
-  /// Primary buttons: the purple fill (gradient, inner highlight and shade,
-  /// 5 pt solid base edge, same-hue glow). With a custom colour the edge and
-  /// glow derive from it.
-  primary,
-
-  /// [primary] while pressed: base edge and glow gone, a dark inset added.
-  /// `copyWith(level: ClayLevel.pressed)` on a primary decoration yields
-  /// this level.
-  primaryPressed,
-
-  /// Playable tile (4 pt edge).
+  /// A free tile.
   tile,
 
-  /// Blocked tile (3 pt edge).
+  /// A blocked tile.
   tileBlocked,
 
-  /// Selected tile: tile with the lifted shadow and the 2.5 pt ring.
+  /// A hinted tile.
+  tileHot,
+
+  /// A selected tile: hot, with a heavier outline and lifted off the board.
   tileLifted;
 
   /// The default fill for this level.
   Color fill(JwColors c) => switch (this) {
-    ClayLevel.sunken => c.surfaceSunken,
-    ClayLevel.primary || ClayLevel.primaryPressed => JwFill.purple.mid,
-    ClayLevel.tile || ClayLevel.tileLifted => c.tileFace,
+    ClayLevel.flat || ClayLevel.chip || ClayLevel.raised => c.panel,
+    ClayLevel.sunken => c.field,
+    ClayLevel.floating => c.sheet,
+    ClayLevel.tile => c.tileFace,
     ClayLevel.tileBlocked => c.tileBlocked,
-    _ => c.surfaceRaised,
+    ClayLevel.tileHot || ClayLevel.tileLifted => c.tileHot,
   };
 
-  /// Resolved shadow stack, listed top-most first (CSS order). [tint]
-  /// recolours the [primary] edge and glow for a non-purple fill.
-  List<ClayShadow> shadows(JwColors c, {Color? tint}) => switch (this) {
+  static ClayShadow _line(Color color, [double width = 1]) => ClayShadow.inset(0, 0, 0, width, color);
+
+  /// Resolved shadow stack, listed top-most first (CSS order).
+  List<ClayShadow> shadows(JwColors c) => switch (this) {
     ClayLevel.flat => const [],
-    ClayLevel.sunken => [
-      ClayShadow.inset(3, 3, 7, 0, c.inner),
-      ClayShadow.inset(-3, -3, 6, 0, c.highlight),
-    ],
-    ClayLevel.chip => [
-      ClayShadow.inset(1.5, 1.5, 3, 0, c.highlight),
-      ClayShadow.inset(-2, -2, 4, 0, c.inner),
-      ClayShadow(0, 6, 12, -6, c.shadow),
-    ],
-    ClayLevel.raised => [
-      ClayShadow.inset(2, 2, 4, 0, c.highlight),
-      ClayShadow.inset(-3, -4, 7, 0, c.inner),
-      ClayShadow(0, 12, 24, -10, c.shadow),
-      ClayShadow(0, 3, 6, -2, c.shadow),
-    ],
-    ClayLevel.floating => [
-      ClayShadow.inset(3, 3, 5, 0, c.highlight),
-      ClayShadow.inset(-5, -6, 10, 0, c.inner),
-      ClayShadow(0, 28, 40, -14, c.shadow),
-      ClayShadow(0, 6, 12, -4, c.shadow),
-    ],
-    ClayLevel.pressed => [
-      ClayShadow.inset(3, 4, 8, 0, c.inner),
-      ClayShadow.inset(-2, -2, 5, 0, c.highlightSoft),
-    ],
-    ClayLevel.primary => _primary(c, tint),
-    ClayLevel.primaryPressed => [
-      ..._fillInsets(c),
-      ClayShadow.inset(2, 3, 6, 0, JwBase.black.withValues(alpha: 0.12)),
-    ],
+    ClayLevel.sunken => [_line(c.fieldBorder)],
+    ClayLevel.chip => [_line(c.panelBorder)],
+    ClayLevel.raised => [_line(c.panelBorder), ClayShadow(0, 6, 20, 0, c.panelShadow)],
+    ClayLevel.floating => [_line(c.panelBorder), ClayShadow(0, 14, 34, -8, c.shadow)],
     ClayLevel.tile => [
-      ClayShadow.inset(1.5, 1.5, 2, 0, c.highlight),
-      ClayShadow.inset(-2, -2.5, 3, 0, c.inner),
+      _line(c.tileStroke, 0.8),
       ClayShadow(0, JwTile.edge, 0, 0, c.tileEdge),
-      ClayShadow(0, 9, 12, -3, c.shadow),
+      ClayShadow(0, JwTile.edge + 5, 5, 0, c.shadow),
     ],
     ClayLevel.tileBlocked => [
-      ClayShadow.inset(1, 1, 1, 0, c.highlightSoft),
-      ClayShadow.inset(-1, -1.5, 2, 0, c.inner),
-      ClayShadow(0, 3, 0, 0, c.tileBlockedEdge),
-      ClayShadow(0, 4, 6, -3, c.shadow),
+      _line(c.tileBlockedStroke, 0.8),
+      ClayShadow(0, JwTile.edge, 0, 0, c.tileBlockedEdge),
+      ClayShadow(0, JwTile.edge + 5, 5, 0, c.shadow),
+    ],
+    ClayLevel.tileHot => [
+      _line(c.tileHotStroke),
+      ClayShadow(0, JwTile.edge, 0, 0, c.tileHotEdge),
+      ClayShadow(0, JwTile.edge + 5, 6, 0, c.shadow),
     ],
     ClayLevel.tileLifted => [
-      ClayShadow.inset(1.5, 1.5, 2, 0, c.highlight),
-      ClayShadow.inset(-2, -2.5, 3, 0, c.inner),
-      ClayShadow(0, JwTile.edge, 0, 0, c.tileEdge),
-      ...tileRing(c.tileSelected),
-      ClayShadow(0, 18, 18, -5, c.shadow),
-      tileGlow(c.tileSelected, identical(c, JwColors.dark) ? 0.55 : 0.5),
+      _line(c.tileHotStroke, 2),
+      ClayShadow(0, JwTile.edge, 0, 0, c.tileHotEdge),
+      ClayShadow(0, 14, 12, -2, c.shadow),
+      ClayShadow(0, 8, 8, -2, c.shadow),
     ],
   };
-
-  /// A 2.5 pt ring around a tile's face and its 4 pt edge (selected,
-  /// hinted).
-  static List<ClayShadow> tileRing(Color color, {double width = JwTile.selectedRing, double edge = JwTile.edge}) => [
-    ClayShadow(0, 0, 0, width, color),
-    ClayShadow(0, edge, 0, width, color),
-  ];
-
-  /// A soft same-hue glow under a ringed tile.
-  static ClayShadow tileGlow(Color color, double alpha) => ClayShadow(0, 4, 18, 3, color.withValues(alpha: alpha));
-
-  static JwFills _strengths(JwColors c) => identical(c, JwColors.dark) ? JwFills.dark : JwFills.light;
-
-  /// The fill recipe's inner highlight and shade for theme [c].
-  static List<ClayShadow> _fillInsets(JwColors c) {
-    final f = _strengths(c);
-    return [
-      ClayShadow.inset(2, 3, 6, 0, JwBase.white.withValues(alpha: f.highlightAlpha)),
-      ClayShadow.inset(-3, -5, 10, 0, JwBase.black.withValues(alpha: f.shadeAlpha)),
-    ];
-  }
-
-  static List<ClayShadow> _primary(JwColors c, Color? tint) {
-    final f = _strengths(c);
-    final edge = tint == null ? JwFill.purple.edge : JwFaceInks.darken(tint, 0.2);
-    final glow = tint ?? JwFill.purple.glow;
-    return [
-      ..._fillInsets(c),
-      ClayShadow(0, JwFills.cardEdge, 0, 0, edge),
-      ClayShadow(0, 16, f.glowBlur, -10, glow.withValues(alpha: f.glowAlpha)),
-    ];
-  }
 }
 
-/// A soft-clay [Decoration]: outer shadows (blurred with `MaskFilter.blur`),
+/// A floating-surface [Decoration]: outer shadows (blurred with `MaskFilter.blur`),
 /// a fill, then inset shadows drawn as blurred inverse paths clipped to the
 /// rounded rect. Rendered pictures are cached per (size, radius, fill,
 /// shadows) in an LRU-bounded [ClayPictureCache], so identical surfaces (every
@@ -231,15 +156,10 @@ class ClayDecoration extends Decoration {
 
   Color get resolvedFill => color ?? level.fill(colors);
 
-  /// [gradient], or the purple fill gradient for an untinted primary.
-  Gradient? get resolvedGradient =>
-      gradient ??
-      ((level == ClayLevel.primary || level == ClayLevel.primaryPressed) && color == null
-          ? JwFills.gradient(JwFill.purple)
-          : null);
+  Gradient? get resolvedGradient => gradient;
 
   List<ClayShadow> get resolvedShadows {
-    final own = level.shadows(colors, tint: color);
+    final own = level.shadows(colors);
     return extraShadows.isEmpty ? own : [...own, ...extraShadows];
   }
 
@@ -251,7 +171,7 @@ class ClayDecoration extends Decoration {
     double? radius,
     List<ClayShadow>? extraShadows,
   }) => ClayDecoration(
-    level: level == ClayLevel.pressed && this.level == ClayLevel.primary ? ClayLevel.primaryPressed : level ?? this.level,
+    level: level ?? this.level,
     colors: colors ?? this.colors,
     color: color ?? this.color,
     gradient: gradient ?? this.gradient,
@@ -266,8 +186,7 @@ class ClayDecoration extends Decoration {
   EdgeInsetsGeometry get padding => EdgeInsets.zero;
 
   @override
-  Path getClipPath(Rect rect, TextDirection textDirection) =>
-      Path()..addRRect(_rrect(rect, radius));
+  Path getClipPath(Rect rect, TextDirection textDirection) => Path()..addRRect(_rrect(rect, radius));
 
   @override
   bool hitTest(Size size, Offset position, {TextDirection? textDirection}) =>
@@ -299,14 +218,7 @@ class ClayDecoration extends Decoration {
       listEquals(other.extraShadows, extraShadows);
 
   @override
-  int get hashCode => Object.hash(
-    level,
-    colors,
-    color,
-    gradient,
-    radius,
-    Object.hashAll(extraShadows),
-  );
+  int get hashCode => Object.hash(level, colors, color, gradient, radius, Object.hashAll(extraShadows));
 
   /// Paints this decoration into [canvas] at [rect].
   ///
@@ -316,15 +228,11 @@ class ClayDecoration extends Decoration {
   /// translucent (same result as a layer, since it is one texture). Without
   /// a ratio (or with [allowRaster] false, or a surface too large to cache)
   /// the recorded picture is replayed.
-  void paintInto(
-    Canvas canvas,
-    Rect rect, {
-    double? devicePixelRatio,
-    double opacity = 1,
-    bool allowRaster = true,
-  }) {
+  void paintInto(Canvas canvas, Rect rect, {double? devicePixelRatio, double opacity = 1, bool allowRaster = true}) {
     if (opacity <= 0) return;
-    final raster = devicePixelRatio == null ? null : rasterFor(canvas, rect.size, devicePixelRatio, create: allowRaster);
+    final raster = devicePixelRatio == null
+        ? null
+        : rasterFor(canvas, rect.size, devicePixelRatio, create: allowRaster);
     if (raster != null) {
       raster.paint(canvas, rect.topLeft, opacity: opacity);
       return;
@@ -391,12 +299,10 @@ class ClayBlendDecoration extends Decoration {
   bool get isComplex => true;
 
   @override
-  Path getClipPath(Rect rect, TextDirection textDirection) =>
-      (t < 0.5 ? a : b).getClipPath(rect, textDirection);
+  Path getClipPath(Rect rect, TextDirection textDirection) => (t < 0.5 ? a : b).getClipPath(rect, textDirection);
 
   @override
-  bool hitTest(Size size, Offset position, {TextDirection? textDirection}) =>
-      (t < 0.5 ? a : b).hitTest(size, position);
+  bool hitTest(Size size, Offset position, {TextDirection? textDirection}) => (t < 0.5 ? a : b).hitTest(size, position);
 
   @override
   Decoration? lerpTo(Decoration? b, double t) {
@@ -410,8 +316,7 @@ class ClayBlendDecoration extends Decoration {
   BoxPainter createBoxPainter([VoidCallback? onChanged]) => _ClayBlendPainter(this, onChanged);
 
   @override
-  bool operator ==(Object other) =>
-      other is ClayBlendDecoration && other.a == a && other.b == b && other.t == t;
+  bool operator ==(Object other) => other is ClayBlendDecoration && other.a == a && other.b == b && other.t == t;
 
   @override
   int get hashCode => Object.hash(a, b, t);
@@ -527,13 +432,7 @@ class ClayPictureCache {
   void clear() => _entries.clear();
 
   ui.Picture obtain(ClayDecoration d, Size size) {
-    final key = _ClayKey(
-      size,
-      d.radius,
-      d.resolvedFill,
-      d.resolvedGradient,
-      d.resolvedShadows,
-    );
+    final key = _ClayKey(size, d.radius, d.resolvedFill, d.resolvedGradient, d.resolvedShadows);
     final hit = _entries.remove(key);
     if (hit != null) {
       _entries[key] = hit; // move to most-recent

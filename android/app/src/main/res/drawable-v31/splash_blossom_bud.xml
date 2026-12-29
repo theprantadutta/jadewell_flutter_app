@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ splash icon: the blossom as a bud, 288 dp icon canvas, 120 dp
+     across when open. splash_blossom_open animates it; the start values match
+     KoiScene.drawBloom at open = 0. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <group android:translateX="144" android:translateY="144" android:scaleX="1.62" android:scaleY="1.62">
+        <group android:name="petals" android:scaleX="0.68" android:scaleY="0.68" android:rotation="-30">
+            <group><path android:fillColor="#FFC4C9" android:pathData="M0,0Q-21,-17 0,-37Q21,-17 0,0" /></group>
+            <group android:rotation="36"><path android:fillColor="#FF98A4" android:pathData="M0,0Q-21,-17 0,-37Q21,-17 0,0" /></group>
+            <group android:rotation="72"><path android:fillColor="#FFC4C9" android:pathData="M0,0Q-21,-17 0,-37Q21,-17 0,0" /></group>
+            <group android:rotation="108"><path android:fillColor="#FF98A4" android:pathData="M0,0Q-21,-17 0,-37Q21,-17 0,0" /></group>
+            <group android:rotation="144"><path android:fillColor="#FFC4C9" android:pathData="M0,0Q-21,-17 0,-37Q21,-17 0,0" /></group>
+            <group android:rotation="180"><path android:fillColor="#FF98A4" android:pathData="M0,0Q-21,-17 0,-37Q21,-17 0,0" /></group>
+            <group android:rotation="216"><path android:fillColor="#FFC4C9" android:pathData="M0,0Q-21,-17 0,-37Q21,-17 0,0" /></group>
+            <group android:rotation="252"><path android:fillColor="#FF98A4" android:pathData="M0,0Q-21,-17 0,-37Q21,-17 0,0" /></group>
+            <group android:rotation="288"><path android:fillColor="#FFC4C9" android:pathData="M0,0Q-21,-17 0,-37Q21,-17 0,0" /></group>
+            <group android:rotation="324"><path android:fillColor="#FF98A4" android:pathData="M0,0Q-21,-17 0,-37Q21,-17 0,0" /></group>
+        </group>
+        <group android:name="heart" android:scaleX="0.35" android:scaleY="0.35" android:rotation="24">
+            <group><path android:fillColor="#FFF0E7" android:pathData="M0,0Q-15,-13 0,-23Q15,-13 0,0" /></group>
+            <group android:rotation="51"><path android:fillColor="#FFF0E7" android:pathData="M0,0Q-15,-13 0,-23Q15,-13 0,0" /></group>
+            <group android:rotation="102"><path android:fillColor="#FFF0E7" android:pathData="M0,0Q-15,-13 0,-23Q15,-13 0,0" /></group>
+            <group android:rotation="153"><path android:fillColor="#FFF0E7" android:pathData="M0,0Q-15,-13 0,-23Q15,-13 0,0" /></group>
+            <group android:rotation="204"><path android:fillColor="#FFF0E7" android:pathData="M0,0Q-15,-13 0,-23Q15,-13 0,0" /></group>
+            <group android:rotation="255"><path android:fillColor="#FFF0E7" android:pathData="M0,0Q-15,-13 0,-23Q15,-13 0,0" /></group>
+            <group android:rotation="306"><path android:fillColor="#FFF0E7" android:pathData="M0,0Q-15,-13 0,-23Q15,-13 0,0" /></group>
+        </group>
+        <group android:name="core" android:scaleX="0.6" android:scaleY="0.6"><path android:fillColor="#FFAD48" android:pathData="M-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0z" /></group>
+    </group>
+</vector>

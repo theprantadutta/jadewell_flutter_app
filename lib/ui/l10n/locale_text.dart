@@ -9,25 +9,36 @@ String upperCaseFor(BuildContext context, String text) {
   return text.toUpperCase();
 }
 
-/// [value] as letter spacing, or 0 for Arabic: spacing between cursive
-/// glyphs breaks their joins.
-double trackingFor(BuildContext context, double value) =>
-    Localizations.maybeLocaleOf(context)?.languageCode == 'ar' ? 0 : value;
+/// [text] with its first letter upper-cased for the UI's locale.
+String sentenceCaseFor(BuildContext context, String text) =>
+    text.isEmpty ? text : upperCaseFor(context, text.characters.first) + text.characters.skip(1).string;
 
-/// [text] with Arabic-Indic (U+0660–0669) and Extended Arabic-Indic
-/// (U+06F0–06F9) digits replaced by 0–9. The app shows Western digits in
-/// every language (timers, scores, codes); intl's `ar` date and number
-/// formats would otherwise use Arabic-Indic ones.
+/// Whether [languageCode] is written in a joined script: cursive Arabic, or
+/// Bengali and Hindi, whose headline runs through the word. Letter spacing
+/// breaks the joins.
+bool isJoinedScript(String? languageCode) => const {'ar', 'bn', 'hi'}.contains(languageCode);
+
+/// [value] as letter spacing, or 0 for a joined script ([isJoinedScript]).
+double trackingFor(BuildContext context, double value) =>
+    isJoinedScript(Localizations.maybeLocaleOf(context)?.languageCode) ? 0 : value;
+
+/// [name] as a handle, `@name`, kept left to right: in Arabic the @ would
+/// otherwise move to the other end.
+String handleFor(BuildContext context, String name) =>
+    Directionality.of(context) == TextDirection.rtl ? '\u2066@$name\u2069' : '@$name';
+
+/// First digits (zeros) of the other digit sets intl can produce:
+/// Arabic-Indic, Extended Arabic-Indic, Devanagari and Bengali.
+const _zeros = [0x0660, 0x06F0, 0x0966, 0x09E6];
+
+/// [text] with Arabic, Hindi and Bengali digits replaced by 0–9. The app
+/// shows Western digits in every language (timers, scores, codes); intl's
+/// `ar` and `bn` date and number formats would otherwise use their own.
 String latinDigits(String text) {
   final out = StringBuffer();
   for (final r in text.runes) {
-    if (r >= 0x0660 && r <= 0x0669) {
-      out.writeCharCode(0x30 + r - 0x0660);
-    } else if (r >= 0x06F0 && r <= 0x06F9) {
-      out.writeCharCode(0x30 + r - 0x06F0);
-    } else {
-      out.writeCharCode(r);
-    }
+    final zero = _zeros.where((z) => r >= z && r <= z + 9).firstOrNull;
+    out.writeCharCode(zero == null ? r : 0x30 + r - zero);
   }
   return out.toString();
 }

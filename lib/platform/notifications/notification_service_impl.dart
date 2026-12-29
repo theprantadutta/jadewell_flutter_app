@@ -34,9 +34,10 @@ class LocalNotificationService implements NotificationService {
   /// Caught plugin failures become `notifications_*` non-fatals.
   final ErrorSink errors;
 
-  /// Shown in the OS notification settings (localised by main.dart).
-  final String channelName;
-  final String channelDescription;
+  /// Shown in the OS notification settings (localised by main.dart). Read at
+  /// each schedule, so they follow Settings → Language.
+  final String Function() channelName;
+  final String Function() channelDescription;
 
   /// Android accent for the small icon.
   final Color? accent;
@@ -124,23 +125,23 @@ class LocalNotificationService implements NotificationService {
   }
 
   NotificationDetails get _details => NotificationDetails(
-        android: AndroidNotificationDetails(
-          _channelId,
-          channelName,
-          channelDescription: channelDescription,
-          icon: _smallIcon,
-          color: accent,
-          category: AndroidNotificationCategory.reminder,
-          timeoutAfter: reminderLifetime.inMilliseconds,
-          groupKey: _group,
-        ),
-        iOS: const DarwinNotificationDetails(
-          presentAlert: true,
-          presentSound: true,
-          presentBadge: false,
-          threadIdentifier: _group,
-        ),
-      );
+    android: AndroidNotificationDetails(
+      _channelId,
+      channelName(),
+      channelDescription: channelDescription(),
+      icon: _smallIcon,
+      color: accent,
+      category: AndroidNotificationCategory.reminder,
+      timeoutAfter: reminderLifetime.inMilliseconds,
+      groupKey: _group,
+    ),
+    iOS: const DarwinNotificationDetails(
+      presentAlert: true,
+      presentSound: true,
+      presentBadge: false,
+      threadIdentifier: _group,
+    ),
+  );
 
   @override
   Future<void> schedule(List<LocalReminder> reminders, {required Iterable<int> ids}) async {
