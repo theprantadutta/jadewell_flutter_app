@@ -214,6 +214,18 @@ class FakePurchaseService implements PurchaseService {
   @override
   Future<void> onSessionChanged(String? backendUserId) async {}
 
+  /// iOS trial product: whether the store "has" it, and what [buyPlusTrial] answers.
+  @override
+  bool plusTrialAvailable = false;
+  bool trialPurchaseResult = true;
+  int trialPurchases = 0;
+
+  @override
+  Future<bool> buyPlusTrial() async {
+    trialPurchases++;
+    return trialPurchaseResult;
+  }
+
   @override
   Future<void> dispose() async {}
 }

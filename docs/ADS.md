@@ -87,7 +87,8 @@ Tunables live in `AdGateRules`.
 
 ## Jadewell Plus
 
-`AdService.setPlus(true)` (fed from the entitlement, docs/IAP.md) makes every
+`AdService.setPlus(true)` (fed from the entitlement or a running free Plus
+trial, docs/IAP.md "Plus trial"; both flags drop back when the trial ends) makes every
 rewarded and rewarded-interstitial request (`showRewarded`,
 `showRewardedInterstitial`) return true at once, without loading or showing
 an ad. Plus implies Remove ads, so no interstitial or app open is shown either.

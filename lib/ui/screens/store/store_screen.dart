@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../platform/analytics/analytics_service.dart';
 import '../../../platform/audio/audio_service.dart';
+import '../../../state/entitlement_providers.dart' show purchaseServiceProvider;
 import '../../../state/platform_providers.dart';
+import '../../../state/plus_trial.dart';
 import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../theme/clay.dart';
@@ -123,6 +125,24 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
 
   void _close() => JwPage.defaultBack(context);
 
+  bool _trialBusy = false;
+
+  /// "Try Plus free for 3 days" (docs/IAP.md, "Plus trial"). On iOS this opens the
+  /// App Store sheet for the free trial product first.
+  Future<void> _startTrial() async {
+    if (_trialBusy) return;
+    setState(() => _trialBusy = true);
+    final result = await ref.read(plusTrialProvider.notifier).start();
+    if (!mounted) return;
+    setState(() => _trialBusy = false);
+    if (result != PlusTrialStartResult.started) return;
+    _boughtHere = true; // not a dismissal
+    ref.read(hapticsProvider).success();
+    ref.read(audioProvider).play(Sfx.unlock);
+    setState(() => _celebrations++);
+    showJwToast(context, AppLocalizations.of(context).plusTrialStarted, beadColor: context.jw.jade);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -140,6 +160,14 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
     });
 
     final selected = _selectedOf(store);
+    final trial = ref.watch(plusTrialProvider);
+    final trialActive = ref.watch(plusTrialActiveProvider);
+    final offersPlus = store.offer(ProductIds.plus) != null;
+    final canTrial = offersPlus &&
+        ref.read(plusTrialProvider.notifier).canStart(
+              ownsPlus: store.ownsPlus,
+              storeHasTrial: ref.read(purchaseServiceProvider).plusTrialAvailable,
+            );
     final bottom = MediaQuery.viewPaddingOf(context).bottom;
     final top = MediaQuery.viewPaddingOf(context).top;
 
@@ -182,6 +210,31 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
                   selected: offer.id == selected,
                   onHaptic: haptic,
                   onTap: store.busy ? null : () => setState(() => _picked = offer.id),
+                ),
+              ],
+              if (trialActive && !store.ownsPlus) ...[
+                const SizedBox(height: 14),
+                _NoticeCard(
+                  title: l.plusTrialActiveTitle,
+                  body: l.plusTrialActiveBody(trial.daysLeft(DateTime.now().toUtc())),
+                  icon: JwIcons.sparkle,
+                  fill: JwFill.purple,
+                ),
+              ] else if (canTrial) ...[
+                const SizedBox(height: 14),
+                JwButton.secondary(
+                  key: const ValueKey('store-try-plus'),
+                  label: l.plusTrialButton,
+                  icon: JwIcons.sparkle,
+                  expand: true,
+                  onHaptic: haptic,
+                  onPressed: store.busy || _trialBusy ? null : () => unawaited(_startTrial()),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  l.plusTrialNote,
+                  textAlign: TextAlign.center,
+                  style: jw.text.caption.copyWith(fontSize: 13, fontWeight: FontWeight.w500),
                 ),
               ],
             ],

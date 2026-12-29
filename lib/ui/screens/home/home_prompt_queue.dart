@@ -9,6 +9,7 @@ import '../../../state/update_policy.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../reminder/reminder_primer_sheet.dart';
 import '../settings/screen_chrome.dart';
+import 'plus_trial_ended_sheet.dart';
 import 'update_offer_dialog.dart';
 
 /// Home's one-prompt-per-visit queue, run at a calm moment: [settle] after
@@ -21,7 +22,9 @@ import 'update_offer_dialog.dart';
 ///    then; an urgent release opens Play's full-screen update; a routine one
 ///    opens the "Update available" dialog ([showUpdateOfferDialog]). When
 ///    any of these happens, nothing else asks this session.
-/// 1. **Reminder primer**, when `ReminderController.homePromptAttempt`
+/// 1. **Plus trial ended**: the one "Your Plus trial has ended" offer, on the
+///    first visit after a free Plus trial ran out ([maybeShowPlusTrialEndedSheet]).
+/// 2. **Reminder primer**, when `ReminderController.homePromptAttempt`
 ///    allows it (a board cleared, setting on, OS permission missing, the
 ///    retry rules of `ReminderPromptPolicy`, nothing else one-time this app
 ///    session).
@@ -70,6 +73,8 @@ class _HomePromptQueueState extends ConsumerState<HomePromptQueue> {
       return;
     }
     if (action != UpdateAction.none) return; // Play's screen or the install had the turn
+    if (await maybeShowPlusTrialEndedSheet(context, ref)) return;
+    if (!mounted || !_homeIsCurrent) return;
     await _maybeAskReminder();
   }
 

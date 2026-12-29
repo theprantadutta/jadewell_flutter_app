@@ -8,6 +8,7 @@ import 'package:jadewell_flutter_app/data/repositories/repositories.dart';
 import 'package:jadewell_flutter_app/engine/engine.dart';
 import 'package:jadewell_flutter_app/platform/ads/ad_service.dart';
 import 'package:jadewell_flutter_app/platform/analytics/analytics_service.dart';
+import 'package:jadewell_flutter_app/state/plus_trial.dart';
 import 'package:jadewell_flutter_app/ui/l10n/generated/app_localizations.dart';
 import 'package:jadewell_flutter_app/ui/theme/jw_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -136,7 +137,8 @@ Future<void> pumpScreen(
   addTearDown(router.dispose);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: overrides,
+      // The free Plus trial's device copy (read by Home's prompt queue) in memory.
+      overrides: [plusTrialStoreProvider.overrideWithValue(MemoryPlusTrialStore()), ...overrides],
       child: MaterialApp.router(
         routerConfig: router,
         theme: buildJwThemeData(harnessBrightness ?? brightness, cursive: JwTheme.isCursive(harnessLocale)),

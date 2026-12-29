@@ -81,9 +81,35 @@ POST /api/v1/purchases/verify
 
 POST /api/v1/purchases/restore   {"platform":"…","purchases":[<same item shape>]}  → {"entitlements":{"remove_ads":bool,"plus":bool}}
 GET  /api/v1/purchases/entitlements                                              → {"entitlements":{"remove_ads":bool,"plus":bool}}
+POST /api/v1/purchases/trial     (no body)                                       → {"entitlements":{…}}
 ```
 
+Every `entitlements` object also carries `plus_trial_started_at` / `plus_trial_ends_at` (ISO UTC, null = no trial on this account).
+
 `price_micros`/`currency` are the store's price for the product as fetched (left out when unknown); the backend records them for revenue reporting only. A 404 from any of these (backend not deployed yet) is "try later", never a failure.
+
+## Plus trial
+
+A free **3-day** taste of Jadewell Plus, started by the player ("Try Plus free for 3 days" under the
+offer cards on the Store screen), **once per account and once per device**. Neither store offers free
+trials for one-time products (Play one-time products only have Buy/Rent options and discount offers),
+so the clock is ours:
+
+- **Server** (backend `POST /purchases/trial`, docs/PURCHASES.md there): stamps the account's start
+  with the server clock; idempotent, never restarts; refused silently for Plus owners.
+- **Device** (`lib/state/plus_trial.dart`, SharedPreferences): its own copy, so the trial works offline,
+  survives restarts and is never offered twice on the device (not even to a new guest). Starts made
+  offline are pushed on the next online session; the server's times always win, and a trial used on
+  another device arrives with the account (`GET entitlements`).
+- **Perks**: `plusActiveProvider` / `adsOffProvider` = owned **or** trial running; they feed the ad
+  service (`setPlus`, `setAdsRemoved`), so every Plus perk works and stops on time (a timer re-emits at
+  the end). `Entitlement.plus` stays ownership only.
+- **iOS**: guideline 3.1.1 wants a non-subscription trial to go through a free non-consumable, so the
+  button first "buys" the $0 `com.pranta.jadewell.plus_trial` (`PurchaseService.buyPlusTrial`; finished at
+  once, never verified, grants nothing itself). The button hides until that product exists in App Store
+  Connect. Android starts it directly.
+- **End**: the one "Your Plus trial has ended" sheet on the next calm Home visit (`HomePromptQueue`),
+  "Keep Plus · price" → Store screen, or "Not now". Never shown again.
 
 ## Analytics
 
@@ -94,6 +120,8 @@ GET  /api/v1/purchases/entitlements                                             
 - `iap_success`: `product`, `verified` (1/0), `value` (double, the store price) and `currency` (ISO code) when known.
 - `iap_error`: `code` (e.g. `network_error`, `invalid`, `refunded`, `already_owned`, `restore_failed`), `product` when it concerns one.
 - `iap_restore`: `result` (restored / nothing / unavailable / failed).
+- `plus_trial_start`: `platform` (`ios` / `android`).
+- `plus_trial_end_offer`: `action` (`shown`, `get_plus`, `dismiss`). The Store screen opened from it has `source` `trial_ended`.
 - `iap_dismiss`: `source`, `selected` (`plus` / `remove_ads` / `none`): the screen was closed (X, Not now, back) without buying.
 
 No tokens, order ids or account data are logged.
@@ -136,7 +164,11 @@ Production access is **not** required to create the product: in-app products can
 6. Status must reach **Ready to Submit**; the first IAP is submitted **with an app version** (add it under the version's "In-App Purchases and Subscriptions" section before submitting the build).
 7. **Backend verification**: Users and Access → Integrations → **In-App Purchase** key: create a key (`.p8`), note Key ID and Issuer ID → backend secret store (App Store Server API, used to verify `signed_transaction` / look up `transaction_id`). Optional: App Information → **App Store Server Notifications V2** URL → backend, for refunds/revocations.
 8. **Sandbox testers**: Users and Access → Sandbox → add testers; on the device sign in under Settings → App Store → Sandbox Account.
-9. Xcode side (on the Mac): see `docs/IOS_HANDOFF.md` (In-App Purchase capability; optional StoreKit configuration file for simulator testing).
+9. **Plus trial product**: one more **Non-Consumable**, reference name "Jadewell Plus 3-day Trial", Product ID
+   `com.pranta.jadewell.plus_trial`, price **Free** (tier 0); localization "Jadewell Plus 3-day Trial" / "Try every
+   Plus perk free for 3 days. No payment, nothing renews." Review note: "Starts a free, non-renewing 3-day trial of the
+   Jadewell Plus one-time purchase (guideline 3.1.1)." Until it exists the app simply doesn't offer the trial on iOS.
+10. Xcode side (on the Mac): see `docs/IOS_HANDOFF.md` (In-App Purchase capability; optional StoreKit configuration file for simulator testing).
 
 ## Tests
 

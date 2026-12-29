@@ -11,6 +11,12 @@ abstract final class ProductIds {
   static const removeAds = '${prefix}remove_ads';
   static const plus = '${prefix}plus';
 
+  /// iOS only: the free "Jadewell Plus 3-day Trial" non-consumable the app buys to
+  /// start the trial (App Store guideline 3.1.1; docs/IAP.md, "Plus trial"). Not in
+  /// [all] and not an [EntitlementKind]: it grants nothing, is never verified, and
+  /// [kindOf] returns null for it, so the purchase flows skip it.
+  static const plusTrial = '${prefix}plus_trial';
+
   static const all = [removeAds, plus];
 
   /// `com.pranta.jadewell.remove_ads` → `remove_ads` (analytics, logs).
@@ -167,6 +173,15 @@ abstract interface class PurchaseService {
   /// entitlements and merge them, then retry pending verifications.
   Future<void> onSessionChanged(String? backendUserId);
 
+  /// iOS: whether the store has the free trial product ([ProductIds.plusTrial]).
+  /// Always false elsewhere (Android starts the trial without a purchase).
+  bool get plusTrialAvailable;
+
+  /// iOS: "buys" the free trial product and finishes the transaction. True once
+  /// the store delivered it (also when it was already owned), false when the
+  /// player cancelled or the store failed. Never touches entitlements.
+  Future<bool> buyPlusTrial();
+
   Future<void> dispose();
 }
 
@@ -194,6 +209,12 @@ class UnavailablePurchaseService implements PurchaseService {
 
   @override
   Future<void> onSessionChanged(String? backendUserId) async {}
+
+  @override
+  bool get plusTrialAvailable => false;
+
+  @override
+  Future<bool> buyPlusTrial() async => false;
 
   @override
   Future<void> dispose() async {}
