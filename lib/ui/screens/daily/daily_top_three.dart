@@ -19,7 +19,6 @@ final dailyTopThreeProvider = FutureProvider.autoDispose<List<DailyTopEntry>>((r
   final view = await ref.watch(leaderboardProvider(LeaderboardKind.daily).future);
   final entries = view.page?.entries ?? const [];
   return [
-    for (final e in entries.take(3))
-      DailyTopEntry(rank: e.rank, name: e.displayName, timeMs: e.timeMs, stars: e.stars),
+    for (final e in entries.take(3)) DailyTopEntry(rank: e.rank, name: e.displayName, timeMs: e.timeMs, stars: e.stars),
   ];
 });

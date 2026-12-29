@@ -13,6 +13,7 @@ import 'screens/leaderboard/leaderboard_screen.dart';
 import 'screens/legal/legal_screen.dart';
 import 'screens/more_games/more_games_screen.dart';
 import 'screens/onboarding/onboarding_screen.dart';
+import 'screens/settings/language_screen.dart';
 import 'screens/settings/settings_screen.dart';
 import 'screens/splash/splash_screen.dart';
 import 'screens/stats/stats_screen.dart';
@@ -26,6 +27,9 @@ abstract final class AppRoutes {
   /// The old onboarding pages, now Settings → How to play.
   static const howToPlay = '/how-to-play';
   static const home = '/home';
+
+  /// Home, opened on the collection.
+  static const collection = '$home?view=collection';
   static String game(String layoutId) => '/game/$layoutId';
   static const dailyPlay = '/daily/play';
   static String cleared(String layoutId) => '/cleared/$layoutId';
@@ -43,6 +47,7 @@ abstract final class AppRoutes {
 
   /// The owner's other games (docs/CROSS_PROMO.md); `source` feeds
   /// `more_games` `opened`.
+  static const language = '/settings/language';
   static const moreGames = '/more-games';
   static String moreGamesFrom(String source) => '$moreGames?source=$source';
   static const devGallery = '/dev/gallery';
@@ -51,61 +56,66 @@ abstract final class AppRoutes {
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
 GoRouter createAppRouter({List<NavigatorObserver> observers = const []}) => GoRouter(
-      navigatorKey: rootNavigatorKey,
-      initialLocation: AppRoutes.splash,
-      observers: observers,
-      routes: [
-        GoRoute(path: AppRoutes.splash, name: 'splash', pageBuilder: (_, s) => _fade(s, const SplashScreen())),
-        GoRoute(path: AppRoutes.howToPlay, name: 'howToPlay', builder: (_, _) => const OnboardingScreen()),
-        GoRoute(path: AppRoutes.home, name: 'home', pageBuilder: (_, s) => _fade(s, const HomeScreen())),
-        GoRoute(
-          path: '/game/:layoutId',
-          name: 'game',
-          builder: (_, s) => GameScreen(layoutId: s.pathParameters['layoutId']!),
-        ),
-        GoRoute(
-          path: AppRoutes.dailyPlay,
-          name: 'dailyPlay',
-          builder: (_, _) => const GameScreen(layoutId: '', daily: true),
-        ),
-        GoRoute(
-          path: '/cleared/:layoutId',
-          name: 'cleared',
-          builder: (_, s) => ClearedScreen(layoutId: s.pathParameters['layoutId']!),
-        ),
-        GoRoute(path: AppRoutes.daily, name: 'daily', builder: (_, _) => const DailyScreen()),
-        GoRoute(path: AppRoutes.leaderboard, name: 'leaderboard', builder: (_, _) => const LeaderboardScreen()),
-        GoRoute(path: AppRoutes.stats, name: 'stats', builder: (_, _) => const StatsScreen()),
-        GoRoute(path: AppRoutes.settings, name: 'settings', builder: (_, _) => const SettingsScreen()),
-        GoRoute(
-          path: AppRoutes.store,
-          name: 'store',
-          builder: (_, s) => StoreScreen(source: s.uri.queryParameters['source'] ?? 'direct'),
-        ),
-        GoRoute(path: AppRoutes.account, name: 'account', builder: (_, _) => const AccountScreen()),
-        GoRoute(path: AppRoutes.friends, name: 'friends', builder: (_, _) => const FriendsScreen()),
-        GoRoute(
-          path: '/legal/:doc',
-          name: 'legal',
-          builder: (_, s) => LegalScreen(doc: LegalDoc.fromName(s.pathParameters['doc'])),
-        ),
-        // Screen name `more_games` (screen_view, docs/ANALYTICS.md).
-        GoRoute(
-          path: AppRoutes.moreGames,
-          name: 'more_games',
-          builder: (_, s) => MoreGamesScreen(source: s.uri.queryParameters['source'] ?? 'direct'),
-        ),
-        if (kDebugMode)
-          GoRoute(path: AppRoutes.devGallery, name: 'devGallery', builder: (_, _) => const DevGalleryScreen()),
-      ],
-    );
+  navigatorKey: rootNavigatorKey,
+  initialLocation: AppRoutes.splash,
+  observers: observers,
+  routes: [
+    GoRoute(path: AppRoutes.splash, name: 'splash', pageBuilder: (_, s) => _fade(s, const SplashScreen())),
+    GoRoute(path: AppRoutes.howToPlay, name: 'howToPlay', builder: (_, _) => const OnboardingScreen()),
+    GoRoute(
+      path: AppRoutes.home,
+      name: 'home',
+      pageBuilder: (_, s) => _fade(s, HomeScreen(collection: s.uri.queryParameters['view'] == 'collection')),
+    ),
+    GoRoute(
+      path: '/game/:layoutId',
+      name: 'game',
+      builder: (_, s) => GameScreen(layoutId: s.pathParameters['layoutId']!),
+    ),
+    GoRoute(
+      path: AppRoutes.dailyPlay,
+      name: 'dailyPlay',
+      builder: (_, _) => const GameScreen(layoutId: '', daily: true),
+    ),
+    GoRoute(
+      path: '/cleared/:layoutId',
+      name: 'cleared',
+      builder: (_, s) => ClearedScreen(layoutId: s.pathParameters['layoutId']!),
+    ),
+    GoRoute(path: AppRoutes.daily, name: 'daily', builder: (_, _) => const DailyScreen()),
+    GoRoute(path: AppRoutes.leaderboard, name: 'leaderboard', builder: (_, _) => const LeaderboardScreen()),
+    GoRoute(path: AppRoutes.stats, name: 'stats', builder: (_, _) => const StatsScreen()),
+    GoRoute(path: AppRoutes.settings, name: 'settings', builder: (_, _) => const SettingsScreen()),
+    GoRoute(path: AppRoutes.language, name: 'language', builder: (_, _) => const LanguageScreen()),
+    GoRoute(
+      path: AppRoutes.store,
+      name: 'store',
+      builder: (_, s) => StoreScreen(source: s.uri.queryParameters['source'] ?? 'direct'),
+    ),
+    GoRoute(path: AppRoutes.account, name: 'account', builder: (_, _) => const AccountScreen()),
+    GoRoute(path: AppRoutes.friends, name: 'friends', builder: (_, _) => const FriendsScreen()),
+    GoRoute(
+      path: '/legal/:doc',
+      name: 'legal',
+      builder: (_, s) => LegalScreen(doc: LegalDoc.fromName(s.pathParameters['doc'])),
+    ),
+    // Screen name `more_games` (screen_view, docs/ANALYTICS.md).
+    GoRoute(
+      path: AppRoutes.moreGames,
+      name: 'more_games',
+      builder: (_, s) => MoreGamesScreen(source: s.uri.queryParameters['source'] ?? 'direct'),
+    ),
+    if (kDebugMode)
+      GoRoute(path: AppRoutes.devGallery, name: 'devGallery', builder: (_, _) => const DevGalleryScreen()),
+  ],
+);
 
 /// 200 ms cross-fade (SPLASH.md handoff: splash → home).
 CustomTransitionPage<void> _fade(GoRouterState state, Widget child) => CustomTransitionPage<void>(
-      key: state.pageKey,
-      name: state.name,
-      child: child,
-      transitionDuration: const Duration(milliseconds: 200),
-      reverseTransitionDuration: const Duration(milliseconds: 200),
-      transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
-    );
+  key: state.pageKey,
+  name: state.name,
+  child: child,
+  transitionDuration: const Duration(milliseconds: 200),
+  reverseTransitionDuration: const Duration(milliseconds: 200),
+  transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
+);

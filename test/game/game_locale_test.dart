@@ -14,15 +14,15 @@ import 'package:jadewell_flutter_app/state/game/game_launch.dart';
 import 'package:jadewell_flutter_app/state/game/game_providers.dart';
 import 'package:jadewell_flutter_app/state/game/game_view_state.dart';
 import 'package:jadewell_flutter_app/ui/board/board_tile.dart';
-import 'package:jadewell_flutter_app/ui/components/components.dart';
 import 'package:jadewell_flutter_app/ui/l10n/generated/app_localizations.dart';
 import 'package:jadewell_flutter_app/ui/router.dart';
 import 'package:jadewell_flutter_app/ui/screens/game/game_modals.dart';
 import 'package:jadewell_flutter_app/ui/screens/game/game_screen.dart';
 import 'package:jadewell_flutter_app/ui/screens/game/game_widgets.dart';
 import 'package:jadewell_flutter_app/ui/theme/jw_theme.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:jadewell_flutter_app/ui/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart' as material_ui show GlobalMaterialLocalizations;
+import 'package:material_ui/material_ui.dart';
 
 import '../screens/meta_checks.dart' show caseL10n, overflowCases, setTextScale;
 import '../ui/golden_helpers.dart';
@@ -54,9 +54,18 @@ Future<(GameController, GameViewState Function())> _pumpTurtle(
   final router = GoRouter(
     initialLocation: AppRoutes.game('turtle'),
     routes: [
-      GoRoute(path: '/game/:layoutId', builder: (_, s) => GameScreen(layoutId: s.pathParameters['layoutId']!)),
-      GoRoute(path: '/:a', builder: (_, s) => Scaffold(body: Text('route:${s.uri}'))),
-      GoRoute(path: '/:a/:b', builder: (_, s) => Scaffold(body: Text('route:${s.uri}'))),
+      GoRoute(
+        path: '/game/:layoutId',
+        builder: (_, s) => GameScreen(layoutId: s.pathParameters['layoutId']!),
+      ),
+      GoRoute(
+        path: '/:a',
+        builder: (_, s) => Scaffold(body: Text('route:${s.uri}')),
+      ),
+      GoRoute(
+        path: '/:a/:b',
+        builder: (_, s) => Scaffold(body: Text('route:${s.uri}')),
+      ),
     ],
   );
   addTearDown(router.dispose);
@@ -67,7 +76,9 @@ Future<(GameController, GameViewState Function())> _pumpTurtle(
         catalogueRepositoryProvider.overrideWithValue(AssetCatalogueRepository(bundle: _DiskBundle())),
         progressRepositoryProvider.overrideWithValue(MemoryProgressRepository()),
         gameSeedSourceProvider.overrideWithValue(() => 42),
-        gameDealerProvider.overrideWithValue((layout, seed, parMs) async => GameState.newGame(layout, seed, parMs: parMs)),
+        gameDealerProvider.overrideWithValue(
+          (layout, seed, parMs) async => GameState.newGame(layout, seed, parMs: parMs),
+        ),
       ],
       child: MaterialApp.router(
         routerConfig: router,
@@ -88,13 +99,17 @@ Future<(GameController, GameViewState Function())> _pumpTurtle(
   await _wait(tester, 2200); // the board's entry
   final container = ProviderScope.containerOf(tester.element(find.byType(GameScreen)));
   const launch = GameLaunch.layout('turtle');
-  return (container.read(gameControllerProvider(launch).notifier), () => container.read(gameControllerProvider(launch)));
+  return (
+    container.read(gameControllerProvider(launch).notifier),
+    () => container.read(gameControllerProvider(launch)),
+  );
 }
 
-List<Offset> _tileCentres(WidgetTester tester) =>
-    [for (final t in tester.widgetList<BoardTile>(find.byType(BoardTile))) tester.getCenter(find.byWidget(t))];
+List<Offset> _tileCentres(WidgetTester tester) => [
+  for (final t in tester.widgetList<BoardTile>(find.byType(BoardTile))) tester.getCenter(find.byWidget(t)),
+];
 
-Finder _knob(int i) => find.descendant(of: find.byType(FillKnob).at(i), matching: find.byType(FillPressable));
+Finder _knob(int i) => find.descendant(of: find.byType(GameTool).at(i), matching: find.byType(ClayPressable));
 
 void main() {
   setUpAll(loadJwFonts);
@@ -126,7 +141,8 @@ void main() {
       await _wait(tester, 500);
       expect(find.text(l.gameShuffleTitle), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text(l.commonCancel));
+      // Undo's label is the same word in some languages.
+      await tester.tap(find.text(l.commonCancel).last);
       await _wait(tester, 400);
       // Pause card.
       await tester.tap(find.byType(GameTimerPill));
@@ -153,9 +169,11 @@ void main() {
     expect(state().phase, GamePhase.playing);
     final arCentres = _tileCentres(tester);
     expect(arCentres, hasLength(enCentres.length));
+    // Within a point: the Arabic tool labels are a hair taller, which
+    // may shrink the board by a fraction of one.
     for (var i = 0; i < arCentres.length; i++) {
-      expect(arCentres[i].dx, closeTo(enCentres[i].dx, 0.01), reason: 'tile $i x');
-      expect(arCentres[i].dy, closeTo(enCentres[i].dy, 0.01), reason: 'tile $i y');
+      expect(arCentres[i].dx, closeTo(enCentres[i].dx, 1), reason: 'tile $i x');
+      expect(arCentres[i].dy, closeTo(enCentres[i].dy, 1), reason: 'tile $i y');
     }
 
     // Two real taps on a free matching pair clear it.
@@ -170,8 +188,8 @@ void main() {
     expect(state().game!.remaining.contains(b), isFalse);
 
     // The HUD is translated (no English tool labels).
-    expect(find.text('Hint'), findsNothing);
-    expect(find.text('تلميح'), findsWidgets);
+    expect(find.textContaining('Hint'), findsNothing);
+    expect(find.textContaining('تلميح'), findsWidgets);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });

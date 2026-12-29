@@ -17,10 +17,8 @@ import '../../../state/platform_providers.dart';
 import '../../board/board_view.dart';
 import '../../board/tile/tile_face_spec.dart';
 import '../../board/tile/tile_widget.dart';
-import '../../components/components.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../router.dart';
-import '../../theme/jw_background.dart';
 import '../../theme/jw_theme.dart';
 import '../../theme/jw_tokens.dart';
 import '../../widgets/ad_tap_guard.dart';
@@ -30,9 +28,8 @@ import '../home/layout_labels.dart' show LayoutLabels;
 import 'game_modals.dart';
 import 'game_widgets.dart';
 
-/// Game board (screens 03–09): top bar, counters, the board, the tool tray,
-/// and the pause card, no-moves sheet, shuffle confirmation, hint toast and
-/// rewarded offers.
+/// Game board: header, counter strip, the board, the three tools, and the
+/// pause, no-moves, shuffle, leave and rewarded-offer dialogs.
 class GameScreen extends ConsumerStatefulWidget {
   const GameScreen({super.key, required this.layoutId, this.daily = false});
 
@@ -106,9 +103,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         final reduce = JwReduceMotion.of(context);
         // Last pair exit (800 ms) → t0; hand over to the cleared screen a
         // little into the beat sheet (it continues from the same t).
-        final handoff = reduce
-            ? const Duration(milliseconds: 350)
-            : Duration(milliseconds: 800 + kClearedHandoffMs);
+        final handoff = reduce ? const Duration(milliseconds: 350) : Duration(milliseconds: 800 + kClearedHandoffMs);
         _after(handoff, () {
           _handoffReady = true;
           _maybeShowCleared();
@@ -125,9 +120,9 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     context.go(AppRoutes.cleared(result.layoutId));
   }
 
-  void _showToast(String message, {String icon = JwIcons.info, JwFill fill = JwFill.sky}) {
+  void _showToast(String message, {String icon = JwIcons.info}) {
     _toastTimer?.cancel();
-    setState(() => _toast = (message: message, icon: icon, fill: fill));
+    setState(() => _toast = (message: message, icon: icon));
     _toastTimer = Timer(const Duration(milliseconds: 2400), () {
       if (mounted) setState(() => _toast = null);
     });
@@ -135,10 +130,10 @@ class _GameScreenState extends ConsumerState<GameScreen> {
 
   // -------------------------------------------------------------- actions
 
-  Future<T?> _modal<T>(Widget Function(BuildContext) builder, {bool bottom = false, bool dismissible = true}) async {
+  Future<T?> _modal<T>(Widget Function(BuildContext) builder, {bool dismissible = true}) async {
     _modalOpen = true;
     try {
-      return await showGameModal<T>(context, builder: builder, bottom: bottom, dismissible: dismissible);
+      return await showJwModal<T>(context, builder: builder, dismissible: dismissible);
     } finally {
       _modalOpen = false;
     }
@@ -180,13 +175,12 @@ class _GameScreenState extends ConsumerState<GameScreen> {
                 icon: JwIcons.sparkle,
                 watch: watch,
               ),
-        bottom: true,
       );
       _controller.logRewardOffer(
         'second_chance',
         (granted ?? false) ? (plus ? 'plus' : 'accepted') : (watched ? 'unavailable' : 'declined'),
       );
-      if ((granted ?? false) && mounted) _showToast(l.gameSecondChanceGranted, icon: JwIcons.sparkle, fill: JwFill.yellow);
+      if ((granted ?? false) && mounted) _showToast(l.gameSecondChanceGranted, icon: JwIcons.sparkle);
     });
   }
 
@@ -199,7 +193,11 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     final action = await _modal<PauseAction>(
       (_) => PausedCard(
         time: formatClock(_controller.elapsedMs),
-        meta: l.gamePausedMeta(s.info == null ? s.layoutName : LayoutLabels.layoutName(l, s.info!), chapter, s.tilesLeft),
+        meta: l.gamePausedMeta(
+          s.info == null ? s.layoutName : LayoutLabels.layoutName(l, s.info!),
+          chapter,
+          s.tilesLeft,
+        ),
       ),
     );
     if (!mounted) return;
@@ -253,14 +251,16 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       case HintAvailability.needsReward:
         final l = AppLocalizations.of(context);
         final plus = _controller.plus;
-        unawaited(_offerReward(
-          'hint',
-          l.gameRewardHintTitle,
-          plus ? l.gameRewardPlusHintBody : l.gameRewardHintBody,
-          _controller.watchAdForHint,
-          icon: JwIcons.hint,
-          plusLabel: plus ? l.gameRewardPlusHint : null,
-        ));
+        unawaited(
+          _offerReward(
+            'hint',
+            l.gameRewardHintTitle,
+            plus ? l.gameRewardPlusHintBody : l.gameRewardHintBody,
+            _controller.watchAdForHint,
+            icon: JwIcons.hint,
+            plusLabel: plus ? l.gameRewardPlusHint : null,
+          ),
+        );
       case HintAvailability.free || HintAvailability.none:
         break;
     }
@@ -274,8 +274,12 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       case ShuffleAvailability.deadlockFree:
         await _showNoMoves(source: 'shuffle');
       case ShuffleAvailability.free:
-        final ok = await _modal<bool>((_) => ShuffleConfirmDialog(tilesLeft: s.tilesLeft, freeLeft: s.freeShufflesLeft));
-        if ((ok ?? false) && mounted && !_controller.shuffleWithCredit()) _showToast(l.gameShuffleFailed, icon: JwIcons.shuffle, fill: JwFill.pink);
+        final ok = await _modal<bool>(
+          (_) => ShuffleConfirmDialog(tilesLeft: s.tilesLeft, freeLeft: s.freeShufflesLeft),
+        );
+        if ((ok ?? false) && mounted && !_controller.shuffleWithCredit()) {
+          _showToast(l.gameShuffleFailed, icon: JwIcons.shuffle);
+        }
       case ShuffleAvailability.needsReward:
         final plus = _controller.plus;
         await _offerReward(
@@ -284,7 +288,6 @@ class _GameScreenState extends ConsumerState<GameScreen> {
           plus ? l.gameRewardPlusShuffleBody : l.gameRewardShuffleBody,
           _controller.watchAdForShuffle,
           icon: JwIcons.shuffle,
-          fill: JwFill.pink,
           plusLabel: plus ? l.gameRewardPlusShuffle : null,
         );
       case ShuffleAvailability.none:
@@ -303,7 +306,6 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     String body,
     Future<bool> Function() watch, {
     String icon = JwIcons.video,
-    JwFill fill = JwFill.yellow,
     String? plusLabel,
   }) async {
     final l = AppLocalizations.of(context);
@@ -317,11 +319,9 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         body: body,
         watch: watch,
         icon: icon,
-        fill: fill,
         plusLabel: plusLabel,
         onGetPlus: canGetPlus ? () => getPlus = true : null,
       ),
-      bottom: true,
     );
     _controller.logRewardOffer(kind, switch (granted) {
       true => plus ? 'plus' : 'accepted',
@@ -330,7 +330,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     });
     if (!mounted) return;
     if (granted == false) {
-      _showToast(plus ? l.gamePlusLimit : l.gameRewardUnavailable, icon: plus ? JwIcons.sparkle : JwIcons.video, fill: JwFill.yellow);
+      _showToast(plus ? l.gamePlusLimit : l.gameRewardUnavailable, icon: plus ? JwIcons.sparkle : JwIcons.video);
     }
     if (getPlus) await _openStore('reward_sheet');
   }
@@ -348,15 +348,12 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     final s = _state;
     if (_modalOpen || s.phase != GamePhase.playing) return;
     final l = AppLocalizations.of(context);
-    final action = await _modal<NoMovesAction>(
-      (_) => NoMovesSheet(tilesLeft: s.tilesLeft, canUndo: s.canUndo),
-      bottom: true,
-    );
+    final action = await _modal<NoMovesAction>((_) => NoMovesSheet(tilesLeft: s.tilesLeft, canUndo: s.canUndo));
     _controller.logNoMovesChoice(action?.name ?? 'dismissed', source: source);
     if (!mounted) return;
     switch (action) {
       case NoMovesAction.shuffle:
-        if (!_controller.shuffleFromDeadlock()) _showToast(l.gameShuffleFailed, icon: JwIcons.shuffle, fill: JwFill.pink);
+        if (!_controller.shuffleFromDeadlock()) _showToast(l.gameShuffleFailed, icon: JwIcons.shuffle);
       case NoMovesAction.undo:
         _controller.undo();
       case NoMovesAction.restart:
@@ -391,46 +388,42 @@ class _GameScreenState extends ConsumerState<GameScreen> {
           type: MaterialType.transparency,
           child: ColoredBox(
             color: jw.surface,
-            child: JwBackground(
-              blobs: PopBlobs.board,
+            child: PondBackground(
+              decor: PondDecor.board,
               child: DefaultTextStyle(
                 style: jw.text.body,
                 child: SafeArea(
                   // Holds taps for a moment after a rewarded video closes, and
                   // tells the ad service a board is on screen (no app open ad).
                   child: AdTapGuard(
-                  boardScreen: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(height: 16),
-                      _TopBar(
-                        provider: _provider,
-                        controller: _controller,
-                        onBack: () => unawaited(_onBack()),
-                        onPause: () => unawaited(_showPause()),
-                      ),
-                      const SizedBox(height: 8),
-                      _CountersRow(provider: _provider, toast: _toast),
-                      const SizedBox(height: 6),
-                      Expanded(
-                        child: phase == GamePhase.failed
-                            ? _Failed(onBack: () => unawaited(_quit()))
-                            : _BoardArea(
-                                provider: _provider,
-                                controller: _controller,
-                                faces: _faces,
-                              ),
-                      ),
-                      _Tray(
-                        provider: _provider,
-                        onHint: _onHint,
-                        onUndo: _controller.undo,
-                        onShuffle: () => unawaited(_onShuffle()),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                  ),
+                    boardScreen: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: 8),
+                        _TopBar(
+                          provider: _provider,
+                          controller: _controller,
+                          onBack: () => unawaited(_onBack()),
+                          onPause: () => unawaited(_showPause()),
+                        ),
+                        const SizedBox(height: 12),
+                        _CountersRow(provider: _provider, toast: _toast),
+                        const SizedBox(height: 4),
+                        Expanded(
+                          child: phase == GamePhase.failed
+                              ? _Failed(onBack: () => unawaited(_quit()))
+                              : _BoardArea(provider: _provider, controller: _controller, faces: _faces),
+                        ),
+                        _Tools(
+                          provider: _provider,
+                          onHint: _onHint,
+                          onUndo: _controller.undo,
+                          onShuffle: () => unawaited(_onShuffle()),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -444,8 +437,8 @@ class _GameScreenState extends ConsumerState<GameScreen> {
 
 typedef NotifierProviderFamilyRef = NotifierProvider<GameController, GameViewState>;
 
-/// A transient message in the counters row with its leading badge.
-typedef GameToast = ({String message, String icon, JwFill fill});
+/// A transient message in the counters row with its leading icon.
+typedef GameToast = ({String message, String icon});
 
 class _TopBar extends ConsumerWidget {
   const _TopBar({required this.provider, required this.controller, required this.onBack, required this.onPause});
@@ -472,58 +465,50 @@ class _TopBar extends ConsumerWidget {
     );
     final showTimer = ref.watch(settingsProvider.select((s) => s.value?.showTimer ?? true));
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: ConstrainedBox(
-        // 46 tall; grows with large text instead of clipping the subtitle.
-        constraints: const BoxConstraints(minHeight: 46),
-        child: Row(
-          children: [
-            JwIconButton(icon: JwIcons.back, semanticLabel: l.navBack, onPressed: onBack),
-            const SizedBox(width: 12),
-            Expanded(
+      padding: const EdgeInsets.symmetric(horizontal: 15),
+      child: Row(
+        children: [
+          JwIconButton(icon: JwIcons.back, size: 46, semanticLabel: l.navBack, onPressed: onBack),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Semantics(
+              header: true,
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: jw.text.title.copyWith(fontSize: 23, height: 1.04)),
-                  const SizedBox(height: 3),
-                  Row(
-                    children: [
-                      // Purple dot before "Chapter · Difficulty" (screen 03).
-                      DecoratedBox(
-                        decoration: BoxDecoration(color: JwFill.purple.mid, shape: BoxShape.circle),
-                        child: const SizedBox.square(dimension: 8),
-                      ),
-                      const SizedBox(width: 7),
-                      Flexible(
-                        child: Text(
-                          daily ? l.gameDailyChapter : chapter,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: jw.text.callout.copyWith(fontSize: 15, height: 1.2, fontWeight: FontWeight.w500, color: jw.textMuted),
-                        ),
-                      ),
-                    ],
+                  FittedBox(fit: BoxFit.scaleDown, child: JwTag(daily ? l.homeDailyPuzzle : chapter)),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(name, maxLines: 1, style: jw.text.brand),
                   ),
                 ],
               ),
             ),
-            if (showTimer)
-              GestureDetector(
-                // Debug and profile builds only: long-press the timer to autoplay the
-                // solution (QA for full boards and daily verification).
-                onLongPress: !kReleaseMode && playing ? () => unawaited(controller.debugAutoplay()) : null,
-                child: GameTimerPill(
-                  elapsedMs: () => controller.elapsedMs,
-                  running: running,
-                  onTap: playing ? onPause : null,
-                  semanticLabel: l.gamePauseSemantics,
-                ),
-              )
-            else
-              JwIconButton(icon: JwIcons.pause, semanticLabel: l.gameTimerHidden, color: jw.accent, onPressed: playing ? onPause : null),
+          ),
+          const SizedBox(width: 10),
+          if (showTimer) ...[
+            GestureDetector(
+              // Debug and profile builds only: long-press the timer to autoplay the
+              // solution (QA for full boards and daily verification).
+              onLongPress: !kReleaseMode && playing ? () => unawaited(controller.debugAutoplay()) : null,
+              child: GameTimerPill(
+                elapsedMs: () => controller.elapsedMs,
+                running: running,
+                onTap: playing ? onPause : null,
+                semanticLabel: l.gamePauseSemantics,
+              ),
+            ),
+            const SizedBox(width: 8),
           ],
-        ),
+          JwIconButton(
+            icon: JwIcons.pause,
+            size: 46,
+            semanticLabel: showTimer ? l.gamePausedEyebrow : l.gameTimerHidden,
+            onPressed: playing ? onPause : null,
+          ),
+        ],
       ),
     );
   }
@@ -540,16 +525,18 @@ class _CountersRow extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final reduce = JwReduceMotion.of(context);
     final (tiles, pairs, hint, freeHints, combo, phase, paused, coaching) = ref.watch(
-      provider.select((s) => (s.tilesLeft, s.pairsOpen, s.hint, s.freeHintsLeft, s.combo, s.phase, s.paused, s.coach != null)),
+      provider.select(
+        (s) => (s.tilesLeft, s.pairsOpen, s.hint, s.freeHintsLeft, s.combo, s.phase, s.paused, s.coach != null),
+      ),
     );
     final Widget content;
     if (phase == GamePhase.loading || phase == GamePhase.failed) {
-      content = const SizedBox(key: ValueKey('empty'), height: CounterChip.height);
+      content = const SizedBox(key: ValueKey('empty'), height: 38);
     } else if (toast case final t?) {
       content = Padding(
         key: ValueKey('toast:${t.message}'),
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: JwToast(message: t.message, icon: t.icon, fill: t.fill),
+        child: JwToast(message: t.message, icon: t.icon),
       );
     } else if (hint != null) {
       content = Padding(
@@ -558,7 +545,6 @@ class _CountersRow extends ConsumerWidget {
         child: JwToast(
           message: freeHints > 0 ? l.gameHintToast(freeHints) : l.gameHintToastRewarded,
           icon: JwIcons.hint,
-          fill: JwFill.yellow,
         ),
       );
     } else if (coaching && !paused) {
@@ -567,11 +553,11 @@ class _CountersRow extends ConsumerWidget {
       content = Padding(
         key: const ValueKey('coach'),
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: JwToast(message: l.gameCoachTip, icon: JwIcons.hint, fill: JwFill.mint),
+        child: JwToast(message: l.gameCoachTip, icon: JwIcons.hint),
       );
     } else {
-      // Three chips (tiles, pairs, streak) can be wider than a phone: shrink
-      // the row to fit inside the side margins instead of running off-screen.
+      // With the streak the strip can be wider than a phone: shrink it to fit
+      // inside the side margins instead of running off-screen.
       content = Padding(
         key: const ValueKey('chips'),
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -580,13 +566,21 @@ class _CountersRow extends ConsumerWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              GameCounterChip(value: '$tiles', label: l.gameTilesLabel, icon: JwIcons.tile, fill: JwFill.mint),
-              const SizedBox(width: 10),
-              GameCounterChip(
-                value: paused ? '–' : '$pairs',
-                label: l.gamePairsOpenLabel(paused ? 0 : pairs),
-                icon: JwIcons.pairs,
-                fill: JwFill.pink,
+              JwStrip(
+                children: [
+                  JwReading(
+                    icon: JwIcons.tile,
+                    value: '$tiles',
+                    label: l.gameTilesLabel,
+                    valueWidget: RollingText('$tiles', style: JwReading.style(context.jw)),
+                  ),
+                  JwReading(
+                    icon: JwIcons.grid,
+                    value: paused ? '–' : '$pairs',
+                    label: l.gamePairsOpenLabel(paused ? 0 : pairs),
+                    valueWidget: RollingText(paused ? '–' : '$pairs', style: JwReading.style(context.jw)),
+                  ),
+                ],
               ),
               _ComboChip(combo: combo),
             ],
@@ -599,21 +593,21 @@ class _CountersRow extends ConsumerWidget {
       duration: reduce ? Duration.zero : const Duration(milliseconds: 500),
       curve: JwMotion.standard,
       child: SizedBox(
-        // The chip plus room for the toast's float shadow.
         height: 44,
         child: Center(
-          child: AnimatedSwitcher(
-            duration: reduce ? JwMotion.instant : JwMotion.quick,
-            child: content,
-          ),
+          child: AnimatedSwitcher(duration: reduce ? JwMotion.instant : JwMotion.quick, child: content),
         ),
       ),
     );
   }
 }
 
-/// "×3 streak" chip (MOTION_SPEC §4): pops in at three quick matches
-/// (450 ms springPop), grows 6 % per further match, fades out after 4 s idle.
+/// The "×3" streak pill.
+///
+/// Motion: it pops in from the strip's end at three quick matches, scale
+/// first (360 ms, one small overshoot); each further match gives it a nudge;
+/// it drifts up and fades after 4 s idle (300 ms). Reduce motion: it appears
+/// and disappears in place.
 class _ComboChip extends StatefulWidget {
   const _ComboChip({required this.combo});
 
@@ -624,7 +618,7 @@ class _ComboChip extends StatefulWidget {
 }
 
 class _ComboChipState extends State<_ComboChip> with TickerProviderStateMixin {
-  late final AnimationController _pop = AnimationController(vsync: this, duration: const Duration(milliseconds: 450));
+  late final AnimationController _pop = AnimationController(vsync: this, duration: JwMotion.gentle);
   late final AnimationController _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 300));
   Timer? _idle;
   int _shown = 0;
@@ -693,12 +687,14 @@ class _ComboChipState extends State<_ComboChip> with TickerProviderStateMixin {
               offset: Offset(0, -6 * (1 - _fade.value)),
               child: Transform.scale(
                 scale: pop * grow * (0.9 + 0.1 * _fade.value),
-                // Screen 03 shows the coral chip with the value only.
-                child: GameCounterChip(
-                  value: l.gameStreakValue(_shown),
-                  icon: JwIcons.flame,
-                  fill: JwFill.coral,
-                  semanticLabel: '${l.gameStreakValue(_shown)} ${l.gameStreakLabel}',
+                child: JwStrip(
+                  children: [
+                    JwReading(
+                      icon: JwIcons.flame,
+                      value: l.gameStreakValue(_shown),
+                      semanticLabel: '${l.gameStreakValue(_shown)} ${l.gameStreakLabel}',
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -718,8 +714,9 @@ class _BoardArea extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (game, dealId, hint, coach, paused) =
-        ref.watch(provider.select((s) => (s.game, s.dealId, s.hint ?? s.coach, s.hint == null ? s.coach : null, s.paused)));
+    final (game, dealId, hint, coach, paused) = ref.watch(
+      provider.select((s) => (s.game, s.dealId, s.hint ?? s.coach, s.hint == null ? s.coach : null, s.paused)),
+    );
     final tileSize = ref.watch(settingsProvider.select((s) => s.value?.tileSize ?? TileSizePreference.medium));
     if (game == null || faces == null) return const SizedBox.expand();
     // The board is geometry, not text: tile positions, the left/right "free"
@@ -753,8 +750,8 @@ class _BoardArea extends ConsumerWidget {
   }
 }
 
-class _Tray extends ConsumerWidget {
-  const _Tray({required this.provider, required this.onHint, required this.onUndo, required this.onShuffle});
+class _Tools extends ConsumerWidget {
+  const _Tools({required this.provider, required this.onHint, required this.onUndo, required this.onShuffle});
 
   final NotifierProviderFamilyRef provider;
   final VoidCallback onHint;
@@ -765,40 +762,60 @@ class _Tray extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     void haptic() => ref.read(hapticsProvider).selection();
-    final (freeHints, canUndo, playing, hinting) = ref.watch(
-      provider.select((s) => (s.freeHintsLeft, s.canUndo, s.phase == GamePhase.playing && !s.paused, s.hint != null)),
+    final (freeHints, freeShuffles, canUndo, playing, hinting) = ref.watch(
+      provider.select(
+        (s) =>
+            (s.freeHintsLeft, s.freeShufflesLeft, s.canUndo, s.phase == GamePhase.playing && !s.paused, s.hint != null),
+      ),
     );
-    return JwTray(
-      children: [
-        FillKnob(
-          icon: JwIcons.hint,
-          label: l.gameToolHint,
-          fill: JwFill.yellow,
-          badge: freeHints > 0 ? freeHints : null,
-          // Stays pressed while the suggested pair glows (screen 06).
-          held: hinting,
-          onPressed: playing ? onHint : null,
-          onHaptic: haptic,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 22),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Row(
+            children: [
+              Expanded(
+                child: GameTool(
+                  icon: JwIcons.hint,
+                  label: l.gameToolHint,
+                  count: freeHints > 0 ? freeHints : null,
+                  accent: true,
+                  // Stays pressed while the suggested pair glows.
+                  held: hinting,
+                  onPressed: playing ? onHint : null,
+                  onHaptic: haptic,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: GameTool(
+                  icon: JwIcons.undo,
+                  label: l.gameToolUndo,
+                  onPressed: playing && canUndo ? onUndo : null,
+                  onHaptic: haptic,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: GameTool(
+                  icon: JwIcons.shuffle,
+                  label: l.gameToolShuffle,
+                  count: freeShuffles > 0 ? freeShuffles : null,
+                  onPressed: playing ? onShuffle : null,
+                  onHaptic: haptic,
+                ),
+              ),
+            ],
+          ),
         ),
-        FillKnob(
-          icon: JwIcons.undo,
-          label: l.gameToolUndo,
-          fill: JwFill.sky,
-          onPressed: playing && canUndo ? onUndo : null,
-          onHaptic: haptic,
-        ),
-        FillKnob(
-          icon: JwIcons.shuffle,
-          label: l.gameToolShuffle,
-          fill: JwFill.pink,
-          onPressed: playing ? onShuffle : null,
-          onHaptic: haptic,
-        ),
-      ],
+      ),
     );
   }
 }
 
+/// The board couldn't be opened.
 class _Failed extends StatelessWidget {
   const _Failed({required this.onBack});
 
@@ -806,18 +823,15 @@ class _Failed extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final jw = context.jw;
     final l = AppLocalizations.of(context);
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(l.gameLoadFailed, textAlign: TextAlign.center, style: jw.text.h3),
-            const SizedBox(height: 20),
-            JwButton.secondary(label: l.gameBackToCollection, onPressed: onBack),
-          ],
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+        child: JwMoment(
+          title: l.gameLoadFailed,
+          body: l.gameLoadFailedBody,
+          actionLabel: l.gameBackToCollection,
+          onAction: onBack,
         ),
       ),
     );

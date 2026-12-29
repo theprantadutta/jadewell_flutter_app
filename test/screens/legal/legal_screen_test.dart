@@ -20,8 +20,18 @@ class _DiskBundle extends CachingAssetBundle {
 void main() {
   setUpAll(loadJwFonts);
 
-  Future<void> pump(WidgetTester tester, LegalDoc doc, {Size size = const Size(390, 844), Brightness brightness = Brightness.light}) async {
-    await pumpScreen(tester, LegalScreen(doc: doc, bundle: _DiskBundle()), size: size, brightness: brightness);
+  Future<void> pump(
+    WidgetTester tester,
+    LegalDoc doc, {
+    Size size = const Size(390, 844),
+    Brightness brightness = Brightness.light,
+  }) async {
+    await pumpScreen(
+      tester,
+      LegalScreen(doc: doc, bundle: _DiskBundle()),
+      size: size,
+      brightness: brightness,
+    );
     await tester.pumpAndSettle();
     expect(find.byType(LegalMarkdown), findsOneWidget);
   }
@@ -29,7 +39,9 @@ void main() {
   group('parser', () {
     test('headings, paragraphs with hard breaks, bullets and tables', () {
       // Two trailing spaces are a markdown hard line break.
-      final blocks = LegalMarkdownParser.parse('# Title\n\n**Version: 1.0**  \n**Date: today**\n' '''
+      final blocks = LegalMarkdownParser.parse(
+        '# Title\n\n**Version: 1.0**  \n**Date: today**\n'
+        '''
 
 ## 1. Section
 
@@ -45,7 +57,8 @@ continues here.
 |---|---|---|
 | a1 | b1 | c1 |
 | a2 | b2 | c2 |
-''');
+''',
+      );
       expect(blocks[0], isA<LegalHeading>().having((h) => h.level, 'level', 1).having((h) => h.text, 'text', 'Title'));
       expect(blocks[1], isA<LegalParagraph>().having((p) => p.text, 'text', '**Version: 1.0**\n**Date: today**'));
       expect(blocks[2], isA<LegalHeading>().having((h) => h.level, 'level', 2));
@@ -69,17 +82,29 @@ continues here.
     expect(find.textContaining('Privacy Policy for Jadewell', findRichText: true), findsOneWidget);
     expect(find.byType(SelectionArea), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.textContaining('9. Deleting your data', findRichText: true), 300);
-    expect(find.textContaining('Settings > Account > Delete account', findRichText: true), findsOneWidget);
+    // Blocks are built as they scroll into view: read the page top to bottom.
+    final spans = <TextSpan>[];
+    void collect() {
+      for (final t in tester.widgetList<RichText>(find.byType(RichText))) {
+        t.text.visitChildren((s) {
+          if (s is TextSpan) spans.add(s);
+          return true;
+        });
+      }
+    }
+
+    final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    collect();
+    while (position.pixels < position.maxScrollExtent) {
+      position.jumpTo((position.pixels + 400).clamp(0, position.maxScrollExtent));
+      await tester.pump();
+      collect();
+    }
+    bool shown(String text) => spans.any((s) => (s.text ?? '').contains(text));
+    expect(shown('9. Deleting your data'), isTrue);
+    expect(shown('Settings > Account > Delete account'), isTrue);
 
     // Bare URLs and emails become tappable spans; ** markers never show.
-    final spans = <TextSpan>[];
-    for (final t in tester.widgetList<RichText>(find.byType(RichText))) {
-      t.text.visitChildren((s) {
-        if (s is TextSpan) spans.add(s);
-        return true;
-      });
-    }
     final links = spans.where((s) => s.recognizer is TapGestureRecognizer).map((s) => s.text).toSet();
     expect(links, contains('prantadutta1997@gmail.com'));
     expect(links, contains('https://firebase.google.com/support/privacy'));

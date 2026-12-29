@@ -7,16 +7,19 @@ import 'package:material_ui/material_ui.dart';
 /// Shared layout checks for the restyled screens.
 ///
 /// [layoutSizes]: the phone frame of the reference screens (390 × 844) and
-/// the Galaxy Tab A9 (800 × 1340 px at 1.33 dpr ≈ 600 × 1005).
-const layoutSizes = {'narrow': Size(360, 780), 'phone': Size(390, 844), 'tablet': Size(600, 1005)};
+/// the canvas the Galaxy Tab A9 lays out on (601 × 1007, `JwTabletScale`).
+const layoutSizes = {'narrow': Size(360, 780), 'phone': Size(390, 844), 'tablet': tabletSize};
 
 /// OS text scales every screen must survive without overflowing.
 const textScales = [1.0, 1.3];
 
 /// The translations every screen is also checked in, on top of English:
 /// at the narrow phone and the tablet, both text scales and both themes.
-const translatedLocales = [Locale('pt'), Locale('es'), Locale('ar'), Locale('tr')];
-const localeSizes = {'narrow': Size(360, 780), 'tablet': Size(600, 1005)};
+const translatedLocales = [
+  Locale('pt'), Locale('es'), Locale('ar'), Locale('tr'), Locale('de'), Locale('fr'), Locale('it'), //
+  Locale('id'), Locale('ru'), Locale('pl'), Locale('ja'), Locale('ko'), Locale('bn'), Locale('hi'),
+];
+const localeSizes = {'narrow': Size(360, 780), 'tablet': tabletSize};
 
 /// Read by both screen harnesses: the app's locale and, when set, the theme
 /// brightness that wins over the one a test passes. Set through [applyCase].
@@ -33,7 +36,13 @@ typedef OverflowCase = ({String tag, Locale locale, Size size, double scale, Bri
 Iterable<OverflowCase> overflowCases({Map<String, Size> english = layoutSizes, bool themes = true}) sync* {
   for (final size in english.entries) {
     for (final scale in textScales) {
-      yield (tag: '${size.key} · text ${scale}x', locale: const Locale('en'), size: size.value, scale: scale, brightness: null);
+      yield (
+        tag: '${size.key} · text ${scale}x',
+        locale: const Locale('en'),
+        size: size.value,
+        scale: scale,
+        brightness: null,
+      );
     }
   }
   for (final locale in translatedLocales) {
@@ -99,12 +108,27 @@ Future<void> resetApp(WidgetTester tester) async {
 /// Screenshots are opt-in: `JW_SHOTS=1 flutter test <file> --update-goldens`.
 final bool shotsEnabled = Platform.environment.containsKey('JW_SHOTS');
 
+/// `JW_SHOTS=tablet` takes them at the Tab A9's size, as `tablet_<name>`.
+final bool tabletShots = Platform.environment['JW_SHOTS'] == 'tablet';
+
+/// `JwTabletScale.canvasFor` the Galaxy Tab A9 (601 × 1007).
+const tabletSize = Size(509, 853);
+
 /// Writes the app to `build/phone_shots/<name>.png` (outside tracked files)
 /// when [shotsEnabled], after loading every image for real. [depth] is how
 /// many folders the calling test file sits below the package root; pass
 /// [settle] false while something loops.
 Future<void> maybeShot(WidgetTester tester, String name, {int depth = 3, bool settle = true}) async {
   if (!shotsEnabled) return;
+  if (tabletShots) {
+    final dpr = tester.view.devicePixelRatio;
+    tester.view.physicalSize = tabletSize * dpr;
+    // The Tab A9's status and gesture bars.
+    tester.view.padding = FakeViewPadding(top: 21 * dpr, bottom: 13 * dpr);
+    addTearDown(tester.view.reset);
+    await tester.binding.setSurfaceSize(tabletSize);
+    await tester.pump();
+  }
   await tester.runAsync(() async {
     for (final e in find.byType(Image).evaluate()) {
       await precacheImage((e.widget as Image).image, e);
@@ -112,5 +136,8 @@ Future<void> maybeShot(WidgetTester tester, String name, {int depth = 3, bool se
   });
   // A looping animation (the skeleton sweep) never settles.
   settle ? await tester.pumpAndSettle() : await tester.pump(const Duration(milliseconds: 100));
-  await expectLater(find.byType(MaterialApp), matchesGoldenFile('${'../' * depth}build/phone_shots/$name.png'));
+  await expectLater(
+    find.byType(MaterialApp),
+    matchesGoldenFile('${'../' * depth}build/phone_shots/${tabletShots ? 'tablet_' : ''}$name.png'),
+  );
 }

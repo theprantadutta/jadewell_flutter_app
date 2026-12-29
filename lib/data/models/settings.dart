@@ -15,6 +15,7 @@ class AppSettings {
     this.highRefreshRate = false,
     this.dailyReminder = true,
     this.onboardingDone = false,
+    this.language,
   });
 
   final ThemePreference theme;
@@ -37,6 +38,9 @@ class AppSettings {
   final bool dailyReminder;
   final bool onboardingDone;
 
+  /// Language code the player chose (`appLanguages`); null follows the device.
+  final String? language;
+
   AppSettings copyWith({
     ThemePreference? theme,
     bool? music,
@@ -48,17 +52,18 @@ class AppSettings {
     bool? highRefreshRate,
     bool? dailyReminder,
     bool? onboardingDone,
-  }) =>
-      AppSettings(
-        theme: theme ?? this.theme,
-        music: music ?? this.music,
-        soundEffects: soundEffects ?? this.soundEffects,
-        haptics: haptics ?? this.haptics,
-        showTimer: showTimer ?? this.showTimer,
-        tileSize: tileSize ?? this.tileSize,
-        reduceMotion: reduceMotion ?? this.reduceMotion,
-        highRefreshRate: highRefreshRate ?? this.highRefreshRate,
-        dailyReminder: dailyReminder ?? this.dailyReminder,
-        onboardingDone: onboardingDone ?? this.onboardingDone,
-      );
+    String? Function()? language,
+  }) => AppSettings(
+    theme: theme ?? this.theme,
+    music: music ?? this.music,
+    soundEffects: soundEffects ?? this.soundEffects,
+    haptics: haptics ?? this.haptics,
+    showTimer: showTimer ?? this.showTimer,
+    tileSize: tileSize ?? this.tileSize,
+    reduceMotion: reduceMotion ?? this.reduceMotion,
+    highRefreshRate: highRefreshRate ?? this.highRefreshRate,
+    dailyReminder: dailyReminder ?? this.dailyReminder,
+    onboardingDone: onboardingDone ?? this.onboardingDone,
+    language: language == null ? this.language : language(),
+  );
 }

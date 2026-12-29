@@ -4,3 +4,6 @@ output-dir: lib/ui/l10n/generated
 output-localization-file: app_localizations.dart
 output-class: AppLocalizations
 nullable-getter: false
+# English first: Flutter uses the first supported locale when the device's
+# language isn't one of ours. Without this the list is alphabetical (Arabic).
+preferred-supported-locales: [en]

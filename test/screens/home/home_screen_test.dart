@@ -7,7 +7,7 @@ import 'package:jadewell_flutter_app/state/data_providers.dart';
 import 'package:jadewell_flutter_app/state/entitlement_providers.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
 import 'package:jadewell_flutter_app/ui/screens/home/home_screen.dart';
-import 'package:jadewell_flutter_app/ui/screens/home/layout_card_parts.dart';
+import 'package:jadewell_flutter_app/ui/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../iap/fakes.dart' show FakePurchaseService;
@@ -15,25 +15,26 @@ import '../../ui/golden_helpers.dart' show loadJwFonts;
 import 'screen_harness.dart';
 
 GameResult _clear(String id, int ms, int stars) => GameResult(
-      layoutId: id,
-      seed: 1,
-      generatorVersion: 1,
-      outcome: GameOutcome.cleared,
-      timeMs: ms,
-      stars: stars,
-      hintsUsed: 0,
-      undos: 0,
-      shufflesUsed: 0,
-      tilesMatched: 4,
-      longestStreak: 1,
-      playedAt: DateTime(2026, 11, 15),
-    );
+  layoutId: id,
+  seed: 1,
+  generatorVersion: 1,
+  outcome: GameOutcome.cleared,
+  timeMs: ms,
+  stars: stars,
+  hintsUsed: 0,
+  undos: 0,
+  shufflesUsed: 0,
+  tilesMatched: 4,
+  longestStreak: 1,
+  playedAt: DateTime(2026, 11, 15),
+);
 
 Future<(RecordingAnalytics, InstantAdService, MemoryProgressRepository)> _pump(
   WidgetTester tester, {
   required Future<void> Function(MemoryProgressRepository) seed,
   Size size = const Size(390, 844),
   bool plus = false,
+  bool collection = false,
 }) async {
   final repo = MemoryProgressRepository();
   await seed(repo);
@@ -43,7 +44,7 @@ Future<(RecordingAnalytics, InstantAdService, MemoryProgressRepository)> _pump(
     tester,
     initial: '/home',
     size: size,
-    screens: {'/home': (_) => const HomeScreen()},
+    screens: {'/home': (_) => HomeScreen(collection: collection)},
     overrides: [
       catalogueRepositoryProvider.overrideWithValue(FakeCatalogueRepository(testCatalogue())),
       progressRepositoryProvider.overrideWithValue(repo),
@@ -65,76 +66,96 @@ Future<void> _scrollTo(WidgetTester tester, Finder f) =>
 void main() {
   setUpAll(loadJwFonts);
 
+  Finder inCard(String id, Finder f) => find.descendant(of: find.byKey(ValueKey('layout-card-$id')), matching: f);
+
+  Future<void> openChapter(WidgetTester tester, String name) async {
+    await tester.tap(find.text(name).first);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('home: the daily and the next boards of the chapter', (tester) async {
+    await _pump(tester, seed: (repo) => repo.recordResult(_clear('pyramid', 228000, 2)));
+    expect(find.text('Lotus'), findsOneWidget);
+    expect(find.textContaining('DAILY PUZZLE'), findsOneWidget);
+    expect(find.text('Classics'), findsOneWidget);
+    // From the first board not cleared.
+    expect(find.byKey(const ValueKey('layout-card-pyramid')), findsNothing);
+    expect(find.byKey(const ValueKey('layout-card-turtle')), findsOneWidget);
+    await tester.tap(find.text('Play daily'));
+    await tester.pumpAndSettle();
+    expect(find.text('route:/daily'), findsOneWidget);
+  });
+
+  testWidgets('All layouts opens the collection in place; back returns home', (tester) async {
+    await _pump(tester, seed: (repo) => repo.recordResult(_clear('pyramid', 228000, 2)));
+    await tester.tap(find.text('All layouts'));
+    await tester.pumpAndSettle();
+    expect(find.text('Collection'), findsOneWidget);
+    expect(find.byKey(const ValueKey('layout-card-pyramid')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Play daily'), findsOneWidget);
+    expect(find.text('Collection'), findsNothing);
+  });
+
   testWidgets('cleared, resume, new and locked card states', (tester) async {
     await _pump(
       tester,
+      collection: true,
       seed: (repo) async {
         await repo.recordResult(_clear('pyramid', 228000, 2));
         await repo.saveGame('turtle', stateJson: const {}, elapsedMs: 1000, fractionCleared: 0.4);
       },
     );
+    // Boards and stars of the chapter in progress.
+    expect(find.text('1 / 4'), findsOneWidget);
+    expect(find.text('2 / 12'), findsOneWidget);
+    expect(inCard('pyramid', find.text('Best 3:48')), findsOneWidget);
+    expect(tester.widget<StarRow>(inCard('pyramid', find.byType(StarRow))).earned, 2);
+    expect(inCard('turtle', find.byType(JwProgressTrack)), findsOneWidget);
+    expect(inCard('turtle', find.text('40%')), findsOneWidget);
+    await _scrollTo(tester, find.byKey(const ValueKey('layout-card-bridge')));
+    expect(inCard('bridge', find.text('New')), findsOneWidget);
 
-    // Star chip: stars earned of 3 per chapter layout.
-    expect(find.text('2/24'), findsOneWidget);
-    expect(find.text('Ready for a board?'), findsOneWidget);
-    expect(find.text('Lotus'), findsOneWidget);
-    expect(find.text('Daily · Sun 15 Nov'), findsOneWidget);
-    // Explore collections: one card per chapter.
-    expect(find.text('Explore collections'), findsOneWidget);
-    expect(find.text('1/4'), findsOneWidget);
+    // Creatures need 2 Classics clears; 1 cleared → 1 more. The page's main
+    // button leads there.
+    await _scrollTo(tester, find.text('Explore Creatures'));
+    await tester.tap(find.text('Explore Creatures'));
+    await tester.pumpAndSettle();
+    expect(inCard('crab', find.text('Clear 1 more Classic')), findsOneWidget);
 
-    // Pyramid: best time with a check and two of three stars.
-    final pyramid = find.byKey(const ValueKey('layout-card-pyramid'));
-    expect(find.descendant(of: pyramid, matching: find.text('Best')), findsOneWidget);
-    expect(find.descendant(of: pyramid, matching: find.text('3:48')), findsOneWidget);
-    expect(tester.widget<StarRow>(find.descendant(of: pyramid, matching: find.byType(StarRow))).earned, 2);
-
-    final turtle = find.byKey(const ValueKey('layout-card-turtle'));
-    expect(find.descendant(of: turtle, matching: find.byType(MiniTrack)), findsOneWidget);
-    expect(find.descendant(of: turtle, matching: find.text('40%')), findsOneWidget);
-
-    final bridge = find.byKey(const ValueKey('layout-card-bridge'));
-    await _scrollTo(tester, bridge);
-    expect(find.descendant(of: bridge, matching: find.text('NEW')), findsOneWidget);
-
-    // Creatures need 2 Classics clears; 1 cleared → 1 more.
-    final crab = find.byKey(const ValueKey('layout-card-crab'));
-    await _scrollTo(tester, crab);
-    expect(find.descendant(of: crab, matching: find.text('Clear 1 more Classic')), findsOneWidget);
-
-    // Wonders is a collapsed locked row.
-    await _scrollTo(tester, find.text('2 layouts · unlocks at 8 clears'));
+    await openChapter(tester, 'Wonders');
     expect(find.byKey(const ValueKey('locked-chapter-wonders')), findsOneWidget);
+    expect(find.text('2 layouts · unlocks at 8 clears'), findsOneWidget);
   });
 
-  testWidgets('first run shows the start-here card', (tester) async {
+  testWidgets('first run shows the start-here board', (tester) async {
     await _pump(tester, seed: (_) async {});
-    expect(find.text('Welcome'), findsOneWidget);
-    expect(find.text('Let’s play your first board'), findsOneWidget);
-    expect(find.text('0/24'), findsOneWidget);
     expect(find.text('START HERE'), findsOneWidget);
-    expect(find.text('Play first board'), findsOneWidget);
-    // It points at the starter board; no Warm-up row while it does.
     expect(find.text('Sprout'), findsOneWidget);
-    expect(find.byKey(const ValueKey('warmup-row')), findsNothing);
     await tester.tap(find.text('Play first board'));
     await tester.pumpAndSettle();
     expect(find.text('route:/game/sprout'), findsOneWidget);
   });
 
-  testWidgets('an unfinished starter board keeps the start-here card', (tester) async {
-    await _pump(tester, seed: (repo) => repo.saveGame('sprout', stateJson: const {}, elapsedMs: 1000, fractionCleared: 0.2));
+  testWidgets('an unfinished starter board keeps the start-here board', (tester) async {
+    await _pump(
+      tester,
+      seed: (repo) => repo.saveGame('sprout', stateJson: const {}, elapsedMs: 1000, fractionCleared: 0.2),
+    );
     expect(find.text('START HERE'), findsOneWidget);
     expect(find.text('Sprout'), findsOneWidget);
   });
 
-  testWidgets('after the starter board: normal home, Warm-up row, chapters untouched', (tester) async {
+  testWidgets('after the starter board: the daily, and a Warm-up row in the collection', (tester) async {
     await _pump(tester, seed: (repo) => repo.recordResult(_clear('sprout', 52000, 3)));
-    expect(find.text('Ready for a board?'), findsOneWidget);
     expect(find.text('START HERE'), findsNothing);
+    expect(find.text('Play daily'), findsOneWidget);
+    await tester.tap(find.text('All layouts'));
+    await tester.pumpAndSettle();
     // The starter counts towards no chapter and no star total.
-    expect(find.text('0/24'), findsOneWidget);
-    expect(find.text('0/4'), findsOneWidget);
+    expect(find.text('0 / 4'), findsOneWidget);
+    expect(find.text('0 / 12'), findsOneWidget);
     final row = find.byKey(const ValueKey('warmup-row'));
     await _scrollTo(tester, row);
     expect(find.descendant(of: row, matching: find.text('Warm-up')), findsOneWidget);
@@ -148,29 +169,30 @@ void main() {
   testWidgets('layout lock within an open chapter names the first layout', (tester) async {
     await _pump(
       tester,
+      collection: true,
       seed: (repo) async {
         await repo.recordResult(_clear('pyramid', 200000, 3));
         await repo.recordResult(_clear('turtle', 300000, 1));
       },
     );
-    final dragon = find.byKey(const ValueKey('layout-card-dragon'));
-    await _scrollTo(tester, dragon);
-    expect(find.descendant(of: dragon, matching: find.text('Clear Crab first')), findsOneWidget);
-    final crab = find.byKey(const ValueKey('layout-card-crab'));
-    expect(find.descendant(of: crab, matching: find.text('NEW')), findsOneWidget);
+    await openChapter(tester, 'Creatures');
+    expect(inCard('dragon', find.text('Clear Crab first')), findsOneWidget);
+    expect(inCard('crab', find.text('New')), findsOneWidget);
   });
 
   testWidgets('open card pushes the game route', (tester) async {
     await _pump(tester, seed: (repo) => repo.recordResult(_clear('pyramid', 1000, 1)));
-    await tester.tap(find.byKey(const ValueKey('layout-card-turtle')));
+    final card = find.byKey(const ValueKey('layout-card-turtle'));
+    await tester.ensureVisible(card);
+    await tester.tap(card);
     await tester.pumpAndSettle();
     expect(find.text('route:/game/turtle'), findsOneWidget);
   });
 
-  testWidgets('locked chapter row unlocks its first layout with a rewarded ad', (tester) async {
-    final (analytics, ads, repo) = await _pump(tester, seed: (_) async {});
-    final spiral = find.byKey(const ValueKey('locked-chapter-wonders'));
-    await _scrollTo(tester, spiral);
+  testWidgets('a layout in a locked chapter unlocks with a rewarded ad', (tester) async {
+    final (analytics, ads, repo) = await _pump(tester, seed: (_) async {}, collection: true);
+    await openChapter(tester, 'Wonders');
+    final spiral = find.byKey(const ValueKey('layout-card-spiral'));
     await tester.tap(spiral);
     await tester.pumpAndSettle();
     expect(find.text('Unlock Spiral now?'), findsOneWidget);
@@ -181,26 +203,39 @@ void main() {
     expect(analytics.events.where((e) => e.$1 == AnalyticsEvents.layoutUnlockAd).single.$2, {'layout_id': 'spiral'});
     final progress = await repo.watchAll().first;
     expect(progress['spiral']!.adUnlocked, isTrue);
-    // The chapter now shows cards; Spiral is open and new.
-    final card = find.byKey(const ValueKey('layout-card-spiral'));
-    await _scrollTo(tester, card);
-    expect(find.descendant(of: card, matching: find.text('NEW')), findsOneWidget);
+    // Spiral is open and new.
+    expect(inCard('spiral', find.text('New')), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 3));
-    expect([for (final e in analytics.events) if (e.$1 == AnalyticsEvents.rewardOffer) e.$2['result']], ['shown', 'accepted']);
-    expect(analytics.events.firstWhere((e) => e.$1 == AnalyticsEvents.rewardOffer).$2,
-        {'layout_id': 'spiral', 'kind': 'unlock', 'result': 'shown'});
+    expect(
+      [
+        for (final e in analytics.events)
+          if (e.$1 == AnalyticsEvents.rewardOffer) e.$2['result'],
+      ],
+      ['shown', 'accepted'],
+    );
+    expect(analytics.events.firstWhere((e) => e.$1 == AnalyticsEvents.rewardOffer).$2, {
+      'layout_id': 'spiral',
+      'kind': 'unlock',
+      'result': 'shown',
+    });
   });
 
   testWidgets('unlock sheet: Not now is declined; Get Plus leads to the store', (tester) async {
-    final (analytics, ads, _) = await _pump(tester, seed: (_) async {});
-    final spiral = find.byKey(const ValueKey('locked-chapter-wonders'));
-    await _scrollTo(tester, spiral);
+    final (analytics, ads, _) = await _pump(tester, seed: (_) async {}, collection: true);
+    await openChapter(tester, 'Wonders');
+    final spiral = find.byKey(const ValueKey('layout-card-spiral'));
     await tester.tap(spiral);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Not now'));
     await tester.pumpAndSettle();
     expect(ads.shown, isEmpty);
-    expect([for (final e in analytics.events) if (e.$1 == AnalyticsEvents.rewardOffer) e.$2['result']], ['shown', 'declined']);
+    expect(
+      [
+        for (final e in analytics.events)
+          if (e.$1 == AnalyticsEvents.rewardOffer) e.$2['result'],
+      ],
+      ['shown', 'declined'],
+    );
 
     await tester.tap(spiral);
     await tester.pumpAndSettle();
@@ -210,9 +245,9 @@ void main() {
   });
 
   testWidgets('Plus: the unlock sheet unlocks without a video, logged as plus', (tester) async {
-    final (analytics, ads, repo) = await _pump(tester, seed: (_) async {}, plus: true);
-    final spiral = find.byKey(const ValueKey('locked-chapter-wonders'));
-    await _scrollTo(tester, spiral);
+    final (analytics, ads, repo) = await _pump(tester, seed: (_) async {}, plus: true, collection: true);
+    await openChapter(tester, 'Wonders');
+    final spiral = find.byKey(const ValueKey('layout-card-spiral'));
     await tester.tap(spiral);
     await tester.pumpAndSettle();
     expect(find.text('Watch video'), findsNothing);
@@ -220,30 +255,21 @@ void main() {
     await tester.tap(find.text('Unlock'));
     await tester.pumpAndSettle();
     expect((await repo.watchAll().first)['spiral']!.adUnlocked, isTrue);
-    expect([for (final e in analytics.events) if (e.$1 == AnalyticsEvents.rewardOffer) e.$2['result']], ['shown', 'plus']);
+    expect(
+      [
+        for (final e in analytics.events)
+          if (e.$1 == AnalyticsEvents.rewardOffer) e.$2['result'],
+      ],
+      ['shown', 'plus'],
+    );
     await tester.pumpAndSettle(const Duration(seconds: 3));
   });
 
-  testWidgets('tablet width uses a 2×2 grid, never three columns', (tester) async {
-    await _pump(tester, seed: (_) async {}, size: const Size(800, 1280));
-    final a = tester.getTopLeft(find.byKey(const ValueKey('layout-card-pyramid')));
-    final b = tester.getTopLeft(find.byKey(const ValueKey('layout-card-turtle')));
-    final c = tester.getTopLeft(find.byKey(const ValueKey('layout-card-fortress')));
-    // Four layouts per chapter: two rows of two, no card left alone on a row.
-    expect(b.dy, a.dy);
-    expect(c.dx, a.dx);
-    expect(c.dy, greaterThan(a.dy));
-  });
-
-  testWidgets('a collection card scrolls to its chapter', (tester) async {
-    await _pump(tester, seed: (_) async {});
-    final scrollable = tester.state<ScrollableState>(find.byType(Scrollable).first);
-    expect(scrollable.position.pixels, 0);
-    await tester.tap(find.bySemanticsLabel(RegExp(r'^Wonders, 0 of 2 cleared')));
-    await tester.pumpAndSettle();
-    // Scrolled as far as it goes towards Wonders, which is now fully visible.
-    expect(scrollable.position.pixels, greaterThan(0));
-    final row = tester.getRect(find.byKey(const ValueKey('locked-chapter-wonders')));
-    expect(row.bottom, lessThanOrEqualTo(844));
+  testWidgets('wide tablets show a chapter in one row of four, never three', (tester) async {
+    await _pump(tester, seed: (_) async {}, size: const Size(800, 1280), collection: true);
+    double y(String id) => tester.getTopLeft(find.byKey(ValueKey('layout-card-$id'))).dy;
+    expect(y('turtle'), y('pyramid'));
+    expect(y('fortress'), y('pyramid'));
+    expect(y('bridge'), y('pyramid'));
   });
 }

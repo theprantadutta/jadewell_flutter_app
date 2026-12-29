@@ -4,13 +4,13 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../theme/jw_theme.dart';
 
-/// The 44 icons in `assets/icons/` (24 pt grid, 2 pt round stroke).
+/// The 47 icons in `assets/icons/` (24 pt grid, 2 pt round stroke).
 abstract final class JwIcons {
   static const arrow = 'arrow', back = 'back', bag = 'bag', bell = 'bell', cal = 'cal';
   static const chart = 'chart', check = 'check', chev = 'chev', clock = 'clock';
   static const door = 'door', download = 'download', eye = 'eye', fire = 'fire', flame = 'flame';
-  static const gauge = 'gauge', gear = 'gear', grid = 'grid', heart = 'heart', hint = 'hint';
-  static const info = 'info', lock = 'lock', mail = 'mail', moon = 'moon', motion = 'motion';
+  static const gauge = 'gauge', gear = 'gear', globe = 'globe', grid = 'grid', heart = 'heart', hint = 'hint';
+  static const info = 'info', lock = 'lock', mail = 'mail', moon = 'moon', motion = 'motion', music = 'music';
   static const pairs = 'pairs', pause = 'pause', play = 'play', replay = 'replay';
   static const restore = 'restore', share = 'share', shield = 'shield', shuffle = 'shuffle';
   static const sound = 'sound', sparkle = 'sparkle', star = 'star', sun = 'sun';
@@ -19,7 +19,7 @@ abstract final class JwIcons {
 
   static const all = [
     arrow, back, bag, bell, cal, chart, check, chev, clock, door, download, eye, fire, //
-    flame, gauge, gear, grid, heart, hint, info, lock, mail, moon, motion, pairs, pause, play,
+    flame, gauge, gear, globe, grid, heart, hint, info, lock, mail, moon, motion, music, pairs, pause, play,
     replay, restore, share, shield, shuffle, sound, sparkle, star, sun, text, tile,
     trash, trophy, undo, user, vib, video, x,
   ];
@@ -32,8 +32,7 @@ abstract final class JwIcons {
 /// Renders `assets/icons/<name>.svg` with `currentColor` mapped to [color]
 /// (defaults to the ambient [IconTheme] colour, then `textPrimary`).
 ///
-/// [strokeWidth] (in 24-grid units) overrides the drawn 2 pt stroke: icons
-/// inside fill badges use 2.4 (DESIGN_SYSTEM §12).
+/// [strokeWidth] (in 24-grid units) overrides the drawn 2 pt stroke.
 class JwIcon extends StatelessWidget {
   const JwIcon(this.name, {super.key, this.size = 22, this.color, this.semanticLabel, this.strokeWidth});
 
@@ -42,9 +41,6 @@ class JwIcon extends StatelessWidget {
   final Color? color;
   final String? semanticLabel;
   final double? strokeWidth;
-
-  /// Stroke width of icons inside fill badges.
-  static const double badgeStroke = 2.4;
 
   @override
   Widget build(BuildContext context) {

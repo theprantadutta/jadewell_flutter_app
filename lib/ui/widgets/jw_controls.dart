@@ -7,47 +7,16 @@ import '../theme/jw_tokens.dart';
 import 'clay_pressable.dart';
 import 'reduce_motion.dart';
 
-/// A purple fill bar with a 2 pt base edge (progress fills, segments).
-/// Plain gradient + edge with no blur, so it is cheap to paint at an
-/// animating width.
-class _FillBar extends StatelessWidget {
-  const _FillBar({this.radius = 4});
-
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) => CustomPaint(painter: _FillBarPainter(radius), child: const SizedBox.expand());
-}
-
-class _FillBarPainter extends CustomPainter {
-  _FillBarPainter(this.radius);
-
-  final double radius;
-  static const double edge = 2;
-  static const JwFill fill = JwFill.purple;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.width <= 0 || size.height <= edge) return;
-    final r = Radius.circular(radius.clamp(0, (size.height - edge) / 2).toDouble());
-    final body = Rect.fromLTWH(0, 0, size.width, size.height - edge);
-    canvas
-      ..drawRRect(RRect.fromRectAndRadius(body.shift(const Offset(0, edge)), r), Paint()..color = fill.edge)
-      ..drawRRect(RRect.fromRectAndRadius(body, r), Paint()..shader = JwFills.gradient(fill).createShader(body));
-  }
-
-  @override
-  bool shouldRepaint(_FillBarPainter old) => old.radius != radius;
-}
-
-/// Progress track: 14 tall, radius 7, sunken, padding 3; purple fill bar
-/// with a 2 pt base edge. Width animates over 1000 ms easeOutSoft (150 ms
-/// linear when reducing motion).
+/// A thin progress track.
+///
+/// Motion: the fill leads, growing from the reading edge (600 ms, slowing
+/// into place). Reduce motion: 150 ms.
 class JwProgressTrack extends StatelessWidget {
-  const JwProgressTrack({super.key, required this.value, this.semanticLabel, this.reduceMotion});
+  const JwProgressTrack({super.key, required this.value, this.height = 6, this.semanticLabel, this.reduceMotion});
 
   /// 0…1.
   final double value;
+  final double height;
   final String? semanticLabel;
   final bool? reduceMotion;
 
@@ -56,37 +25,47 @@ class JwProgressTrack extends StatelessWidget {
     final jw = context.jw;
     final reduce = JwReduceMotion.of(context, reduceMotion);
     final v = value.clamp(0.0, 1.0);
+    final rtl = Directionality.maybeOf(context) == TextDirection.rtl;
     return Semantics(
       label: semanticLabel,
       value: '${(v * 100).round()}%',
-      child: DecoratedBox(
-        decoration: jw.clay(ClayLevel.sunken, radius: 7),
-        child: SizedBox(
-          height: 14,
-          child: Padding(
-            padding: const EdgeInsets.all(3),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(end: v),
-                duration: reduce ? const Duration(milliseconds: 150) : const Duration(milliseconds: 1000),
-                curve: reduce ? JwMotion.linear : JwMotion.easeOutSoft,
-                builder: (context, t, _) => FractionallySizedBox(
-                  widthFactor: t,
-                  child: const SizedBox(height: 8, child: _FillBar()),
-                ),
-              ),
-            ),
-          ),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: v),
+        duration: reduce ? const Duration(milliseconds: 150) : JwMotion.slow,
+        curve: reduce ? JwMotion.linear : JwMotion.easeOutSoft,
+        builder: (context, t, _) => CustomPaint(
+          size: Size(double.infinity, height),
+          painter: _TrackPainter(t, jw.colors.track, jw.accent, rtl),
         ),
       ),
     );
   }
 }
 
-/// Segmented progress: 22 tall row of [segments] sunken slots (12 tall,
-/// 6 pt gaps); the first [filled] hold 10 pt purple fill segments with a
-/// 2 pt base edge. A newly filled segment pops (600 ms springPop).
+class _TrackPainter extends CustomPainter {
+  _TrackPainter(this.value, this.track, this.fill, this.rtl);
+
+  final double value;
+  final Color track, fill;
+  final bool rtl;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Radius.circular(size.height / 2);
+    canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, r), Paint()..color = track);
+    if (value <= 0) return;
+    final w = (size.width * value).clamp(size.height, size.width);
+    final rect = Rect.fromLTWH(rtl ? size.width - w : 0, 0, w, size.height);
+    canvas.drawRRect(RRect.fromRectAndRadius(rect, r), Paint()..color = fill);
+  }
+
+  @override
+  bool shouldRepaint(_TrackPainter old) =>
+      old.value != value || old.track != track || old.fill != fill || old.rtl != rtl;
+}
+
+/// [segments] short bars, the first [filled] in jade; a newly filled one
+/// grows in from its start.
 class JwSegmentedProgress extends StatelessWidget {
   const JwSegmentedProgress({
     super.key,
@@ -102,52 +81,31 @@ class JwSegmentedProgress extends StatelessWidget {
   final bool? reduceMotion;
 
   @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    final reduce = JwReduceMotion.of(context, reduceMotion);
-    return Semantics(
-      label: semanticLabel,
-      value: Localizations.of<AppLocalizations>(context, AppLocalizations)?.semanticsProgress(filled, segments) ?? '$filled of $segments',
-      child: SizedBox(
-        height: 22,
-        child: Row(
-          children: [
-            for (var i = 0; i < segments; i++) ...[
-              if (i > 0) const SizedBox(width: 6),
-              Expanded(
-                child: Center(
-                  child: SizedBox(
-                    height: 12,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        DecoratedBox(decoration: jw.clay(ClayLevel.sunken, radius: 6)),
-                        AnimatedScale(
-                          scale: i < filled ? 1 : 0.6,
-                          duration: reduce ? Duration.zero : JwMotion.slow,
-                          curve: JwMotion.springPop,
-                          child: AnimatedOpacity(
-                            opacity: i < filled ? 1 : 0,
-                            duration: reduce ? const Duration(milliseconds: 150) : JwMotion.quick,
-                            child: const _FillBar(radius: 5),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
+  Widget build(BuildContext context) => Semantics(
+    label: semanticLabel,
+    value:
+        Localizations.of<AppLocalizations>(context, AppLocalizations)?.semanticsProgress(filled, segments) ??
+        '$filled of $segments',
+    child: ExcludeSemantics(
+      child: Row(
+        children: [
+          for (var i = 0; i < segments; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(
+              child: JwProgressTrack(value: i < filled ? 1 : 0, reduceMotion: reduceMotion),
+            ),
           ],
-        ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
-/// Toggle: 52 × 32. Off: sunken track; on: purple gradient track. 24 pt
-/// white chip knob (dark off: surfaceHi), at x 24 when on. Knob slides
-/// 220 ms springSoft; track crossfades.
+/// The on/off switch, 44 × 25.
+///
+/// Motion: the knob leads and stretches slightly towards where it is going;
+/// the track's colour follows; it ends round and still (220 ms). Reduce
+/// motion: a 120 ms change with no stretch.
 class JwToggle extends StatelessWidget {
   const JwToggle({
     super.key,
@@ -160,22 +118,16 @@ class JwToggle extends StatelessWidget {
 
   final bool value;
   final ValueChanged<bool>? onChanged;
-
-  /// Selection tick hook.
   final VoidCallback? onHaptic;
   final String? semanticLabel;
   final bool? reduceMotion;
-
-  static const _dur = Duration(milliseconds: 220);
 
   @override
   Widget build(BuildContext context) {
     final jw = context.jw;
     final reduce = JwReduceMotion.of(context, reduceMotion);
     final enabled = onChanged != null;
-    final off = jw.clay(ClayLevel.sunken, radius: 16);
-    final on = jw.fillFlat(JwFill.purple, radius: 16);
-    final knobColor = value ? jw.onAccent : jw.surfaceHi;
+    final rtl = Directionality.maybeOf(context) == TextDirection.rtl;
     return Semantics(
       toggled: value,
       enabled: enabled,
@@ -195,26 +147,11 @@ class JwToggle extends StatelessWidget {
               opacity: enabled ? 1 : 0.5,
               child: TweenAnimationBuilder<double>(
                 tween: Tween(end: value ? 1 : 0),
-                duration: reduce ? JwMotion.instant : _dur,
-                curve: reduce ? JwMotion.linear : JwMotion.springSoft,
-                builder: (context, t, _) => SizedBox(
-                  width: 52,
-                  height: 32,
-                  child: DecoratedBox(
-                    decoration: ClayBlendDecoration(off, on, t.clamp(0.0, 1.0)),
-                    child: Stack(
-                      children: [
-                        PositionedDirectional(
-                          start: 4 + 20 * t,
-                          top: 4,
-                          child: DecoratedBox(
-                            decoration: jw.clay(ClayLevel.chip, color: knobColor),
-                            child: const SizedBox(width: 24, height: 24),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                duration: reduce ? JwMotion.instant : const Duration(milliseconds: 220),
+                curve: reduce ? JwMotion.linear : JwMotion.standard,
+                builder: (context, t, _) => CustomPaint(
+                  size: const Size(44, 25),
+                  painter: _TogglePainter(t, jw, stretch: !reduce, rtl: rtl),
                 ),
               ),
             ),
@@ -230,9 +167,40 @@ class JwToggle extends StatelessWidget {
   }
 }
 
-/// Segmented control: 36 tall sunken track; the selection is a raised pill
-/// that slides 280 ms springSoft.
-class JwSegmented<T> extends StatelessWidget {
+class _TogglePainter extends CustomPainter {
+  _TogglePainter(this.t, this.jw, {required this.stretch, required this.rtl});
+
+  final double t;
+  final JwTheme jw;
+  final bool stretch, rtl;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final off = jw.colors.track.withValues(alpha: 0.44);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.height / 2)),
+      Paint()..color = Color.lerp(off, jw.switchOn, t)!,
+    );
+    const d = 19.0;
+    final extra = stretch ? 5 * 4 * t * (1 - t) : 0.0;
+    var x = 3 + (size.width - 6 - d) * t - extra / 2;
+    if (rtl) x = size.width - x - d - extra;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(x, 3, d + extra, d), const Radius.circular(d / 2)),
+      Paint()..color = JwBase.white,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TogglePainter old) => old.t != t || !identical(old.jw, jw) || old.rtl != rtl;
+}
+
+/// A pill of 2–4 options with one jade indicator.
+///
+/// Motion: the indicator's leading edge sets off first and the trailing edge
+/// catches up, so it stretches towards the new tab and ends its exact size
+/// (300 ms); labels only change colour. Reduce motion: the indicator jumps.
+class JwSegmented<T> extends StatefulWidget {
   const JwSegmented({
     super.key,
     required this.segments,
@@ -240,6 +208,7 @@ class JwSegmented<T> extends StatelessWidget {
     required this.onChanged,
     this.onHaptic,
     this.reduceMotion,
+    this.inset = false,
   });
 
   /// Value → label, in display order.
@@ -249,86 +218,141 @@ class JwSegmented<T> extends StatelessWidget {
   final VoidCallback? onHaptic;
   final bool? reduceMotion;
 
+  /// Sits inside a panel already: a quiet track instead of a second panel.
+  final bool inset;
+
   @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    final reduce = JwReduceMotion.of(context, reduceMotion);
-    final keys = segments.keys.toList();
-    final index = keys.indexOf(selected).clamp(0, keys.length - 1);
-    // The labels' Row runs right to left in RTL locales; the pill and the
-    // tap position follow it.
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final w = (box.maxWidth - 6) / keys.length;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onTapUp: onChanged == null
-              ? null
-              : (d) {
-                  final i = ((d.localPosition.dx - 3) / w).floor().clamp(0, keys.length - 1);
-                  _pick(keys[rtl ? keys.length - 1 - i : i]);
-                },
-          child: Padding(
-            // Visual track is 36 tall; the padding takes the hit area to 44.
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: DecoratedBox(
-              decoration: jw.clay(ClayLevel.sunken, radius: 18),
-              child: SizedBox(
-                height: 36,
-                child: Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: Stack(
-                    children: [
-                      AnimatedPositionedDirectional(
-                        start: w * index,
-                        top: 0,
-                        bottom: 0,
-                        width: w,
-                        duration: reduce ? Duration.zero : JwMotion.base,
-                        curve: JwMotion.springSoft,
-                        child: DecoratedBox(decoration: jw.clay(ClayLevel.chip)),
-                      ),
-                      Row(
-                        children: [
-                          for (final k in keys)
-                            Expanded(
-                              child: Semantics(
-                                button: true,
-                                selected: k == selected,
-                                label: segments[k],
-                                excludeSemantics: true,
-                                onTap: onChanged == null ? null : () => _pick(k),
-                                child: Center(
-                                  child: AnimatedDefaultTextStyle(
-                                    duration: reduce ? Duration.zero : JwMotion.quick,
-                                    style: jw.text.callout.copyWith(
-                                      fontSize: 15,
-                                      color: k == selected ? jw.textPrimary : jw.textMuted,
-                                      fontWeight: k == selected ? FontWeight.w600 : FontWeight.w500,
-                                    ),
-                                    child: Text(segments[k]!),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
+  State<JwSegmented<T>> createState() => _JwSegmentedState<T>();
+}
+
+class _JwSegmentedState<T> extends State<JwSegmented<T>> with SingleTickerProviderStateMixin {
+  late final AnimationController _move = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+    value: 1,
+  );
+  late int _index = _indexOf(widget.selected);
+  late double _fromStart = _index.toDouble(), _fromEnd = _index + 1.0;
+
+  int _indexOf(T value) {
+    final i = widget.segments.keys.toList().indexOf(value);
+    return i < 0 ? 0 : i;
+  }
+
+  /// The indicator's edges, in segments.
+  (double, double) get _edges {
+    final v = _move.value;
+    final lead = Curves.easeOutCubic.transform((v / 0.75).clamp(0.0, 1.0));
+    final trail = Curves.easeInOutCubic.transform(((v - 0.12) / 0.88).clamp(0.0, 1.0));
+    final forward = _index > _fromStart;
+    final start = _fromStart + (_index - _fromStart) * (forward ? trail : lead);
+    final end = _fromEnd + (_index + 1 - _fromEnd) * (forward ? lead : trail);
+    return (start, end);
+  }
+
+  @override
+  void didUpdateWidget(JwSegmented<T> old) {
+    super.didUpdateWidget(old);
+    final next = _indexOf(widget.selected);
+    if (next == _index) return;
+    // Start from wherever the indicator is, so quick taps never jump.
+    final (s, e) = _edges;
+    _fromStart = s;
+    _fromEnd = e;
+    _index = next;
+    if (JwReduceMotion.of(context, widget.reduceMotion)) {
+      _move.value = 1;
+    } else {
+      _move.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _move.dispose();
+    super.dispose();
   }
 
   void _pick(T k) {
-    if (k == selected) return;
-    onHaptic?.call();
-    onChanged?.call(k);
+    if (k == widget.selected) return;
+    widget.onHaptic?.call();
+    widget.onChanged?.call(k);
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final jw = context.jw;
+    final reduce = JwReduceMotion.of(context, widget.reduceMotion);
+    final keys = widget.segments.keys.toList();
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return DecoratedBox(
+      decoration: widget.inset ? jw.clay(ClayLevel.flat, color: jw.disc) : jw.panelBox(radius: JwRadius.pill),
+      child: Padding(
+        padding: const EdgeInsets.all(5),
+        child: CustomPaint(
+          painter: _IndicatorPainter(_move, () => _edges, keys.length, jw.accent, rtl),
+          child: Row(
+            children: [
+              for (final k in keys)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: k == widget.selected,
+                    label: widget.segments[k],
+                    excludeSemantics: true,
+                    onTap: widget.onChanged == null ? null : () => _pick(k),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      onTap: widget.onChanged == null ? null : () => _pick(k),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 40),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: AnimatedDefaultTextStyle(
+                                duration: reduce ? Duration.zero : JwMotion.quick,
+                                style: jw.text.callout.copyWith(
+                                  color: k == widget.selected ? jw.onAccent : jw.textPrimary,
+                                ),
+                                child: Text(widget.segments[k]!, maxLines: 1),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _IndicatorPainter extends CustomPainter {
+  _IndicatorPainter(Animation<double> move, this.edges, this.count, this.color, this.rtl) : super(repaint: move);
+
+  final (double, double) Function() edges;
+  final int count;
+  final Color color;
+  final bool rtl;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final (s, e) = edges();
+    final w = size.width / count;
+    final left = rtl ? size.width - e * w : s * w;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(left, 0, (e - s) * w, size.height), Radius.circular(size.height / 2)),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_IndicatorPainter old) => true;
 }

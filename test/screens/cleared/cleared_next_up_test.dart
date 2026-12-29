@@ -13,8 +13,8 @@ import 'package:jadewell_flutter_app/state/game/game_view_state.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
 import 'package:jadewell_flutter_app/state/reminder_controller.dart';
 import 'package:jadewell_flutter_app/state/store_listing_controller.dart';
-import 'package:jadewell_flutter_app/ui/components/components.dart';
 import 'package:jadewell_flutter_app/ui/screens/cleared/cleared_screen.dart';
+import 'package:jadewell_flutter_app/ui/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -26,28 +26,28 @@ import '../home/screen_harness.dart';
 /// early Next button, the "Next up" strip and the reminder primer.
 
 ClearedResult _result(String id, {bool daily = false}) => ClearedResult(
-      layoutId: id,
-      layoutName: id == 'sprout' ? 'Sprout' : 'Turtle',
-      chapterId: id == 'sprout' ? 'warmup' : 'classics',
-      chapterName: id == 'sprout' ? 'Warm-up' : 'Classics',
-      tileCount: 144,
-      isDaily: daily,
-      stats: const ClearStats(
-        elapsedMs: 300000,
-        hintsUsed: 0,
-        shufflesUsed: 0,
-        rewardedShuffles: 0,
-        undos: 0,
-        longestStreak: 4,
-        tilesMatched: 144,
-        parMs: 420000,
-        stars: 3,
-      ),
-      stars: 3,
-      isNewBest: true,
-      previousBestMs: null,
-      firstClear: true,
-    );
+  layoutId: id,
+  layoutName: id == 'sprout' ? 'Sprout' : 'Turtle',
+  chapterId: id == 'sprout' ? 'warmup' : 'classics',
+  chapterName: id == 'sprout' ? 'Warm-up' : 'Classics',
+  tileCount: 144,
+  isDaily: daily,
+  stats: const ClearStats(
+    elapsedMs: 300000,
+    hintsUsed: 0,
+    shufflesUsed: 0,
+    rewardedShuffles: 0,
+    undos: 0,
+    longestStreak: 4,
+    tilesMatched: 144,
+    parMs: 420000,
+    stars: 3,
+  ),
+  stars: 3,
+  isNewBest: true,
+  previousBestMs: null,
+  firstClear: true,
+);
 
 class _Fixed extends LastClearedController {
   _Fixed(this.r);
@@ -58,7 +58,7 @@ class _Fixed extends LastClearedController {
 
 class _NoReview extends ReviewPrompter {
   _NoReview(SharedPreferences prefs)
-      : super(store: const NoOpStoreListing(), prefs: () => prefs, stats: () async => const PlayerStats());
+    : super(store: const NoOpStoreListing(), prefs: () => prefs, stats: () async => const PlayerStats());
   @override
   Future<bool> maybeAskAfterClear({required int stars}) async => false;
 }
@@ -71,19 +71,19 @@ class _Stats implements StatsRepository {
 }
 
 GameResult _clear(String id) => GameResult(
-      layoutId: id,
-      seed: 1,
-      generatorVersion: 1,
-      outcome: GameOutcome.cleared,
-      timeMs: 60000,
-      stars: 3,
-      hintsUsed: 0,
-      undos: 0,
-      shufflesUsed: 0,
-      tilesMatched: 4,
-      longestStreak: 1,
-      playedAt: DateTime(2026, 12, 15),
-    );
+  layoutId: id,
+  seed: 1,
+  generatorVersion: 1,
+  outcome: GameOutcome.cleared,
+  timeMs: 60000,
+  stars: 3,
+  hintsUsed: 0,
+  undos: 0,
+  shufflesUsed: 0,
+  tilesMatched: 4,
+  longestStreak: 1,
+  playedAt: DateTime(2026, 12, 15),
+);
 
 const _primer = 'Never miss a daily board';
 
@@ -140,7 +140,7 @@ void main() {
     }
   }
 
-  Finder next() => find.textContaining('Next:');
+  Finder next() => find.textContaining('Next ·');
 
   group('Next button', () {
     testWidgets('takes taps at ~1.6 s when no interstitial is due', (tester) async {
@@ -177,8 +177,9 @@ void main() {
       await pump(tester);
       await run(tester, 3600);
       expect(find.text('Clear 1 more Classic to open Creatures'), findsOneWidget);
-      expect(find.text('5'), findsOneWidget);
-      expect(find.text('day streak'), findsOneWidget);
+      expect(find.text('5-day streak'), findsOneWidget);
+      await tester.ensureVisible(find.text("Today's daily"));
+      await tester.pump();
       await tester.tap(find.text("Today's daily"));
       await tester.pumpAndSettle();
       expect(find.text('route:/daily'), findsOneWidget);
@@ -192,12 +193,12 @@ void main() {
       await run(tester, 3600);
       expect(find.text('Daily done'), findsOneWidget);
       expect(find.text("Today's daily"), findsNothing);
-      expect(find.text('6'), findsOneWidget);
+      expect(find.text('6-day streak'), findsOneWidget);
     });
 
     // Phone, narrow phone and tablet (Tab A9), 100 % and 130 % text, both
     // themes: no overflow anywhere in the beat sheet.
-    for (final size in const [Size(360, 780), Size(390, 844), Size(600, 1005)]) {
+    for (final size in const [Size(360, 780), Size(390, 844), Size(509, 853)]) {
       for (final scale in const [1.0, 1.3]) {
         for (final b in Brightness.values) {
           testWidgets('fits ${size.width.toInt()}x${size.height.toInt()} @$scale ${b.name}', (tester) async {
@@ -214,7 +215,7 @@ void main() {
       tester.view.padding = const FakeViewPadding(top: 47 * 3, bottom: 34 * 3);
       await pump(tester);
       await run(tester, 4300);
-      final button = tester.getRect(find.ancestor(of: next(), matching: find.byType(PrimaryButton)).first);
+      final button = tester.getRect(find.ancestor(of: next(), matching: find.byType(JwButton)).first);
       expect(button.bottom, lessThanOrEqualTo(844 - 34));
     });
   });

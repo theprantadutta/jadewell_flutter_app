@@ -121,122 +121,109 @@ class _EmailSheetState extends ConsumerState<EmailSheet> {
     final jw = context.jw;
     final haptic = ref.watch(hapticsProvider).selection;
     return AutofillGroup(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(_signIn ? l.emailSignInTitle : l.emailLinkTitle, style: jw.text.h3, textAlign: TextAlign.center),
-          const SizedBox(height: 6),
-          Text(
-            _signIn ? l.emailSignInBody : l.emailLinkBody,
-            style: jw.text.body.copyWith(color: jw.textMuted),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 18),
-          JwTextField(
-            key: const ValueKey('email-field'),
-            controller: _email,
-            label: l.emailLabel,
-            hint: l.emailPlaceholder,
-            keyboardType: TextInputType.emailAddress,
-            autofillHints: const [AutofillHints.email],
-            textInputAction: TextInputAction.next,
-            errorText: _emailError,
-            onChanged: (_) {
-              if (_emailError != null) setState(() => _emailError = null);
-            },
-          ),
-          const SizedBox(height: 12),
-          JwTextField(
-            key: const ValueKey('password-field'),
-            controller: _password,
-            label: l.passwordLabel,
-            hint: l.passwordPlaceholder,
-            obscure: !_showPassword,
-            autofillHints: [_signIn ? AutofillHints.password : AutofillHints.newPassword],
-            textInputAction: TextInputAction.done,
-            errorText: _passwordError,
-            onSubmitted: (_) => _submit(),
-            onChanged: (_) {
-              if (_passwordError != null) setState(() => _passwordError = null);
-            },
-            trailing: Semantics(
-              button: true,
-              label: _showPassword ? l.passwordHide : l.passwordShow,
-              excludeSemantics: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _showPassword = !_showPassword),
-                child: SizedBox(
-                  width: 40,
-                  height: 44,
-                  child: Center(
-                    child: JwIcon(JwIcons.eye, size: 20, color: _showPassword ? jw.accent : jw.textMuted),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 180),
-            child: _notice == null
-                ? const SizedBox(width: double.infinity)
-                : Padding(
-                    padding: const EdgeInsets.only(top: 14),
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        _notice!,
-                        textAlign: TextAlign.center,
-                        style: jw.text.callout.copyWith(color: _noticeIsError ? jw.danger : jw.jadeDeep),
-                      ),
-                    ),
-                  ),
-          ),
-          const SizedBox(height: 18),
-          JwBusyButton(
+      child: JwDialog(
+        title: _signIn ? l.emailSignInTitle : l.emailLinkTitle,
+        body: _signIn ? l.emailSignInBody : l.emailLinkBody,
+        actions: [
+          JwButton.primary(
             key: const ValueKey('email-submit'),
             label: _signIn ? l.emailSignInAction : l.emailLinkAction,
+            expand: true,
             busy: _busy,
             onHaptic: haptic,
             onPressed: _submit,
           ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: JwButton.tertiary(
-                  key: const ValueKey('email-mode'),
-                  label: _signIn ? l.emailNewAccount : l.emailHaveAccount,
-                  onHaptic: haptic,
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() {
-                            _signIn = !_signIn;
-                            _notice = null;
-                          }),
-                ),
-              ),
-              if (_signIn)
-                Expanded(
-                  child: JwButton.tertiary(
-                    label: l.emailForgot,
-                    onHaptic: haptic,
-                    onPressed: _busy ? null : _forgot,
-                  ),
-                ),
-            ],
+          JwButton.tertiary(
+            key: const ValueKey('email-mode'),
+            label: _signIn ? l.emailNewAccount : l.emailHaveAccount,
+            expand: true,
+            onHaptic: haptic,
+            onPressed: _busy
+                ? null
+                : () => setState(() {
+                    _signIn = !_signIn;
+                    _notice = null;
+                  }),
           ),
-          if (_signIn)
+          if (_signIn) ...[
+            Center(
+              child: JwLink(label: l.emailForgot, onPressed: _busy ? null : _forgot),
+            ),
             Padding(
-              padding: const EdgeInsets.only(top: 4),
+              padding: const EdgeInsets.only(bottom: 10),
               child: Text(
                 l.emailSignInWarning,
                 textAlign: TextAlign.center,
-                style: jw.text.caption.copyWith(fontSize: 13),
+                style: jw.text.callout.copyWith(color: jw.textMuted),
               ),
             ),
+          ],
         ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            JwTextField(
+              key: const ValueKey('email-field'),
+              controller: _email,
+              label: l.emailLabel,
+              hint: l.emailPlaceholder,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              textInputAction: TextInputAction.next,
+              errorText: _emailError,
+              onChanged: (_) {
+                if (_emailError != null) setState(() => _emailError = null);
+              },
+            ),
+            const SizedBox(height: 17),
+            JwTextField(
+              key: const ValueKey('password-field'),
+              controller: _password,
+              label: l.passwordLabel,
+              hint: l.passwordPlaceholder,
+              obscure: !_showPassword,
+              autofillHints: [_signIn ? AutofillHints.password : AutofillHints.newPassword],
+              textInputAction: TextInputAction.done,
+              errorText: _passwordError,
+              onSubmitted: (_) => _submit(),
+              onChanged: (_) {
+                if (_passwordError != null) setState(() => _passwordError = null);
+              },
+              trailing: Semantics(
+                button: true,
+                label: _showPassword ? l.passwordHide : l.passwordShow,
+                excludeSemantics: true,
+                child: JwPressFade(
+                  onTap: () => setState(() => _showPassword = !_showPassword),
+                  child: SizedBox(
+                    width: kJwMinHitTarget,
+                    height: kJwMinHitTarget,
+                    child: Center(
+                      child: JwIcon(JwIcons.eye, size: 20, color: _showPassword ? jw.accent : jw.textMuted),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            JwResize(
+              duration: const Duration(milliseconds: 180),
+              child: _notice == null
+                  ? const SizedBox(width: double.infinity)
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _notice!,
+                          textAlign: TextAlign.center,
+                          style: jw.text.callout.copyWith(color: _noticeIsError ? jw.danger : jw.success),
+                        ),
+                      ),
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }

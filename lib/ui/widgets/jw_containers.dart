@@ -1,142 +1,128 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/widgets.dart';
 
-import '../components/icon_badge.dart';
+import '../art/koi_art.dart';
 import '../theme/clay.dart';
+import '../theme/jw_tablet_scale.dart';
 import '../theme/jw_theme.dart';
 import '../theme/jw_tokens.dart';
+import 'jw_buttons.dart';
+import 'jw_icon.dart';
 
-/// Bottom sheet container: inset 12, radius 34, e3, padding 26/22/22, with a
-/// 40 × 5 sunken grip. Presentation (scrim, rise) is the router's job.
-class JwSheet extends StatelessWidget {
-  const JwSheet({super.key, required this.child, this.grip = true, this.semanticLabel});
+/// Widest a dialog gets, so it keeps phone proportions on tablets.
+const double kJwCardMaxWidth = 380;
+
+/// A plain floating panel with room inside.
+class JwPanel extends StatelessWidget {
+  const JwPanel({super.key, required this.child, this.padding = const EdgeInsets.all(20), this.semanticLabel});
 
   final Widget child;
-  final bool grip;
+  final EdgeInsetsGeometry padding;
   final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
-    final jw = context.jw;
-    return Semantics(
-      container: true,
-      scopesRoute: true,
-      explicitChildNodes: true,
-      namesRoute: semanticLabel != null,
-      label: semanticLabel,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: DecoratedBox(
-          decoration: jw.clay(ClayLevel.floating, radius: 34),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(22, grip ? 12 : 26, 22, 22),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (grip) ...[
-                  Center(
-                    child: DecoratedBox(
-                      decoration: jw.clay(ClayLevel.sunken, radius: 3),
-                      child: const SizedBox(width: 40, height: 5),
-                    ),
-                  ),
-                  const SizedBox(height: 9),
-                ],
-                child,
-              ],
-            ),
-          ),
-        ),
-      ),
+    final panel = DecoratedBox(
+      decoration: context.jw.panelBox(),
+      child: Padding(padding: padding, child: child),
     );
+    if (semanticLabel == null) return panel;
+    return Semantics(container: true, label: semanticLabel, child: panel);
   }
 }
 
-/// Dialog container: inset 28, radius 32, floating, centred, padding
-/// 26/22/20. Optional [leading] (a 64–68 pt `IconBadge`, centred above the
-/// title), [title], [body] and [actions] (laid out in a row, gap 14).
+/// The dialog card: opaque, radius 33, centred content. Presentation (dimming
+/// and motion) is `showJwModal`'s job.
+class JwSheet extends StatelessWidget {
+  const JwSheet({super.key, required this.child, this.semanticLabel});
+
+  final Widget child;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    scopesRoute: true,
+    explicitChildNodes: true,
+    namesRoute: semanticLabel != null,
+    label: semanticLabel,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 21, vertical: 12),
+      child: DecoratedBox(
+        decoration: context.jw.clay(ClayLevel.floating, radius: JwRadius.xxl),
+        child: Padding(padding: const EdgeInsets.fromLTRB(22, 27, 22, 14), child: child),
+      ),
+    ),
+  );
+}
+
+/// A dialog: a blossom (or [leading]), a [title], one short [body], optional
+/// [child], then [actions] stacked with the main one first.
 class JwDialog extends StatelessWidget {
-  const JwDialog({super.key, this.title, this.body, this.actions = const [], this.child, this.leading});
+  const JwDialog({super.key, required this.title, this.body, this.actions = const [], this.child, this.leading});
 
-  /// Shown centred above the title (DESIGN_SYSTEM §11: dialogs lead with a
-  /// fill badge).
   final Widget? leading;
-
-  final String? title;
+  final String title;
   final String? body;
+
+  /// Main action first, then the ways out.
   final List<Widget> actions;
 
-  /// Custom content placed between body and actions.
+  /// Content between the body and the actions.
   final Widget? child;
 
   @override
   Widget build(BuildContext context) {
     final jw = context.jw;
-    return Semantics(
-      container: true,
-      scopesRoute: true,
-      explicitChildNodes: true,
-      namesRoute: title != null,
-      label: title,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28),
-        child: DecoratedBox(
-          decoration: jw.clay(ClayLevel.floating, radius: 32),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (leading != null) ...[Center(child: leading), const SizedBox(height: 16)],
-                if (title != null)
-                  Text(title!, textAlign: TextAlign.center, style: jw.text.h3.copyWith(fontSize: 21)),
-                if (body != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    body!,
-                    textAlign: TextAlign.center,
-                    style: jw.text.body.copyWith(color: jw.textMuted),
-                  ),
-                ],
-                ?child,
-                if (actions.isNotEmpty) ...[
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      for (var i = 0; i < actions.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 14),
-                        Expanded(child: actions[i]),
-                      ],
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
+    return JwSheet(
+      semanticLabel: title,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(child: leading ?? const KoiBloom()),
+          const SizedBox(height: 14),
+          Text(title, textAlign: TextAlign.center, style: jw.text.brand.copyWith(height: 1.08)),
+          if (body != null) ...[const SizedBox(height: 11), JwNote(body!)],
+          SizedBox(height: child == null ? 20 : 16),
+          if (child != null) ...[child!, const SizedBox(height: 16)],
+          ...actions,
+          if (actions.isEmpty) const SizedBox(height: 6),
+        ],
+      ),
+    );
+  }
+}
+
+/// A short centred explanation under a title.
+class JwNote extends StatelessWidget {
+  const JwNote(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final jw = context.jw;
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: JwTabletScale.isTablet(context) ? 400 : 302),
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: jw.text.body.copyWith(color: jw.textMuted),
         ),
       ),
     );
   }
 }
 
-/// Toast: height 42, pill, floating. Leads with a 30 pt [IconBadge] when
-/// [icon] is set (in [fill], mint by default), otherwise a 16 pt clay bead.
+/// A brief message in a floating pill.
 class JwToast extends StatelessWidget {
-  const JwToast({super.key, required this.message, this.beadColor, this.icon, this.fill});
+  const JwToast({super.key, required this.message, this.icon});
 
   final String message;
 
-  /// Bead colour, defaults to jade.
-  final Color? beadColor;
-
-  /// Leading badge icon ([JwIcons] name); replaces the bead.
+  /// Leading [JwIcons] name.
   final String? icon;
-
-  /// Badge fill (mint when null).
-  final JwFill? fill;
 
   @override
   Widget build(BuildContext context) {
@@ -147,27 +133,20 @@ class JwToast extends StatelessWidget {
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: jw.clay(ClayLevel.floating),
-        child: SizedBox(
-          height: 42,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 38),
           child: Padding(
-            padding: EdgeInsetsDirectional.only(start: icon == null ? 13 : 6, end: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 17),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (icon == null)
-                  JwBead(color: beadColor ?? jw.jade, size: 16)
-                else
-                  Transform.translate(
-                    offset: const Offset(0, -1.5),
-                    child: IconBadge(icon: icon, fill: fill ?? JwFill.mint),
-                  ),
-                const SizedBox(width: 10),
+                if (icon != null) ...[JwIcon(icon!, size: 18, color: jw.textPrimary), const SizedBox(width: 10)],
                 Flexible(
                   child: Text(
                     message,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: jw.text.callout.copyWith(fontSize: 14.5),
+                    style: jw.text.body.copyWith(fontSize: 15),
                   ),
                 ),
               ],
@@ -179,92 +158,38 @@ class JwToast extends StatelessWidget {
   }
 }
 
-/// A clay bead: radial highlight top-left, inner shade bottom-right.
-class JwBead extends StatelessWidget {
-  const JwBead({super.key, required this.color, this.size = 16});
-
-  final Color color;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: Size.square(size), painter: JwBeadPainter(color));
-}
-
-/// Paints a clay bead filling its square canvas.
-class JwBeadPainter extends CustomPainter {
-  JwBeadPainter(this.color);
-
-  final Color color;
-
-  /// Paints a bead of [diameter] centred at [c] (shared with tile faces).
-  static void paintBead(Canvas canvas, Offset c, double diameter, Color color) {
-    final r = diameter / 2;
-    final hi = JwFaceInks.lighten(color, 0.5);
-    final lo = JwFaceInks.darken(color, 0.22);
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..shader = ui.Gradient.radial(
-          c + Offset(-0.32 * r, -0.4 * r),
-          r * 1.45,
-          [hi, color, lo],
-          const [0, 0.42, 1],
-        ),
-    );
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) =>
-      paintBead(canvas, size.center(Offset.zero), size.shortestSide, color);
-
-  @override
-  bool shouldRepaint(JwBeadPainter old) => old.color != color;
-}
-
-/// Avatar: 36 pt circle, chip clay, initial 14/600. Without [color] the
-/// fill is one of the six Clay Pop fills (derived from [name]) with the
-/// initial in its `on` colour; a [color] (a profile colour) is drawn flat
-/// with dark ink.
+/// A player's initial on a disc. [fill] or [color] gives it their colour.
 class JwAvatar extends StatelessWidget {
-  const JwAvatar({super.key, required this.name, this.size = 36, this.color, this.fill});
+  const JwAvatar({super.key, required this.name, this.size = 40, this.color, this.fill});
 
   final String name;
   final double size;
 
-  /// Fill colour; a Clay Pop fill derived from [name] when null.
+  /// A profile colour, drawn as a pale wash behind the initial.
   final Color? color;
-
-  /// A specific Clay Pop fill (e.g. the rank colour); wins over [color].
   final JwFill? fill;
-
-  /// The fill an avatar for [name] uses.
-  static JwFill fillFor(String name) => JwFill.all[name.codeUnits.fold<int>(0, (a, b) => a + b) % JwFill.all.length];
 
   @override
   Widget build(BuildContext context) {
     final jw = context.jw;
     final initial = name.isEmpty ? '?' : name.characters.first.toUpperCase();
-    final custom = this.fill == null ? color : null;
-    final fill = this.fill ?? fillFor(name);
-    final decoration = custom == null
-        ? jw.fillFlat(fill, extraShadows: jw.clay(ClayLevel.chip).resolvedShadows.where((s) => !s.inset).toList())
-        : jw.clay(ClayLevel.chip, color: custom);
+    final solid = fill;
+    final well = solid != null ? jw.fillColor(solid) : color?.withValues(alpha: jw.isDark ? 0.42 : 0.3) ?? jw.disc;
     return Semantics(
       label: name,
       excludeSemantics: true,
       child: DecoratedBox(
-        decoration: decoration,
+        decoration: BoxDecoration(color: well, shape: BoxShape.circle),
         child: SizedBox.square(
           dimension: size,
           child: Center(
             child: Text(
               initial,
-              style: jw.text.callout.copyWith(
-                fontSize: size * 0.39,
-                fontWeight: FontWeight.w700,
-                color: custom == null ? fill.on : JwTheme.light.textPrimary,
+              textScaler: TextScaler.noScaling,
+              style: jw.text.title.copyWith(
+                fontSize: size * 0.42,
+                height: 1,
+                color: solid == null ? null : jw.onFill(solid),
               ),
             ),
           ),
@@ -272,4 +197,83 @@ class JwAvatar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A calm full-page moment: the koi, one line that says what's going on, a
+/// note and one way forward (empty lists, offline, a board that won't open).
+class JwMoment extends StatelessWidget {
+  const JwMoment({
+    super.key,
+    required this.title,
+    required this.body,
+    this.actionLabel,
+    this.onAction,
+    this.busy = false,
+    this.onHaptic,
+    this.secondary,
+  });
+
+  final String title;
+  final String body;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final bool busy;
+  final VoidCallback? onHaptic;
+  final Widget? secondary;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Center(
+        child: ConstrainedBox(
+          // The koi fill a tablet's width; on phones they leave room below.
+          constraints: BoxConstraints(maxWidth: JwTabletScale.isTablet(context) ? 480 : 342),
+          child: const KoiScene(),
+        ),
+      ),
+      const SizedBox(height: 25),
+      Semantics(
+        header: true,
+        child: Text(title, textAlign: TextAlign.center, style: context.jw.text.h1),
+      ),
+      const SizedBox(height: 12),
+      JwNote(body),
+      const SizedBox(height: 20),
+      if (actionLabel != null)
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: JwButton.primary(
+              label: actionLabel!,
+              expand: true,
+              busy: busy,
+              onHaptic: onHaptic,
+              onPressed: onAction,
+            ),
+          ),
+        ),
+      ?secondary,
+    ],
+  );
+}
+
+/// A [JwMoment] on its own page: a little above the middle, scrolling when
+/// large text needs the room.
+class JwMomentPage extends StatelessWidget {
+  const JwMomentPage({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: box.maxHeight - 36),
+        child: Align(alignment: const Alignment(0, -0.4), child: child),
+      ),
+    ),
+  );
 }

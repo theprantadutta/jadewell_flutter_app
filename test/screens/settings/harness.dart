@@ -45,7 +45,10 @@ Future<void> pumpScreen(
         AppRoutes.moreGames,
         for (final d in LegalDoc.values) AppRoutes.legal(d),
       ])
-        GoRoute(path: p, builder: (_, _) => Scaffold(body: Center(child: Text('route:$p')))),
+        GoRoute(
+          path: p,
+          builder: (_, _) => Scaffold(body: Center(child: Text('route:$p'))),
+        ),
     ],
   );
   addTearDown(router.dispose);
@@ -54,13 +57,11 @@ Future<void> pumpScreen(
       overrides: overrides,
       retry: (_, _) => null,
       child: MaterialApp.router(
+        debugShowCheckedModeBanner: false,
         routerConfig: router,
         theme: buildJwThemeData(harnessBrightness ?? brightness, cursive: JwTheme.isCursive(harnessLocale)),
         locale: harnessLocale,
-        localizationsDelegates: [
-          AppLocalizations.delegate,
-          ...material_ui.GlobalMaterialLocalizations.delegates,
-        ],
+        localizationsDelegates: [AppLocalizations.delegate, ...material_ui.GlobalMaterialLocalizations.delegates],
         supportedLocales: AppLocalizations.supportedLocales,
       ),
     ),
@@ -106,8 +107,7 @@ class RecordingHaptics extends NoOpHaptics {
 }
 
 const guestIdentity = AuthIdentity(uid: 'u1', isAnonymous: true, providers: []);
-const googleIdentity =
-    AuthIdentity(uid: 'u1', isAnonymous: false, providers: ['google.com'], email: 'mei@example.com');
+const googleIdentity = AuthIdentity(uid: 'u1', isAnonymous: false, providers: ['google.com'], email: 'mei@example.com');
 
 const testUser = BackendUser(
   id: 'b1',
@@ -192,15 +192,17 @@ class FakeSocialRepository implements SocialRepository {
   Future<ApiResult<List<Friend>>> friends() async => failWith != null ? _fail() : ApiResult.success(friendList);
 
   @override
-  Future<ApiResult<FriendRequests>> requests() async => failWith != null
-      ? _fail()
-      : ApiResult.success(FriendRequests(incoming: incoming, outgoing: outgoing));
+  Future<ApiResult<FriendRequests>> requests() async =>
+      failWith != null ? _fail() : ApiResult.success(FriendRequests(incoming: incoming, outgoing: outgoing));
 
   @override
   Future<({FriendRequest? request, AddFriendError? error})> sendRequest(String friendCode) async {
     sent.add(friendCode);
     if (friendCode == 'JW-NNNNNN') return (request: null, error: AddFriendError.notFound);
-    final r = FriendRequest(id: 'r-$friendCode', player: PlayerSummary(userId: 'x', displayName: 'Mira K.'));
+    final r = FriendRequest(
+      id: 'r-$friendCode',
+      player: PlayerSummary(userId: 'x', displayName: 'Mira K.'),
+    );
     outgoing = [...outgoing, r];
     return (request: r, error: null);
   }
@@ -208,7 +210,10 @@ class FakeSocialRepository implements SocialRepository {
   @override
   Future<ApiResult<Friend>> accept(String requestId) async {
     final r = incoming.firstWhere((x) => x.id == requestId);
-    incoming = [for (final x in incoming) if (x.id != requestId) x];
+    incoming = [
+      for (final x in incoming)
+        if (x.id != requestId) x,
+    ];
     final f = Friend(player: r.player);
     friendList = [...friendList, f];
     return ApiResult.success(f);
@@ -216,19 +221,28 @@ class FakeSocialRepository implements SocialRepository {
 
   @override
   Future<ApiResult<void>> decline(String requestId) async {
-    incoming = [for (final x in incoming) if (x.id != requestId) x];
+    incoming = [
+      for (final x in incoming)
+        if (x.id != requestId) x,
+    ];
     return ApiResult<void>.success(null);
   }
 
   @override
   Future<ApiResult<void>> cancel(String requestId) async {
-    outgoing = [for (final x in outgoing) if (x.id != requestId) x];
+    outgoing = [
+      for (final x in outgoing)
+        if (x.id != requestId) x,
+    ];
     return ApiResult<void>.success(null);
   }
 
   @override
   Future<ApiResult<void>> remove(String userId) async {
-    friendList = [for (final x in friendList) if (x.userId != userId) x];
+    friendList = [
+      for (final x in friendList)
+        if (x.userId != userId) x,
+    ];
     return ApiResult<void>.success(null);
   }
 }

@@ -6,6 +6,7 @@ import 'package:jadewell_flutter_app/state/social_providers.dart';
 import 'package:jadewell_flutter_app/ui/router.dart';
 import 'package:jadewell_flutter_app/ui/screens/leaderboard/leaderboard_screen.dart';
 import 'package:jadewell_flutter_app/ui/screens/leaderboard/leaderboard_widgets.dart';
+import 'package:jadewell_flutter_app/ui/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Brightness, Size;
 
 import '../../ui/golden_helpers.dart' show loadJwFonts;
@@ -13,14 +14,14 @@ import '../meta_checks.dart';
 import '../settings/harness.dart';
 
 LeaderboardEntry _e(int rank, String name, int stars, int timeMs, {bool me = false}) => LeaderboardEntry(
-      rank: rank,
-      userId: 'u$rank',
-      displayName: name,
-      avatarColor: '#2E8B57',
-      stars: stars,
-      timeMs: timeMs,
-      isMe: me,
-    );
+  rank: rank,
+  userId: 'u$rank',
+  displayName: name,
+  avatarColor: '#2E8B57',
+  stars: stars,
+  timeMs: timeMs,
+  isMe: me,
+);
 
 final _daily = LeaderboardPage(
   totalPlayers: 143,
@@ -66,7 +67,8 @@ void main() {
     expect(find.text('4:58'), findsOneWidget);
     expect(find.text('Ines R.'), findsOneWidget);
     expect(find.text('5:40'), findsOneWidget);
-    expect(find.byType(StarsRow), findsNWidgets(6));
+    // Everyone's stars: the three places are drawn, the rows use StarRow.
+    expect(find.byType(StarRow), findsNWidgets(3));
     expect(find.text('Top 18% today'), findsOneWidget);
     expect(find.text('27'), findsOneWidget);
     expect(find.text('7:42'), findsOneWidget);
@@ -75,7 +77,7 @@ void main() {
   testWidgets('no entries shows the empty state with Play today', (tester) async {
     await pump(tester, FakeSocialRepository());
     expect(find.text('No times yet today'), findsOneWidget);
-    expect(find.byType(EmptyPodium), findsOneWidget);
+    expect(find.byType(JwMoment), findsOneWidget);
     await tester.tap(find.text("Play today's board"));
     await tester.pumpAndSettle();
     expect(find.text('route:${AppRoutes.dailyPlay}'), findsOneWidget);
@@ -99,10 +101,12 @@ void main() {
   testWidgets('switching tabs; Friends with no friends offers Add friends', (tester) async {
     await pump(
       tester,
-      FakeSocialRepository(pages: {
-        LeaderboardKind.daily: _daily,
-        LeaderboardKind.friends: LeaderboardPage(entries: [_e(1, 'Jade Otter', 2, 462000, me: true)]),
-      }),
+      FakeSocialRepository(
+        pages: {
+          LeaderboardKind.daily: _daily,
+          LeaderboardKind.friends: LeaderboardPage(entries: [_e(1, 'Jade Otter', 2, 462000, me: true)]),
+        },
+      ),
     );
     await tester.tap(find.text('This week'));
     await tester.pumpAndSettle();

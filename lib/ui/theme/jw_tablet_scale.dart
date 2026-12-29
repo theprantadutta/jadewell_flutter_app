@@ -1,10 +1,12 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:material_ui/material_ui.dart';
 
-/// Large tablets (iPad Pro / Air 13", iPad 11"): the screens are designed for
-/// phones and small tablets, so on a 1032 pt wide iPad they would float small
-/// in the middle with phone-sized text. Instead the whole UI is laid out on a
-/// canvas whose short side is [designShortSide] and scaled up to fill the
-/// screen. Phones and small tablets (factor <= [threshold]) are untouched.
+/// Tablets: the UI is laid out on a canvas about as tall as a phone's
+/// (850–930) but wider (510–645), then scaled up to fill the screen. Text,
+/// buttons and art grow with the device instead of floating small in empty
+/// space, and screens use the extra width through [isTablet]. Phones are
+/// untouched.
 ///
 /// The device pixel ratio is raised by the same factor so text, clay
 /// decorations and rasterised tiles stay sharp after the scale.
@@ -13,17 +15,26 @@ class JwTabletScale extends StatelessWidget {
 
   final Widget child;
 
-  /// Logical short side the UI is laid out at on large tablets.
-  static const double designShortSide = 768;
+  /// Android's tablet line (sw600dp), in the device's own logical pixels. The
+  /// 8.7" Tab A9 (601 dp) is just over it; the largest phones are ~440.
+  static const double deviceBreakpoint = 600;
 
-  /// Below this factor (iPad mini, 7-10" Android tablets) scaling isn't worth it.
-  static const double threshold = 1.05;
+  /// The same line on the canvas the UI is laid out on.
+  static const double canvasBreakpoint = 500;
 
-  /// Scale factor for a screen of [size] (1 = no scaling).
+  /// Whether the UI around [context] is laid out for a tablet.
+  static bool isTablet(BuildContext context) => MediaQuery.sizeOf(context).shortestSide >= canvasBreakpoint;
+
+  /// Scale factor for a screen of [size] (1 = no scaling): 1.18 on the
+  /// smallest tablets up to 1.6 on a 13" iPad.
   static double factorFor(Size size) {
-    final f = size.shortestSide / designShortSide;
-    return f > threshold ? f : 1;
+    final side = size.shortestSide;
+    if (side < deviceBreakpoint) return 1;
+    return lerpDouble(1.18, 1.6, ((side - deviceBreakpoint) / (1032 - deviceBreakpoint)).clamp(0.0, 1.0))!;
   }
+
+  /// The canvas the UI is laid out on for a screen of [size].
+  static Size canvasFor(Size size) => size / factorFor(size);
 
   @override
   Widget build(BuildContext context) {

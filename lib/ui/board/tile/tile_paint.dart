@@ -12,7 +12,7 @@ import 'tile_face_spec.dart';
 import 'tile_widget.dart';
 
 /// Pre-rendered tile textures: clay (with its blurred shadows and edge) plus
-/// glyphs, with the blocked look (glyph opacity and desaturation) baked in.
+/// glyphs, with the blocked look (glyph opacity) baked in.
 /// One texture per (face, visual state, theme, device scale), so a full board
 /// is a few dozen textures drawn as plain quads: no per-tile blur, colour
 /// filter or layer at frame time.
@@ -41,18 +41,16 @@ abstract final class TileRaster {
     TileVisual.decorationFor(state, jw).paintInto(canvas, box, devicePixelRatio: 1);
     final inner = box.deflate(JwTile.faceInset);
     if (state == TileVisualState.faceDown) {
-      jw.clay(ClayLevel.sunken, radius: 6, color: jw.tileFace).paintInto(canvas, inner, devicePixelRatio: 1);
+      jw
+          .clay(ClayLevel.flat, radius: 4, color: jw.tileEdge.withValues(alpha: 0.18))
+          .paintInto(canvas, inner, devicePixelRatio: 1);
       return;
     }
     final blocked = state.isBlockedLook;
     canvas
       ..save()
       ..translate(inner.left, inner.top);
-    TileFacePainter(
-      face,
-      glyphOpacity: blocked ? jw.blockedFaceOpacity : 1,
-      saturation: blocked ? jw.blockedFaceSaturation : 1,
-    ).paint(canvas, inner.size);
+    TileFacePainter(face, glyphOpacity: blocked ? jw.blockedFaceOpacity : 1).paint(canvas, inner.size);
     canvas.restore();
   }
 
@@ -76,7 +74,11 @@ class _TileKey {
 
   @override
   bool operator ==(Object other) =>
-      other is _TileKey && other.face == face && other.state == state && identical(other.jw, jw) && other.scale == scale;
+      other is _TileKey &&
+      other.face == face &&
+      other.state == state &&
+      identical(other.jw, jw) &&
+      other.scale == scale;
 
   @override
   int get hashCode => Object.hash(face, state, identityHashCode(jw), scale);

@@ -30,10 +30,7 @@ void main() {
       const AccountScreen(),
       size: size,
       brightness: brightness,
-      overrides: [
-        sessionProvider.overrideWith(() => fake),
-        analyticsProvider.overrideWithValue(analytics),
-      ],
+      overrides: [sessionProvider.overrideWith(() => fake), analyticsProvider.overrideWithValue(analytics)],
     );
     await tester.pump();
     return fake;
@@ -61,7 +58,7 @@ void main() {
 
   testWidgets('linked: providers and Sign out, no link buttons', (tester) async {
     await pump(tester, const BackendSession(identity: googleIdentity, user: testUser));
-    expect(find.text('SIGNED IN WITH'), findsOneWidget);
+    expect(find.text('Signed in with'), findsOneWidget);
     expect(find.text('Google'), findsOneWidget);
     expect(find.text('mei@example.com'), findsOneWidget);
     expect(find.text('Sign out'), findsOneWidget);

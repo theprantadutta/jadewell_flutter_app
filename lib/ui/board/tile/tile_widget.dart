@@ -68,30 +68,21 @@ class TileVisual extends StatelessWidget {
       case TileVisualState.selected:
         return jw.clay(ClayLevel.tileLifted, radius: JwTile.radius);
       case TileVisualState.hinted:
-        // Yellow ring + yellow glow (DESIGN_SYSTEM §9).
-        return jw.clay(
-          ClayLevel.tile,
-          radius: JwTile.radius,
-          extraShadows: [
-            ...ClayLevel.tileRing(jw.tileHinted),
-            ClayLevel.tileGlow(jw.tileHinted, jw.isDark ? 0.6 : 0.9),
-          ],
-        );
+        return jw.clay(ClayLevel.tileHot, radius: JwTile.radius);
       case TileVisualState.blocker:
         return jw.clay(
           ClayLevel.tileBlocked,
           radius: JwTile.radius,
-          extraShadows: [
-            ClayShadow(0, 0, 0, 2, jw.textMuted),
-            ClayShadow(0, 3, 0, 2, jw.textMuted),
-          ],
+          extraShadows: [ClayShadow(0, 0, 0, 2, jw.textMuted), ClayShadow(0, JwTile.edge, 0, 2, jw.textMuted)],
         );
     }
   }
 
   @override
-  Widget build(BuildContext context) =>
-      SizedBox.fromSize(size: JwTile.face, child: TilePaint(face: face, state: state, rasterScale: rasterScale));
+  Widget build(BuildContext context) => SizedBox.fromSize(
+    size: JwTile.face,
+    child: TilePaint(face: face, state: state, rasterScale: rasterScale),
+  );
 }
 
 /// A board tile: [TileVisual] inside a footprint (32 × 39 × scale), lifted by
@@ -123,8 +114,7 @@ class TileWidget extends StatefulWidget {
   final String? semanticLabel;
 
   /// Footprint in logical pixels for [scale] and [faceSize].
-  static Size footprintFor(double scale, TileFaceSize faceSize) =>
-      JwTile.footprint * (scale * faceSize.multiplier);
+  static Size footprintFor(double scale, TileFaceSize faceSize) => JwTile.footprint * (scale * faceSize.multiplier);
 
   @override
   State<TileWidget> createState() => _TileWidgetState();
@@ -150,8 +140,7 @@ class _TileWidgetState extends State<TileWidget> with SingleTickerProviderStateM
 
   void _syncBob() {
     if (_wantsBob) {
-      _bob ??= AnimationController(vsync: this, duration: const Duration(milliseconds: 700))
-        ..repeat(reverse: true);
+      _bob ??= AnimationController(vsync: this, duration: const Duration(milliseconds: 700))..repeat(reverse: true);
     } else {
       _bob?.dispose();
       _bob = null;
@@ -168,7 +157,9 @@ class _TileWidgetState extends State<TileWidget> with SingleTickerProviderStateM
   Widget build(BuildContext context) {
     final reduce = JwReduceMotion.of(context, widget.reduceMotion);
     final s = widget.scale * widget.faceSize.multiplier;
-    final visual = RepaintBoundary(child: TileVisual(face: widget.face, state: widget.state, rasterScale: s));
+    final visual = RepaintBoundary(
+      child: TileVisual(face: widget.face, state: widget.state, rasterScale: s),
+    );
 
     Widget lifted;
     if (widget.lift != null) {

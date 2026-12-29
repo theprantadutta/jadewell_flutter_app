@@ -13,11 +13,13 @@ import 'state/platform_bridge.dart';
 import 'state/reminder_controller.dart';
 import 'state/reminder_policy.dart';
 import 'ui/demo/demo_driver.dart';
+import 'ui/l10n/app_languages.dart';
 import 'ui/l10n/generated/app_localizations.dart';
 import 'ui/router.dart';
 import 'ui/theme/jw_tablet_scale.dart';
 import 'ui/theme/jw_theme.dart';
 import 'ui/widgets/ad_tap_guard.dart';
+import 'ui/widgets/jw_page_transitions.dart';
 import 'ui/widgets/reduce_motion.dart';
 
 /// Composition root widget: theme mode, reduce motion, text-scale clamp and router.
@@ -65,9 +67,11 @@ class _JadewellAppState extends ConsumerState<JadewellApp> {
         ...cupertino_ui.GlobalCupertinoLocalizations.delegates,
         ...material_ui.GlobalMaterialLocalizations.delegates,
       ],
+      // Settings → Language; null follows the device, English when it has none of ours.
+      locale: chosenLocale(settings.language),
       supportedLocales: AppLocalizations.supportedLocales,
-      theme: buildJwThemeData(Brightness.light),
-      darkTheme: buildJwThemeData(Brightness.dark),
+      theme: buildJwThemeData(Brightness.light).copyWith(pageTransitionsTheme: JwPageTransitionsBuilder.theme),
+      darkTheme: buildJwThemeData(Brightness.dark).copyWith(pageTransitionsTheme: JwPageTransitionsBuilder.theme),
       themeMode: switch (settings.theme) {
         ThemePreference.light => ThemeMode.light,
         ThemePreference.dark => ThemeMode.dark,
@@ -81,7 +85,7 @@ class _JadewellAppState extends ConsumerState<JadewellApp> {
           // A transparent Material above every route gives all text (splash,
           // custom-painted screens, overlays) a DefaultTextStyle, so nothing
           // falls back to the yellow-underlined "no Material" debug style.
-          // Large tablets lay out at a 768 pt short side and scale up.
+          // Tablets lay out on a phone-tall, wider canvas and scale up.
           child: JwTabletScale(
             child: Material(
               type: MaterialType.transparency,
@@ -94,9 +98,19 @@ class _JadewellAppState extends ConsumerState<JadewellApp> {
             ),
           ),
         );
-        // Arabic: the same theme without letter spacing (cursive joins).
-        if (!JwTheme.isCursive(Localizations.maybeLocaleOf(context))) return content;
-        return Theme(data: buildJwThemeData(Theme.of(context).brightness, cursive: true), child: content);
+        // Joined scripts (Arabic, Bengali, Hindi): the same theme without letter
+        // spacing. The Theme is there for every language, so that switching
+        // between scripts doesn't rebuild the whole app from scratch.
+        final theme = Theme.of(context);
+        return Theme(
+          data: JwTheme.isCursive(Localizations.maybeLocaleOf(context))
+              ? buildJwThemeData(
+                  theme.brightness,
+                  cursive: true,
+                ).copyWith(pageTransitionsTheme: JwPageTransitionsBuilder.theme)
+              : theme,
+          child: content,
+        );
       },
     );
   }

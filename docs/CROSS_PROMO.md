@@ -82,7 +82,7 @@ Ask the owner first. Then:
    the listing's short `name`, `playId` and/or `appStoreId`).
 3. Add a 192 px icon to `assets/cross_promo/`, resized from the game's iOS
    1024 AppIcon (Python PIL, LANCZOS, `optimize=True`).
-4. Add a `moreGames<Name>` one-liner to all five arbs (en, pt, es, ar, tr) and a
+4. Add a `moreGames<Name>` one-liner to every arb in `lib/ui/l10n/` (15) and a
    case in `moreGameDescription`.
 5. Update the table above and the expectations in the More games tests.
 

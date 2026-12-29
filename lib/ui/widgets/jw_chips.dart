@@ -1,65 +1,138 @@
 import 'package:flutter/widgets.dart';
 
-import '../components/icon_badge.dart';
+import '../l10n/locale_text.dart';
 import '../theme/clay.dart';
 import '../theme/jw_theme.dart';
 import '../theme/jw_tokens.dart';
-import 'clay_pressable.dart';
 import 'jw_icon.dart';
 
-/// Small chip: height 30, padding 13, radius 15, chip clay; [value] in mono
-/// 14.5/600 then [label] (e.g. "86" "tiles"). [accent] gives the coral fill
-/// chip (streaks, "New best"). For the 38 pt game counters with a leading
-/// badge use `CounterChip`.
-class JwChip extends StatelessWidget {
-  const JwChip({
-    super.key,
-    required this.value,
-    this.label,
-    this.accent = false,
-    this.semanticLabel,
-  });
+/// A small tracked, upper-cased label over a title ("DAILY PUZZLE").
+class JwTag extends StatelessWidget {
+  const JwTag(this.text, {super.key, this.color, this.textAlign, this.maxLines = 1});
 
-  /// Accent chip (coral fill).
-  const JwChip.accent({super.key, required this.value, this.label, this.semanticLabel})
-    : accent = true;
+  final String text;
+  final Color? color;
+  final TextAlign? textAlign;
+  final int? maxLines;
 
-  final String value;
-  final String? label;
-  final bool accent;
+  @override
+  Widget build(BuildContext context) => Text(
+    upperCaseFor(context, text),
+    maxLines: maxLines,
+    overflow: maxLines == null ? null : TextOverflow.ellipsis,
+    textAlign: textAlign,
+    semanticsLabel: text,
+    style: context.jw.text.eyebrow.copyWith(color: color),
+  );
+}
+
+/// The round tinted well that holds an icon (or an initial) in lists and
+/// dialogs. [color] tints a destructive or special one.
+class JwDisc extends StatelessWidget {
+  const JwDisc({super.key, this.icon, this.child, this.size = 40, this.color, this.fill, this.semanticLabel})
+    : assert(icon != null || child != null, 'Pass an icon or a child');
+
+  /// A [JwIcons] name.
+  final String? icon;
+  final Widget? child;
+  final double size;
+
+  /// Icon ink; the well becomes a pale wash of it.
+  final Color? color;
+
+  /// A solid well instead (podium places, player colours).
+  final JwFill? fill;
   final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
     final jw = context.jw;
-    final deco = accent ? jw.fillFlat(JwFill.coral, radius: 15) : jw.clay(ClayLevel.chip, radius: 15);
-    final fg = accent ? JwFill.coral.on : null;
+    final tint = color;
+    final solid = fill;
+    final ink = solid != null ? jw.onFill(solid) : tint ?? jw.textPrimary;
+    final well = solid != null ? jw.fillColor(solid) : tint?.withValues(alpha: 0.14) ?? jw.disc;
+    final disc = DecoratedBox(
+      decoration: BoxDecoration(color: well, shape: BoxShape.circle),
+      child: SizedBox.square(
+        dimension: size,
+        child: Center(
+          child: child == null
+              ? JwIcon(icon!, size: size * 0.55, color: ink)
+              : DefaultTextStyle.merge(
+                  style: TextStyle(color: ink),
+                  child: child!,
+                ),
+        ),
+      ),
+    );
+    if (semanticLabel == null) return ExcludeSemantics(child: disc);
+    return Semantics(label: semanticLabel, excludeSemantics: true, child: disc);
+  }
+}
+
+/// One reading inside a [JwStrip]: an icon, a value and what it counts.
+class JwReading extends StatelessWidget {
+  const JwReading({super.key, this.icon, required this.value, this.label, this.valueWidget, this.semanticLabel});
+
+  final String? icon;
+  final String value;
+  final String? label;
+
+  /// Replaces the value text (an odometer).
+  final Widget? valueWidget;
+  final String? semanticLabel;
+
+  static TextStyle style(JwTheme jw) => jw.text.numM.copyWith(fontSize: 15);
+
+  @override
+  Widget build(BuildContext context) {
+    final jw = context.jw;
     return Semantics(
       label: semanticLabel ?? [value, ?label].join(' '),
       excludeSemantics: true,
-      child: DecoratedBox(
-        decoration: deco,
-        child: SizedBox(
-          height: 30,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 13),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Text(value, style: jw.text.numM.copyWith(fontSize: 14.5, color: fg, fontWeight: accent ? FontWeight.w700 : null)),
-                if (label != null) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    label!,
-                    style: jw.text.callout.copyWith(
-                      fontWeight: accent ? FontWeight.w600 : FontWeight.w400,
-                      color: fg ?? jw.textMuted,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[JwIcon(icon!, size: 18, color: jw.textPrimary), const SizedBox(width: 10)],
+          valueWidget ?? Text(value, style: style(jw)),
+          if (label != null) ...[const SizedBox(width: 5), Text(label!, style: jw.text.body.copyWith(fontSize: 15))],
+        ],
+      ),
+    );
+  }
+}
+
+/// A floating pill of [JwReading]s split by hairlines (tiles | open pairs).
+class JwStrip extends StatelessWidget {
+  const JwStrip({super.key, required this.children, this.height = 38});
+
+  final List<Widget> children;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final jw = context.jw;
+    return DecoratedBox(
+      decoration: jw.clay(ClayLevel.flat),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: height),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 17),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 11),
+                    child: ColoredBox(
+                      color: jw.textPrimary.withValues(alpha: 0.25),
+                      child: const SizedBox(width: 1, height: 15),
                     ),
                   ),
-                ],
+                children[i],
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -67,53 +140,60 @@ class JwChip extends StatelessWidget {
   }
 }
 
-/// Timer pill: height 40 (46 [large]), pill, raised; a leading 30 pt yellow
-/// badge with the pause glyph, then the time in mono 16/700. Tapping it
-/// pauses ([onTap]).
-class JwTimerPill extends StatelessWidget {
-  const JwTimerPill({
-    super.key,
-    required this.time,
-    this.onTap,
-    this.onHaptic,
-    this.semanticLabel,
-    this.reduceMotion,
-    this.large = false,
-  });
+/// The numbers panel: 2–4 values with their names, split by hairlines.
+class JwMetrics extends StatelessWidget {
+  const JwMetrics({super.key, required this.items, this.flat = false});
 
-  final String time;
-  final VoidCallback? onTap;
-  final VoidCallback? onHaptic;
-  final String? semanticLabel;
-  final bool? reduceMotion;
+  /// Value, name, and optionally a widget to draw the value with.
+  final List<({String value, String label, Widget? child})> items;
 
-  /// Top-bar variant (46 tall, 18 pt numerals) as on the game screen.
-  final bool large;
+  /// Drop the panel (the numbers already sit on one).
+  final bool flat;
+
+  static TextStyle valueStyle(JwTheme jw) => jw.text.numL;
 
   @override
   Widget build(BuildContext context) {
     final jw = context.jw;
-    final h = large ? 46.0 : 40.0;
-    return ClayPressable(
-      decoration: jw.clay(ClayLevel.raised, radius: h / 2),
-      onTap: onTap,
-      onHaptic: onHaptic,
-      semanticLabel: semanticLabel ?? 'Pause, $time',
-      reduceMotion: reduceMotion,
-      height: h,
-      dimWhenDisabled: false,
-      padding: EdgeInsetsDirectional.only(start: large ? 7 : 5, end: large ? 20 : 18),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Transform.translate(
-            offset: const Offset(0, -1.5),
-            child: IconBadge(icon: JwIcons.pause, fill: JwFill.yellow, size: large ? 32 : 30),
-          ),
-          SizedBox(width: large ? 12 : 10),
-          Text(time, style: jw.text.numM.copyWith(fontSize: large ? 19 : 16, fontWeight: FontWeight.w700)),
-        ],
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 18),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) ColoredBox(color: jw.textPrimary.withValues(alpha: 0.22), child: const SizedBox(width: 1)),
+              Expanded(
+                child: Semantics(
+                  label: '${items[i].value} ${items[i].label}',
+                  excludeSemantics: true,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: items[i].child ?? Text(items[i].value, maxLines: 1, style: valueStyle(jw)),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          sentenceCaseFor(context, items[i].label),
+                          maxLines: 2,
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                          style: jw.text.callout.copyWith(color: jw.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
+    return flat ? row : DecoratedBox(decoration: jw.panelBox(), child: row);
   }
 }

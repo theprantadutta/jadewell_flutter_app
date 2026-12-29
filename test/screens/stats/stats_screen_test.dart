@@ -4,7 +4,7 @@ import 'package:jadewell_flutter_app/data/models/progress.dart';
 import 'package:jadewell_flutter_app/data/repositories/asset_catalogue_repository.dart';
 import 'package:jadewell_flutter_app/state/data_providers.dart';
 import 'package:jadewell_flutter_app/ui/screens/stats/stats_screen.dart';
-import 'package:jadewell_flutter_app/ui/widgets/empty_state/jw_empty_state.dart';
+import 'package:jadewell_flutter_app/ui/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Brightness, Size;
 
 import '../../ui/golden_helpers.dart' show loadJwFonts;
@@ -36,17 +36,27 @@ void main() {
       overrides: [
         catalogueRepositoryProvider.overrideWithValue(FakeCatalogueRepository(catalogue ?? testCatalogue())),
         statsProvider.overrideWith((ref) => Stream.value(stats)),
+        dailyProvider.overrideWith(
+          (ref) => Stream.value(
+            DailyStatus(
+              date: '2026-11-15',
+              layoutId: 'lotus',
+              seed: 1,
+              streak: stats.currentStreak,
+              weekDone: [for (var i = 0; i < 7; i++) i < 6 && i >= 6 - stats.currentStreak],
+            ),
+          ),
+        ),
         progressProvider.overrideWith((ref) => Stream.value(progress)),
       ],
     );
     await tester.pumpAndSettle();
   }
 
-  testWidgets('empty stats show zeros and the empty state', (tester) async {
+  testWidgets('empty stats show the way to a first board', (tester) async {
     await pumpStats(tester, const PlayerStats(), const {});
-    expect(find.byType(JwEmptyState), findsOneWidget);
+    expect(find.byType(JwMoment), findsOneWidget);
     expect(find.text('Your story starts here'), findsOneWidget);
-    expect(find.text('0'), findsNWidgets(4));
     expect(find.text('Last 7 days'), findsNothing);
     await tester.tap(find.text('Play your first board'));
     await tester.pumpAndSettle();
@@ -70,10 +80,10 @@ void main() {
         'turtle': LayoutProgress(layoutId: 'turtle', savedFraction: 0.2),
       },
     );
-    expect(find.byType(JwEmptyState), findsNothing);
+    expect(find.byType(JwMoment), findsNothing);
     expect(find.text('58'), findsOneWidget);
     expect(find.text('6,212'), findsOneWidget);
-    expect(find.text('day streak · best 12'), findsOneWidget);
+    expect(find.text('Day streak · best 12'), findsOneWidget);
     expect(find.text('32 games'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Fortress'), 200);
     expect(tester.getTopLeft(find.text('Pyramid')).dy, lessThan(tester.getTopLeft(find.text('Fortress')).dy));

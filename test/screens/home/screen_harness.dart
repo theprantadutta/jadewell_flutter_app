@@ -49,9 +49,27 @@ Catalogue testCatalogue() {
   };
   return Catalogue(
     chapters: const [
-      ChapterInfo(id: 'classics', name: 'Classics', order: 1, unlock: UnlockAlways(), layoutIds: ['pyramid', 'turtle', 'fortress', 'bridge']),
-      ChapterInfo(id: 'creatures', name: 'Creatures', order: 2, unlock: UnlockChapterClears('classics', 2), layoutIds: ['crab', 'dragon']),
-      ChapterInfo(id: 'wonders', name: 'Wonders', order: 3, unlock: UnlockTotalClears(8), layoutIds: ['spiral', 'temple']),
+      ChapterInfo(
+        id: 'classics',
+        name: 'Classics',
+        order: 1,
+        unlock: UnlockAlways(),
+        layoutIds: ['pyramid', 'turtle', 'fortress', 'bridge'],
+      ),
+      ChapterInfo(
+        id: 'creatures',
+        name: 'Creatures',
+        order: 2,
+        unlock: UnlockChapterClears('classics', 2),
+        layoutIds: ['crab', 'dragon'],
+      ),
+      ChapterInfo(
+        id: 'wonders',
+        name: 'Wonders',
+        order: 3,
+        unlock: UnlockTotalClears(8),
+        layoutIds: ['spiral', 'temple'],
+      ),
     ],
     layouts: layouts,
     dailyPool: const ['lotus'],
@@ -129,8 +147,14 @@ Future<void> pumpScreen(
     initialLocation: initial,
     routes: [
       for (final e in screens.entries) GoRoute(path: e.key, builder: (context, _) => e.value(context)),
-      GoRoute(path: '/:a', builder: (_, s) => Scaffold(body: Text('route:${s.uri}'))),
-      GoRoute(path: '/:a/:b', builder: (_, s) => Scaffold(body: Text('route:${s.uri}'))),
+      GoRoute(
+        path: '/:a',
+        builder: (_, s) => Scaffold(body: Text('route:${s.uri}')),
+      ),
+      GoRoute(
+        path: '/:a/:b',
+        builder: (_, s) => Scaffold(body: Text('route:${s.uri}')),
+      ),
     ],
   );
   addTearDown(router.dispose);
@@ -138,6 +162,7 @@ Future<void> pumpScreen(
     ProviderScope(
       overrides: overrides,
       child: MaterialApp.router(
+        debugShowCheckedModeBanner: false,
         routerConfig: router,
         theme: buildJwThemeData(harnessBrightness ?? brightness, cursive: JwTheme.isCursive(harnessLocale)),
         locale: harnessLocale,

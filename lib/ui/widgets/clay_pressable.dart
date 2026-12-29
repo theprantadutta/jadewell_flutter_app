@@ -1,32 +1,26 @@
 import 'package:flutter/widgets.dart';
 
 import '../theme/clay.dart';
-import '../theme/jw_palette.dart';
+import '../theme/jw_theme.dart';
 import '../theme/jw_tokens.dart';
 import 'reduce_motion.dart';
 
 /// Minimum hit target (pt) for every interactive component.
-const double kJwMinHitTarget = 44;
+const double kJwMinHitTarget = 48;
 
-/// Shared press behaviour for clay surfaces (MOTION_SPEC §4 "Button press"):
-/// on pointer down the shadow cross-fades to [pressedDecoration] and the
-/// surface scales to 0.97 over `quick` (180 ms, easeOutSoft); on release it
-/// springs back over 250 ms `springSoft`. With reduce motion the shadow
-/// cross-fades in 120 ms and nothing scales.
+/// Shared press behaviour for every floating surface.
 ///
-/// Primary (purple fill) decorations use the Clay Pop fill press instead
-/// (MOTION_SPEC: down 4 pt losing the base edge in `instant` 120 ms
-/// `standard`, spring back over 280 ms `springPop`); reduce motion keeps
-/// only the 120 ms dip to the pressed texture.
+/// Motion: the surface dips to [pressedScale] first and quickest, driven by
+/// the finger; a wash of ink follows it, and both settle back with a single
+/// small overshoot (120 ms down, 280 ms up). Reduce motion: only the ink.
 ///
-/// Hit area is at least [kJwMinHitTarget] in both axes (the layout grows,
+/// The hit area is at least [kJwMinHitTarget] in both axes (the layout grows,
 /// the visual stays centred).
 class ClayPressable extends StatefulWidget {
   const ClayPressable({
     super.key,
     required this.decoration,
     required this.child,
-    this.pressedDecoration,
     this.onTap,
     this.onHaptic,
     this.semanticLabel,
@@ -36,20 +30,17 @@ class ClayPressable extends StatefulWidget {
     this.height,
     this.padding = EdgeInsets.zero,
     this.isButton = true,
-    this.toggled,
     this.selected,
     this.dimWhenDisabled = true,
+    this.held = false,
+    this.inkColor,
   });
 
   final ClayDecoration decoration;
-
-  /// Defaults to [decoration] with [ClayLevel.pressed] shadows, same fill.
-  final ClayDecoration? pressedDecoration;
   final Widget child;
   final VoidCallback? onTap;
 
-  /// Called on every successful tap, before [onTap]. Wire it to the haptic
-  /// service (selection tick / light impact).
+  /// Called on every successful tap, before [onTap].
   final VoidCallback? onHaptic;
   final String? semanticLabel;
 
@@ -60,28 +51,28 @@ class ClayPressable extends StatefulWidget {
   final double? height;
   final EdgeInsetsGeometry padding;
   final bool isButton;
-  final bool? toggled;
   final bool? selected;
 
   /// Fade to 50% when [onTap] is null.
   final bool dimWhenDisabled;
 
+  /// Hold the pressed pose (the Hint tool while a hint is showing).
+  final bool held;
+
+  /// The pressed wash; defaults to the theme's.
+  final Color? inkColor;
+
   @override
   State<ClayPressable> createState() => _ClayPressableState();
 }
 
-class _ClayPressableState extends State<ClayPressable>
-    with SingleTickerProviderStateMixin {
-  static const _release = Duration(milliseconds: 250);
-
-  // Unbounded so the springSoft release can overshoot slightly.
-  late final AnimationController _press = AnimationController.unbounded(vsync: this);
+class _ClayPressableState extends State<ClayPressable> with SingleTickerProviderStateMixin {
+  // Unbounded so the release can overshoot slightly.
+  late final AnimationController _press = AnimationController.unbounded(vsync: this, value: widget.held ? 1 : 0);
+  TickerFuture? _downFuture;
   bool _reduce = false;
 
   bool get _enabled => widget.onTap != null;
-
-  bool get _fill => widget.decoration.level == ClayLevel.primary;
-  TickerFuture? _downFuture;
 
   @override
   void didChangeDependencies() {
@@ -90,9 +81,10 @@ class _ClayPressableState extends State<ClayPressable>
   }
 
   @override
-  void didUpdateWidget(ClayPressable oldWidget) {
-    super.didUpdateWidget(oldWidget);
+  void didUpdateWidget(ClayPressable old) {
+    super.didUpdateWidget(old);
     _reduce = JwReduceMotion.of(context, widget.reduceMotion);
+    if (widget.held != old.held) widget.held ? _down() : _up();
   }
 
   @override
@@ -102,32 +94,23 @@ class _ClayPressableState extends State<ClayPressable>
   }
 
   void _down() {
-    if (!_enabled) return;
-    if (_reduce) {
-      _downFuture = _press.animateTo(1, duration: JwMotion.instant, curve: JwMotion.linear);
-    } else if (_fill) {
-      _downFuture = _press.animateTo(1, duration: JwMotion.instant, curve: JwMotion.standard);
-    } else {
-      _downFuture = _press.animateTo(1, duration: JwMotion.quick, curve: JwMotion.easeOutSoft);
-    }
+    _downFuture = _press.animateTo(1, duration: JwMotion.instant, curve: _reduce ? JwMotion.linear : JwMotion.standard);
   }
 
   void _up() {
     void release() {
-      if (!mounted) return;
-      if (_reduce) {
-        _press.animateTo(0, duration: JwMotion.instant, curve: JwMotion.linear);
-      } else if (_fill) {
-        _press.animateTo(0, duration: JwMotion.base, curve: JwMotion.springPop);
-      } else {
-        _press.animateTo(0, duration: _release, curve: JwMotion.springSoft);
-      }
+      if (!mounted || widget.held) return;
+      _press.animateTo(
+        0,
+        duration: _reduce ? JwMotion.instant : JwMotion.base,
+        curve: _reduce ? JwMotion.linear : JwMotion.springSoft,
+      );
     }
 
-    // A quick tap still shows the whole fill press before springing back.
+    // A quick tap still shows the whole press before it settles.
     final down = _downFuture;
     _downFuture = null;
-    if (_fill && down != null && _press.isAnimating && _press.value < 1) {
+    if (down != null && _press.isAnimating && _press.value < 1) {
       down.whenCompleteOrCancel(release);
     } else {
       release();
@@ -141,27 +124,28 @@ class _ClayPressableState extends State<ClayPressable>
 
   @override
   Widget build(BuildContext context) {
-    final pressed = widget.pressedDecoration ??
-        widget.decoration.copyWith(level: ClayLevel.pressed);
+    final ink = widget.inkColor ?? context.jw.pressed;
     final surface = AnimatedBuilder(
       animation: _press,
-      child: Padding(padding: widget.padding, child: widget.child),
-      builder: (context, child) {
-        final v = _press.value;
-        final box = DecoratedBox(
-          decoration: ClayBlendDecoration(widget.decoration, pressed, v.clamp(0.0, 1.0)),
-          child: SizedBox(width: widget.width, height: widget.height, child: child),
-        );
-        if (_reduce || v == 0) return box;
-        if (_fill) return Transform.translate(offset: Offset(0, JwFills.pressDepth * v), child: box);
-        return Transform.scale(scale: 1 - (1 - widget.pressedScale) * v, child: box);
-      },
+      child: DecoratedBox(
+        decoration: widget.decoration,
+        child: CustomPaint(
+          painter: _InkPainter(_press, ink, widget.decoration.radius),
+          child: SizedBox(
+            width: widget.width,
+            height: widget.height,
+            child: Padding(padding: widget.padding, child: widget.child),
+          ),
+        ),
+      ),
+      // Always a Transform, so the first press doesn't rebuild the child.
+      builder: (context, child) =>
+          Transform.scale(scale: _reduce ? 1 : 1 - (1 - widget.pressedScale) * _press.value, child: child),
     );
     return Semantics(
       container: true,
       button: widget.isButton,
       enabled: _enabled,
-      toggled: widget.toggled,
       selected: widget.selected,
       label: widget.semanticLabel,
       excludeSemantics: widget.semanticLabel != null,
@@ -174,17 +158,41 @@ class _ClayPressableState extends State<ClayPressable>
         onTap: _enabled ? _tap : null,
         excludeFromSemantics: true,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minWidth: kJwMinHitTarget,
-            minHeight: kJwMinHitTarget,
-          ),
+          constraints: const BoxConstraints(minWidth: kJwMinHitTarget, minHeight: kJwMinHitTarget),
           child: Center(
             widthFactor: 1,
             heightFactor: 1,
-            child: Opacity(opacity: _enabled || !widget.dimWhenDisabled ? 1 : 0.5, child: surface),
+            // Undo waking up after the first match eases in, not a flash.
+            child: AnimatedOpacity(
+              opacity: _enabled || !widget.dimWhenDisabled ? 1 : 0.45,
+              duration: _reduce ? Duration.zero : JwMotion.quick,
+              child: surface,
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class _InkPainter extends CustomPainter {
+  _InkPainter(this.press, this.color, this.radius) : super(repaint: press);
+
+  final Animation<double> press;
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = press.value.clamp(0.0, 1.0);
+    if (t == 0) return;
+    final r = radius.clamp(0.0, size.shortestSide / 2);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(r)),
+      Paint()..color = color.withValues(alpha: color.a * t),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_InkPainter old) => old.press != press || old.color != color || old.radius != radius;
 }

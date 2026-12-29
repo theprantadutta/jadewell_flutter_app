@@ -46,20 +46,25 @@ void main() {
       ),
     );
     expect(find.text('JW-7K3P9Q'), findsOneWidget);
-    expect(find.text('REQUESTS'), findsOneWidget);
+    expect(find.text('Requests'), findsOneWidget);
     expect(find.text('Kofi A.'), findsOneWidget);
-    expect(find.text('FRIENDS · 1'), findsOneWidget);
+    expect(find.text('Friends · 1'), findsOneWidget);
     expect(find.text('Mira K.'), findsOneWidget);
     expect(find.text('@mira_k'), findsOneWidget);
   });
 
   testWidgets('accepting a request moves them to friends', (tester) async {
-    final repo = await pump(tester, FakeSocialRepository(incoming: [const FriendRequest(id: 'r1', player: _kofi)]));
+    final repo = await pump(
+      tester,
+      FakeSocialRepository(
+        incoming: [const FriendRequest(id: 'r1', player: _kofi)],
+      ),
+    );
     await tester.tap(find.text('Accept'));
     await tester.pumpAndSettle();
     expect(repo.friendList.single.userId, 'u3');
-    expect(find.text('REQUESTS'), findsNothing);
-    expect(find.text('FRIENDS · 1'), findsOneWidget);
+    expect(find.text('Requests'), findsNothing);
+    expect(find.text('Friends · 1'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
   });
 
@@ -105,7 +110,7 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Friends are on their way'), findsNothing);
-    expect(find.text('FRIENDS · 0'), findsOneWidget);
+    expect(find.text('Friends · 0'), findsOneWidget);
   });
 
   testWidgets('offline shows the offline card', (tester) async {
@@ -121,7 +126,7 @@ void main() {
     await tester.tap(find.text('Remove'));
     await tester.pumpAndSettle();
     expect(repo.friendList, isEmpty);
-    expect(find.text('FRIENDS · 0'), findsOneWidget);
+    expect(find.text('Friends · 0'), findsOneWidget);
   });
 
   test('formatter keeps the JW- prefix and caps the length', () {
@@ -136,10 +141,20 @@ void main() {
   });
 
   FakeSocialRepository full() => FakeSocialRepository(
-        friendList: [const Friend(player: _mira), const Friend(player: PlayerSummary(userId: 'u4', displayName: 'A rather long display name here', username: 'long_name_99'))],
-        incoming: [const FriendRequest(id: 'r1', player: _kofi)],
-        outgoing: [const FriendRequest(id: 'r2', player: PlayerSummary(userId: 'u5', displayName: 'Sana'))],
-      );
+    friendList: [
+      const Friend(player: _mira),
+      const Friend(
+        player: PlayerSummary(userId: 'u4', displayName: 'A rather long display name here', username: 'long_name_99'),
+      ),
+    ],
+    incoming: [const FriendRequest(id: 'r1', player: _kofi)],
+    outgoing: [
+      const FriendRequest(
+        id: 'r2',
+        player: PlayerSummary(userId: 'u5', displayName: 'Sana'),
+      ),
+    ],
+  );
   for (final c in overflowCases()) {
     testWidgets('friends layout · ${c.tag}: no overflow', (tester) async {
       applyCase(tester, c);

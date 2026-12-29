@@ -11,9 +11,8 @@ import '../../../state/platform_providers.dart';
 import '../../../state/session_controller.dart';
 import '../../../state/social_providers.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../../theme/clay.dart';
+import '../../l10n/locale_text.dart';
 import '../../theme/jw_theme.dart';
-import '../../theme/jw_tokens.dart';
 import '../../widgets/skeleton/jw_skeleton.dart';
 import '../../widgets/widgets.dart';
 import '../account/account_screen.dart' show FriendCodeRow;
@@ -32,7 +31,10 @@ class FriendCodeInputFormatter extends TextInputFormatter {
     }
     final pasted = FriendCodes.normalize(newValue.text);
     final text = pasted ?? FriendCodes.formatPartial(newValue.text);
-    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
   }
 }
 
@@ -71,29 +73,28 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       onHaptic: haptic,
       child: RefreshIndicator(
         color: jw.accent,
-        backgroundColor: jw.surfaceRaised,
+        backgroundColor: jw.sheet,
         onRefresh: () => ref.read(friendsProvider.notifier).refresh(),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(16, 4, 16, 28 + MediaQuery.paddingOf(context).bottom),
+          padding: EdgeInsets.fromLTRB(22, 4, 22, 28 + MediaQuery.paddingOf(context).bottom),
           children: [
-            JwEyebrow(l.friendsYourCode, top: 22),
-            _card(
-              context,
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            const SizedBox(height: 16),
+            JwPanel(
+              child: Column(
                 children: [
+                  JwTag(l.friendsYourCode),
+                  const SizedBox(height: 10),
                   if (user != null)
                     FriendCodeRow(code: user.friendCode, onHaptic: haptic)
                   else
-                    Text(l.friendsCodeUnavailable, style: jw.text.body.copyWith(color: jw.textMuted)),
-                  const SizedBox(height: 12),
-                  Text(l.friendsShareHint, style: jw.text.body.copyWith(color: jw.textMuted)),
+                    Text(l.friendsCodeUnavailable, textAlign: TextAlign.center, style: jw.text.body),
+                  const SizedBox(height: 10),
+                  JwNote(l.friendsShareHint),
                   const SizedBox(height: 14),
-                  JwButton.secondary(
+                  JwButton.primary(
                     key: const ValueKey('friends-invite'),
                     label: l.friendsCopyInvite,
-                    icon: JwIcons.heart,
                     expand: true,
                     onHaptic: haptic,
                     onPressed: user == null ? null : () => _copyInvite(user.friendCode),
@@ -101,72 +102,57 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                 ],
               ),
             ),
-            JwEyebrow(l.friendsAddTitle),
-            _card(
-              context,
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  JwTextField(
-                    key: const ValueKey('friends-code-field'),
-                    controller: _code,
-                    hint: 'JW-XXXXXX',
-                    mono: true,
-                    keyboardType: TextInputType.visiblePassword,
-                    textCapitalization: TextCapitalization.characters,
-                    inputFormatters: const [FriendCodeInputFormatter()],
-                    textInputAction: TextInputAction.send,
-                    errorText: _codeError,
-                    onChanged: (_) {
-                      if (_codeError != null) setState(() => _codeError = null);
-                    },
-                    onSubmitted: (_) => _send(),
+            JwSectionTitle(l.friendsAddTitle),
+            JwTextField(
+              key: const ValueKey('friends-code-field'),
+              controller: _code,
+              hint: 'JW-XXXXXX',
+              keyboardType: TextInputType.visiblePassword,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: const [FriendCodeInputFormatter()],
+              textInputAction: TextInputAction.send,
+              errorText: _codeError,
+              onChanged: (_) {
+                if (_codeError != null) setState(() => _codeError = null);
+              },
+              onSubmitted: (_) => _send(),
+            ),
+            const SizedBox(height: 16),
+            JwButton.primary(
+              key: const ValueKey('friends-send'),
+              label: l.friendsSendRequest,
+              expand: true,
+              busy: _sending,
+              onHaptic: haptic,
+              onPressed: _send,
+            ),
+            // Rows that leave (accepted, removed) let the rest glide up.
+            JwSkeletonSwitcher(
+              loading: view == null,
+              skeleton: const Padding(
+                padding: EdgeInsets.only(top: 26),
+                child: JwSkeletonScope(
+                  child: Column(children: [JwSkeletonBox(height: 57), SizedBox(height: 10), JwSkeletonBox(height: 57)]),
+                ),
+              ),
+              builder: (context) => JwResize(
+                child: JwFadeUp(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _lists(context, view!, friendsAsync.isLoading, haptic),
                   ),
-                  const SizedBox(height: 14),
-                  JwBusyButton(
-                    key: const ValueKey('friends-send'),
-                    label: l.friendsSendRequest,
-                    icon: JwIcons.arrow,
-                    busy: _sending,
-                    onHaptic: haptic,
-                    onPressed: _send,
-                  ),
-                ],
+                ),
               ),
             ),
-            ..._lists(context, view, friendsAsync.isLoading, haptic),
           ],
         ),
       ),
     );
   }
 
-  Widget _card(BuildContext context, Widget child) => DecoratedBox(
-        decoration: context.jw.clay(ClayLevel.raised, radius: 24),
-        child: Padding(padding: const EdgeInsets.all(18), child: child),
-      );
-
-  List<Widget> _lists(BuildContext context, FriendsView? view, bool loading, VoidCallback haptic) {
+  List<Widget> _lists(BuildContext context, FriendsView view, bool loading, VoidCallback haptic) {
     final l = AppLocalizations.of(context);
     final jw = context.jw;
-    if (view == null) {
-      return [
-        const SizedBox(height: 26),
-        JwSkeletonSwitcher(
-          loading: true,
-          skeleton: const JwSkeletonScope(
-            child: Column(
-              children: [
-                JwSkeletonBox(height: 62, radius: 24),
-                SizedBox(height: 10),
-                JwSkeletonBox(height: 62, radius: 24),
-              ],
-            ),
-          ),
-          builder: (_) => const SizedBox.shrink(),
-        ),
-      ];
-    }
     final out = <Widget>[];
     if (view.hasFailure) {
       final offline = view.failure == ApiFailure.offlineOrTransport || view.failure == ApiFailure.timeout;
@@ -175,7 +161,6 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         ..add(
           JwNoticeCard(
             icon: offline ? JwIcons.restore : JwIcons.info,
-            fill: JwFill.sky,
             title: offline ? l.commonOfflineTitle : l.friendsUnavailableTitle,
             body: offline ? l.friendsOfflineBody : l.friendsUnavailableBody,
             actionLabel: l.commonRetry,
@@ -189,7 +174,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
 
     if (view.incoming.isNotEmpty || view.outgoing.isNotEmpty) {
       out
-        ..add(JwEyebrow(l.friendsRequests))
+        ..add(JwSectionTitle(l.friendsRequests))
         ..add(
           JwListGroup(
             children: [
@@ -200,11 +185,11 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         );
     }
 
-    out.add(JwEyebrow(l.friendsListTitle(view.friends.length)));
+    out.add(JwSectionTitle(l.friendsListTitle(view.friends.length)));
     if (view.friends.isEmpty) {
       out.add(
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(l.friendsEmpty, style: jw.text.body.copyWith(color: jw.textMuted)),
         ),
       );
@@ -214,41 +199,17 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     return out;
   }
 
-  Widget _person(BuildContext context, PlayerSummary p, {String? sub, required Widget trailing}) {
-    final jw = context.jw;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 62),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 9, 10, 9),
-        child: Row(
-          children: [
-            JwAvatar(name: p.displayName, fill: avatarFill(p.avatarColor, p.displayName)),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(p.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: jw.text.body.copyWith(fontSize: 16.5)),
-                  if (sub != null)
-                    // Two lines on narrow phones, where the request buttons
-                    // leave little room ("Wants to be friends" at 360 pt).
-                    Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: jw.text.caption.copyWith(fontSize: 13.5)),
-                ],
-              ),
-            ),
-            trailing,
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _person(PlayerSummary p, {String? sub, required Widget trailing}) => JwListRow(
+    leading: JwAvatar(name: p.displayName, color: parseHexColor(p.avatarColor)),
+    title: p.displayName,
+    subtitle: sub,
+    trailing: trailing,
+  );
 
   Widget _incomingRow(BuildContext context, FriendRequest r, VoidCallback haptic) {
     final l = AppLocalizations.of(context);
     final busy = _busyIds.contains(r.id);
     return _person(
-      context,
       r.player,
       sub: l.friendsWantsToAdd,
       trailing: Row(
@@ -257,8 +218,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
           JwIconButton(
             icon: JwIcons.x,
             semanticLabel: l.friendsDecline(r.player.displayName),
-            size: 40,
-            iconSize: 18,
+            iconSize: 19,
             onHaptic: haptic,
             onPressed: busy ? null : () => _act(r.id, () => ref.read(friendsProvider.notifier).decline(r)),
           ),
@@ -270,7 +230,11 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
             onHaptic: haptic,
             onPressed: busy
                 ? null
-                : () => _act(r.id, () => ref.read(friendsProvider.notifier).accept(r), success: l.friendsAccepted(r.player.displayName)),
+                : () => _act(
+                    r.id,
+                    () => ref.read(friendsProvider.notifier).accept(r),
+                    success: l.friendsAccepted(r.player.displayName),
+                  ),
           ),
         ],
       ),
@@ -281,7 +245,6 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     final l = AppLocalizations.of(context);
     final busy = _busyIds.contains(r.id);
     return _person(
-      context,
       r.player,
       sub: l.friendsPending,
       trailing: JwButton.tertiary(
@@ -298,14 +261,12 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     final l = AppLocalizations.of(context);
     final busy = _busyIds.contains(f.userId);
     final row = _person(
-      context,
       f.player,
-      sub: f.player.username == null ? null : '@${f.player.username}',
+      sub: f.player.username == null ? null : handleFor(context, f.player.username!),
       trailing: JwIconButton(
         icon: JwIcons.trash,
         semanticLabel: l.friendsRemoveSemantics(f.player.displayName),
-        size: 40,
-        iconSize: 18,
+        iconSize: 19,
         color: context.jw.textMuted,
         onHaptic: haptic,
         onPressed: busy ? null : () => _remove(f),
@@ -388,7 +349,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     if (!mounted) return;
     setState(() => _busyIds.remove(id));
     if (ok && success != null) showJwToast(context, success);
-    if (!ok) showJwToast(context, l.friendsActionFailed, beadColor: context.jw.danger);
+    if (!ok) showJwToast(context, l.friendsActionFailed, icon: JwIcons.info);
   }
 
   Future<bool> _remove(Friend f) async {
@@ -406,7 +367,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     final removed = await ref.read(friendsProvider.notifier).remove(f);
     if (!mounted) return removed;
     setState(() => _busyIds.remove(f.userId));
-    if (!removed) showJwToast(context, l.friendsActionFailed, beadColor: context.jw.danger);
+    if (!removed) showJwToast(context, l.friendsActionFailed, icon: JwIcons.info);
     return removed;
   }
 

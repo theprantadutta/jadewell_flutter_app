@@ -60,7 +60,10 @@ class _HarnessState extends State<_Harness> {
 
 Widget _app(Widget child, {Size size = const Size(390, 640)}) => MaterialApp(
   theme: buildJwThemeData(Brightness.light),
-  home: Align(alignment: Alignment.topLeft, child: SizedBox.fromSize(size: size, child: child)),
+  home: Align(
+    alignment: Alignment.topLeft,
+    child: SizedBox.fromSize(size: size, child: child),
+  ),
 );
 
 void main() {
@@ -69,8 +72,8 @@ void main() {
   group('BoardFit (DESIGN_SYSTEM §4)', () {
     final geo = BoardGeometry(turtle);
 
-    test('content box is cols × 32 + edge by rows × 39 + layers × 6 + edge', () {
-      expect(geo.size, const Size(8 * 32 + 4, 15 * 39 + 4 * 6 + 4));
+    test('content box is cols × 32 + layers × 2 by rows × 39 + layers × 4 + edge', () {
+      expect(geo.size, const Size(8 * 32 + 4 * 2, 15 * 39 + 4 * 4 + 4));
     });
 
     test('a roomy area caps at 1.6×; the face size multiplies the re-fitted unit', () {
@@ -113,7 +116,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      _app(BoardView(game: game, faces: faces, animateEntry: false), size: const Size(430, 932)),
+      _app(
+        BoardView(game: game, faces: faces, animateEntry: false),
+        size: const Size(430, 932),
+      ),
     );
     final fit = math.min(BoardFit.maxScale, math.min((430 - 24) / geo.size.width, (932 - 24) / geo.size.height));
     expect(tester.getSize(find.byType(FittedBox)).width, closeTo(geo.size.width * fit, 0.01));
@@ -126,7 +132,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      _app(BoardView(game: game, faces: faces, animateEntry: false), size: const Size(1000, 1400)),
+      _app(
+        BoardView(game: game, faces: faces, animateEntry: false),
+        size: const Size(1000, 1400),
+      ),
     );
     final box = tester.getSize(find.byType(FittedBox));
     expect(box.width, closeTo(geo.size.width * BoardFit.tabletMaxScale, 0.01));
@@ -207,6 +216,9 @@ void main() {
   });
 
   test('entry delay formula (MOTION_SPEC §3)', () {
-    expect(EntryDrop.delayFor(layer: 2, col: 3, row: 4, index: 7), Duration(milliseconds: 2 * 250 + 7 * 9 + (7 * 53 % 5) * 8));
+    expect(
+      EntryDrop.delayFor(layer: 2, col: 3, row: 4, index: 7),
+      Duration(milliseconds: 2 * 250 + 7 * 9 + (7 * 53 % 5) * 8),
+    );
   });
 }

@@ -1,204 +1,213 @@
-import 'dart:math' as math;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
-import 'package:flutter/widgets.dart';
-
-import '../../components/components.dart';
-import '../../l10n/locale_text.dart';
-import '../../theme/clay.dart';
+import '../../../data/models/catalogue.dart';
+import '../../../data/models/progress.dart';
+import '../../../data/models/unlocks.dart';
+import '../../../state/platform_providers.dart';
+import '../../l10n/generated/app_localizations.dart';
+import '../../router.dart';
 import '../../theme/jw_theme.dart';
-import '../../theme/jw_tokens.dart';
 import '../../widgets/widgets.dart';
+import 'layout_labels.dart';
+import 'unlock_sheet.dart';
 
-/// Row of three small stars; the first [earned] in the yellow fill (stars
-/// are rewards, DESIGN_SYSTEM §4), the rest faint.
-class StarRow extends StatelessWidget {
-  const StarRow({super.key, required this.earned, this.size = 12, this.gap = 2, this.semanticLabel});
+/// Why a layout is locked, in one line ("Clear 1 more Classic").
+String layoutLockLabel(
+  AppLocalizations l,
+  Catalogue c,
+  ChapterInfo ch,
+  LayoutAccess a,
+  Map<String, LayoutProgress> progress,
+) {
+  if (a.reason == LockReason.chapterLocked) return _chapterLockLabel(l, c, ch, a.remaining);
+  final clearedHere = Unlocks.chapterClears(c, ch.id, progress);
+  if (clearedHere == 0 && a.remaining == 1) {
+    return l.homeLockedClearFirst(LayoutLabels.layoutName(l, c.layout(ch.layoutIds.first)));
+  }
+  final name = LayoutLabels.chapterName(l, ch);
+  return l.homeLockedClearMore(a.remaining, LayoutLabels.singular(name), name);
+}
 
-  final int earned;
-  final double size;
-  final double gap;
-  final String? semanticLabel;
+String _chapterLockLabel(AppLocalizations l, Catalogue c, ChapterInfo ch, int remaining) => switch (ch.unlock) {
+  UnlockTotalClears(:final count) => l.homeUnlocksAtClears(count),
+  UnlockChapterClears(:final chapterId) => () {
+    final name = LayoutLabels.chapterName(l, c.chapter(chapterId));
+    return l.homeLockedChapterClears(remaining, LayoutLabels.singular(name), name);
+  }(),
+  UnlockAlways() => '',
+};
+
+/// "4 layouts · unlocks at 8 clears" for a chapter that opens by total clears.
+String lockedChapterCaption(AppLocalizations l, ChapterInfo ch) => switch (ch.unlock) {
+  UnlockTotalClears(count: final clears) =>
+    '${l.homeChapterLayouts(ch.layoutIds.length)} · ${l.homeChapterUnlocksAt(clears)}',
+  _ => l.homeChapterLayouts(ch.layoutIds.length),
+};
+
+/// A layout on a floating panel: its shape, name, size and how the player
+/// stands on it (best time and stars, a board under way, new, or locked).
+/// [compact] is Home's smaller card.
+///
+/// Tapping opens the board, or the unlock offer when it is locked.
+class LayoutCard extends ConsumerWidget {
+  LayoutCard({
+    required this.info,
+    required this.progress,
+    required this.access,
+    required this.lockLabel,
+    this.compact = false,
+  }) : super(key: ValueKey('layout-card-${info.id}'));
+
+  final LayoutInfo info;
+  final LayoutProgress? progress;
+  final LayoutAccess access;
+  final String lockLabel;
+  final bool compact;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final jw = context.jw;
-    return Semantics(
-      label: semanticLabel,
-      excludeSemantics: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+    final l = AppLocalizations.of(context);
+    final name = LayoutLabels.layoutName(l, info);
+    final (state, stateLabel) = _state(jw, l);
+    final mini = SizedBox(
+      width: compact ? 51 : 76,
+      height: compact ? 51 : 80,
+      child: JwSilhouette(tiles: LayoutLabels.tiles(info), locked: access.locked),
+    );
+    final card = ClayPressable(
+      decoration: jw.panelBox(),
+      width: double.infinity,
+      onHaptic: ref.read(hapticsProvider).selection,
+      onTap: access.locked
+          ? () => showUnlockLayoutSheet(context, ref, info)
+          : () => context.push(AppRoutes.game(info.id)),
+      semanticLabel: [name, LayoutLabels.meta(l, info), if (stateLabel.isNotEmpty) stateLabel].join(', '),
+      padding: EdgeInsets.fromLTRB(12, compact ? 20 : 22, 12, compact ? 19 : 20),
+      child: Column(
+        // Cards in a row share the tallest one's height; keep each one's
+        // content centred in it.
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          for (var i = 0; i < 3; i++) ...[
-            if (i > 0) SizedBox(width: gap),
-            CustomPaint(
-              size: Size.square(size),
-              painter: i < earned
-                  ? _StarPainter(JwFill.yellow.mid, stroke: JwFill.yellow.edge)
-                  : _StarPainter(jw.tileBlockedEdge.withValues(alpha: jw.isDark ? 0.9 : 0.7)),
+          mini,
+          SizedBox(height: compact ? 12 : 10),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(name, maxLines: 1, style: compact ? jw.text.title.copyWith(fontSize: 18) : jw.text.h2),
+          ),
+          const SizedBox(height: 2),
+          if (!compact || state == null)
+            Text(
+              l.homeTilesCount(info.tileCount),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: jw.text.callout.copyWith(color: jw.textMuted),
             ),
-          ],
+          if (state != null) ...[if (!compact) const SizedBox(height: 7), state],
         ],
       ),
     );
-  }
-}
-
-class _StarPainter extends CustomPainter {
-  _StarPainter(this.color, {Color? stroke}) : stroke = stroke ?? color;
-  final Color color;
-  final Color stroke;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    final outer = size.shortestSide / 2, inner = outer * 0.48;
-    final path = Path();
-    for (var i = 0; i < 10; i++) {
-      final r = i.isEven ? outer : inner;
-      final a = -math.pi / 2 + i * math.pi / 5;
-      final p = c + Offset(math.cos(a) * r, math.sin(a) * r);
-      i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
-    }
-    path.close();
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.fill
-        ..strokeJoin = StrokeJoin.round
-        ..strokeWidth = 1.2,
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = stroke
-        ..style = PaintingStyle.stroke
-        ..strokeJoin = StrokeJoin.round
-        ..strokeWidth = size.shortestSide * 0.12,
-    );
+    // Opening a locked board (a video, or enough clears) is a win: the card
+    // swells once as its shape fills in.
+    return JwPulse(on: !access.locked, child: card);
   }
 
-  @override
-  bool shouldRepaint(_StarPainter old) => old.color != color || old.stroke != stroke;
-}
-
-/// Mint check badge (cleared / done state).
-class CheckDisc extends StatelessWidget {
-  const CheckDisc({super.key, this.size = 22, this.round = false});
-
-  final double size;
-
-  /// A circle instead of the ⅓-radius badge (streak day dots).
-  final bool round;
-
-  @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    const fill = JwFill.mint;
-    if (!round) return IconBadge(icon: JwIcons.check, fill: fill, size: size);
-    return DecoratedBox(
-      decoration: jw.fill(fill, radius: size / 2, edge: JwFills.badgeEdge, glow: false),
-      child: SizedBox.square(
-        dimension: size,
-        child: Center(child: JwIcon(JwIcons.check, size: size * 0.5, color: fill.on, strokeWidth: JwIcon.badgeStroke)),
-      ),
-    );
-  }
-}
-
-/// Small sunken track with a purple fill bar (resume state).
-class MiniTrack extends StatelessWidget {
-  const MiniTrack({super.key, required this.value, this.width = 54});
-
-  final double value;
-  final double width;
-
-  @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    return DecoratedBox(
-      decoration: jw.clay(ClayLevel.sunken, radius: 5),
-      child: SizedBox(
-        width: width,
-        height: 10,
-        child: Padding(
-          padding: const EdgeInsets.all(2),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FractionallySizedBox(
-              widthFactor: value.clamp(0.0, 1.0),
-              child: DecoratedBox(
-                decoration: jw.fillFlat(JwFill.purple, radius: 3),
-                child: const SizedBox.expand(),
+  (Widget?, String) _state(JwTheme jw, AppLocalizations l) {
+    final p = progress;
+    final line = jw.text.callout;
+    if (access.locked) {
+      return (
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            JwIcon(JwIcons.lock, size: 15, color: jw.textMuted),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                lockLabel,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: line.copyWith(color: jw.textMuted, height: 1.2),
               ),
             ),
-          ),
+          ],
         ),
-      ),
-    );
+        '${l.homeLocked}, $lockLabel',
+      );
+    }
+    if (p != null && p.hasSavedGame && (p.savedFraction ?? 0) <= 0) {
+      // Saved after a hint or shuffle but no pair matched yet: a 0% bar
+      // reads as broken, so just say it's under way.
+      return (Text(l.homeInProgress, style: line.copyWith(color: jw.accent)), l.homeInProgress);
+    }
+    if (p != null && p.hasSavedGame) {
+      // At least 1% once anything is matched (1 pair of 144 rounds to 1%).
+      final pct = '${((p.savedFraction ?? 0) * 100).ceil().clamp(1, 99)}%';
+      return (
+        Row(
+          children: [
+            Expanded(child: JwProgressTrack(value: p.savedFraction ?? 0)),
+            const SizedBox(width: 9),
+            Text(pct, style: jw.text.numM.copyWith(fontSize: 14)),
+          ],
+        ),
+        '${l.homeResume} $pct',
+      );
+    }
+    if (p != null && p.cleared) {
+      final best = p.bestTimeMs == null ? '' : formatClock(p.bestTimeMs!);
+      final stars = '${l.homeBest} $best, ${l.homeStarsSemantics(p.bestStars)}';
+      // Home's cards stay as short as the others; the collection has the times.
+      if (compact) return (StarRow(earned: p.bestStars), stars);
+      return (
+        Column(
+          children: [
+            Text(l.clearedBest(best), maxLines: 1, style: jw.text.body),
+            const SizedBox(height: 5),
+            StarRow(earned: p.bestStars),
+          ],
+        ),
+        stars,
+      );
+    }
+    if (access.isNew && !compact) return (Text(l.homeNew, style: jw.text.body.copyWith(color: jw.accent)), l.homeNew);
+    return (null, access.isNew ? l.homeNew : '');
   }
 }
 
-/// Coral "NEW" pill (DESIGN_SYSTEM §4: coral = new).
-class NewPill extends StatelessWidget {
-  const NewPill({super.key, required this.label});
+/// [children] in [columns] columns. Each row is as tall as its tallest card,
+/// so no card clips its state at any text size.
+class CardGrid extends StatelessWidget {
+  const CardGrid({super.key, required this.columns, required this.children, this.gap = 12});
 
-  final String label;
+  final int columns;
+  final double gap;
+  final List<Widget> children;
 
-  @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    const fill = JwFill.coral;
-    return DecoratedBox(
-      decoration: jw.fill(fill, radius: 12, edge: 2, glow: false),
-      child: SizedBox(
-        height: 22,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Center(
-            widthFactor: 1,
-            child: Text(
-              upperCaseFor(context, label),
-              style: jw.text.caption.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: fill.on, letterSpacing: trackingFor(context, 0.4)),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Accent-soft pill label ("New", "Today · Sun 15 Nov").
-class SoftPill extends StatelessWidget {
-  const SoftPill({super.key, required this.label, this.expand = false, this.height = 26, this.style});
-
-  final String label;
-  final bool expand;
-  final double height;
-  final TextStyle? style;
+  /// Chapters hold 4 layouts: 2 or 4 columns, never 3 (which strands one card).
+  static int columnsFor(double width) => width >= 700 ? 4 : 2;
 
   @override
-  Widget build(BuildContext context) {
-    final jw = context.jw;
-    return DecoratedBox(
-      decoration: jw.clay(ClayLevel.flat, color: jw.accentSoft, radius: height / 2),
-      child: SizedBox(
-        height: height,
-        width: expand ? double.infinity : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Align(
-            alignment: expand ? AlignmentDirectional.centerStart : Alignment.center,
-            widthFactor: expand ? null : 1,
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style ?? jw.text.callout.copyWith(fontWeight: FontWeight.w600, fontSize: 14.5),
-            ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (var start = 0; start < children.length; start += columns) ...[
+        if (start > 0) SizedBox(height: gap),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var c = 0; c < columns; c++) ...[
+                if (c > 0) SizedBox(width: gap),
+                Expanded(child: start + c < children.length ? children[start + c] : const SizedBox.shrink()),
+              ],
+            ],
           ),
         ),
-      ),
-    );
-  }
+      ],
+    ],
+  );
 }
