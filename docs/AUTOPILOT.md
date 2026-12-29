@@ -87,7 +87,8 @@ night, with captions from `tool/store/captions.json`. It needs Pillow and Chrome
   Bengali, or run `hi` and `bn` apart and swap the file. Never bundle these with the app.
 - Look at one picture per script. Boxes instead of letters mean the font didn't load.
 
-**App Store pictures don't exist in the new design yet.** The live ones are the old purple design at 1206 x 2622
+**App Store pictures are the macOS session's job** (owner's decision, 2026-12-29); none exist in the new design yet.
+The live ones are the old purple design at 1206 x 2622
 (iPhone 6.3") and 2064 x 2752 (iPad 13"). `SETS` in `generate.py` only fits 9:16 pictures, and both Apple sizes have
 another shape, so the pond and the frame need a layout for them. Check Apple's current sizes first.
 

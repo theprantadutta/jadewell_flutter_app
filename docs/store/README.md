@@ -6,6 +6,7 @@ release; it isn't live yet. The live text is in `PLAY_LISTING_EN.md`. How to do 
 - `play_listing.json`: title, short and full description for every language. Written by
   `tool/store/listing.py`, which also checks the length limits.
 - `release_notes_2.0.0.txt`: "What's new" in every language, ready to paste.
+- App Store screenshots in the new design: not made yet, the macOS session makes them (`../AUTOPILOT.md`, section 2).
 - `KEYWORDS.md`: the search words behind those texts.
 - `play-store-icon-512.png`, `play-feature-graphic-1024x500.png`: icon and feature graphic.
 - Screenshots: 8 each for phone, 7 inch and 10 inch tablet, in 15 languages. Too big for git; they are in
