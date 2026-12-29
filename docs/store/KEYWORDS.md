@@ -34,6 +34,7 @@ descriptions, where they help with longer searches.
 | USA | mahjong solitaire classic / free offline / for seniors / big tiles / no ads; mahjong games free offline |
 | Brazil | mahjong solitaire; mahjong offline; mahjong para idosos; mahjong classic. Not "paciência mahjong" |
 | Mexico | mahjong solitaire; mahjong sin internet; mahjong para adultos; mahjong fichas grandes (US Spanish) |
+| Spain | mahjong solitaire; mahjong solitario; mahjong clásico; mahjong sin internet; mahjong fichas grandes; mahjong para adultos mayores |
 | Germany | mahjong solitaire; mahjong klassisch; mahjong offline; mahjong für senioren; mahjong große kacheln |
 | France | mahjong solitaire; mahjong classic; mahjong hors ligne; mahjong senior; mahjong adulte |
 | Italy | mahjong solitaire; mahjong classico; mahjong offline; mahjong per anziani |
@@ -44,6 +45,7 @@ descriptions, where they help with longer searches.
 | Arabic (Saudi Arabia) | ما جونغ سوليتير; ما جونغ بدون نت. Written with a space, not "ماهجونغ" |
 | India | mahjong solitaire games; mahjong games free offline; mahjong classic; mahjong puzzle. Typed in English |
 | Japan | 麻雀 パズル; 麻雀 オフライン; 麻雀 無料 オフライン |
+| Korea | 마작 솔리테어; 마작 솔리테어 클래식; 마작 퍼즐; 마작 게임 |
 
 Not covered by the tool: Bangladesh. Its text follows India's.
 
