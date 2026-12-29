@@ -1,5 +1,7 @@
 # iOS handoff (for the macOS session)
 
+Demo mode, store screenshots, keyword research and the owner's rules are in `docs/AUTOPILOT.md`.
+
 All iOS code and config is written on Windows; building, signing and testing happen on the Mac. This file collects everything the Mac session needs. It grows as phases land.
 
 ## Secrets and IDs that are NOT in this public repo

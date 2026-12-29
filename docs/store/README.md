@@ -1,10 +1,11 @@
 # Store listing assets
 
-Google Play, Koi Garden design (2026-12-29). Nothing here is in Play Console yet; the live text is
-in `PLAY_LISTING_EN.md`.
+Google Play, Koi Garden design. All of it was entered in Play Console on 2026-12-29 and waits there for the 2.0.0
+release; it isn't live yet. The live text is in `PLAY_LISTING_EN.md`. How to do all this again: `../AUTOPILOT.md`.
 
 - `play_listing.json`: title, short and full description for every language. Written by
   `tool/store/listing.py`, which also checks the length limits.
+- `release_notes_2.0.0.txt`: "What's new" in every language, ready to paste.
 - `KEYWORDS.md`: the search words behind those texts.
 - `play-store-icon-512.png`, `play-feature-graphic-1024x500.png`: icon and feature graphic.
 - Screenshots: 8 each for phone, 7 inch and 10 inch tablet, in 15 languages. Too big for git; they are in

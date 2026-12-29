@@ -194,6 +194,9 @@ Other screens lose a few single frames per visit, nearly all in the first
 600 ms while they open. The very first launch after an install drops more
 splash frames (11 on the A24, 1 on the tablet, measured once).
 
+**2.0.0 (12), measured 2026-12-29 after the merge with the Plus trial, dark theme:** board in play 5 / 16,706 on the
+A24 and 1 / 7,923 on the tablet, native splash 0 dropped in 5 cold starts on both, no layout errors.
+
 ### Board tile rebuilds
 
 `BoardView` caches each tile's widget together with its inputs and hands
