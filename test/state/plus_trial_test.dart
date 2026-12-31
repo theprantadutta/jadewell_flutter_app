@@ -1,6 +1,8 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jadewell_flutter_app/data/repositories/entitlement_repository.dart';
+import 'package:jadewell_flutter_app/platform/ads/ad_service.dart';
 import 'package:jadewell_flutter_app/platform/analytics/analytics_service.dart';
 import 'package:jadewell_flutter_app/state/app_providers.dart';
 import 'package:jadewell_flutter_app/state/entitlement_providers.dart';
@@ -19,6 +21,7 @@ void main() {
   late FakePurchaseService purchases;
   late RecordingAnalytics analytics;
   late MemoryEntitlementRepository entitlements;
+  late FakeAdService ads;
 
   setUp(() {
     now = t0;
@@ -26,24 +29,36 @@ void main() {
     purchases = FakePurchaseService();
     analytics = RecordingAnalytics();
     entitlements = MemoryEntitlementRepository();
+    ads = FakeAdService();
   });
 
-  Future<ProviderContainer> container({bool ios = false, bool online = true, Map<String, Object> prefs = const {}}) async {
+  Future<ProviderContainer> container({
+    bool ios = false,
+    bool online = true,
+    Map<String, Object> prefs = const {},
+  }) async {
     final identity = await testIdentity(); // resets SharedPreferences
     SharedPreferences.setMockInitialValues(prefs);
     final sp = await SharedPreferences.getInstance();
-    final c = ProviderContainer(overrides: [
-      sharedPreferencesProvider.overrideWithValue(sp),
-      plusTrialClockProvider.overrideWithValue(() => now),
-      plusTrialViaStoreProvider.overrideWithValue(ios),
-      purchaseServiceProvider.overrideWithValue(purchases),
-      purchasesApiProvider.overrideWithValue(purchasesApi(backend, identity)),
-      analyticsProvider.overrideWithValue(analytics),
-      entitlementRepositoryProvider.overrideWithValue(entitlements),
-      sessionProvider.overrideWith(
-        () => FakeSession(online ? const BackendSession(identity: guestIdentity, user: testUser) : const BackendSession(identity: guestIdentity)),
-      ),
-    ]);
+    final c = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(sp),
+        plusTrialClockProvider.overrideWithValue(() => now),
+        plusTrialViaStoreProvider.overrideWithValue(ios),
+        purchaseServiceProvider.overrideWithValue(purchases),
+        purchasesApiProvider.overrideWithValue(purchasesApi(backend, identity)),
+        analyticsProvider.overrideWithValue(analytics),
+        adServiceProvider.overrideWithValue(ads),
+        entitlementRepositoryProvider.overrideWithValue(entitlements),
+        sessionProvider.overrideWith(
+          () => FakeSession(
+            online
+                ? const BackendSession(identity: guestIdentity, user: testUser)
+                : const BackendSession(identity: guestIdentity),
+          ),
+        ),
+      ],
+    );
     addTearDown(c.dispose);
     c.listen(entitlementProvider, (_, _) {});
     await c.read(sessionProvider.future);
@@ -51,16 +66,16 @@ void main() {
   }
 
   void serverTrial(DateTime start, {String path = '/purchases/trial'}) => backend.routes[path] = (
-        200,
-        {
-          'entitlements': {
-            'remove_ads': false,
-            'plus': false,
-            'plus_trial_started_at': start.toIso8601String(),
-            'plus_trial_ends_at': start.add(const Duration(days: 3)).toIso8601String(),
-          },
-        }
-      );
+    200,
+    {
+      'entitlements': {
+        'remove_ads': false,
+        'plus': false,
+        'plus_trial_started_at': start.toIso8601String(),
+        'plus_trial_ends_at': start.add(const Duration(days: 3)).toIso8601String(),
+      },
+    },
+  );
 
   test('a fresh install has no trial and may offer one (Android)', () async {
     final c = await container();
@@ -104,6 +119,32 @@ void main() {
     expect(stored.hasEnded(now), isTrue);
   });
 
+  test('it ends on resume when its timer slept with the phone', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    serverTrial(t0);
+    final c = await container();
+    startPurchases(c);
+    await c.read(plusTrialProvider.notifier).start();
+    await pumpEventQueue();
+    expect(ads.plus && ads.adsRemoved, isTrue);
+
+    now = t0.add(const Duration(days: 3, hours: 1)); // the timer has not fired
+    await pumpEventQueue();
+    expect(ads.plus, isTrue);
+    for (final s in const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      WidgetsBinding.instance.handleAppLifecycleStateChanged(s);
+    }
+    await pumpEventQueue();
+    expect(ads.plus || ads.adsRemoved, isFalse);
+  });
+
   test('offline: starts on the device and pushes the start once online', () async {
     final c = await container(online: false);
     await c.read(plusTrialProvider.notifier).start();
@@ -115,8 +156,9 @@ void main() {
     // The server stamped its own (slightly later) time: its clock wins.
     final serverStart = t0.add(const Duration(minutes: 7));
     serverTrial(serverStart);
-    (c.read(sessionProvider.notifier) as FakeSession).state =
-        const AsyncData(BackendSession(identity: guestIdentity, user: testUser));
+    (c.read(sessionProvider.notifier) as FakeSession).state = const AsyncData(
+      BackendSession(identity: guestIdentity, user: testUser),
+    );
     await c.read(plusTrialProvider.notifier).sync();
     expect(c.read(plusTrialProvider).startedAt, serverStart);
     expect(c.read(plusTrialProvider).startUnsynced, isFalse);
@@ -135,8 +177,11 @@ void main() {
   test('iOS: goes through the free trial product; a cancel starts nothing', () async {
     serverTrial(t0);
     final c = await container(ios: true);
-    expect(c.read(plusTrialProvider.notifier).canStart(ownsPlus: false, storeHasTrial: false), isFalse,
-        reason: 'no trial product in the App Store yet');
+    expect(
+      c.read(plusTrialProvider.notifier).canStart(ownsPlus: false, storeHasTrial: false),
+      isFalse,
+      reason: 'no trial product in the App Store yet',
+    );
 
     purchases.trialPurchaseResult = false;
     expect(await c.read(plusTrialProvider.notifier).start(), PlusTrialStartResult.cancelled);

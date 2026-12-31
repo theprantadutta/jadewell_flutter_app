@@ -142,13 +142,16 @@ class JwStrip extends StatelessWidget {
 
 /// The numbers panel: 2–4 values with their names, split by hairlines.
 class JwMetrics extends StatelessWidget {
-  const JwMetrics({super.key, required this.items, this.flat = false});
+  const JwMetrics({super.key, required this.items, this.flat = false, this.twoLines = false});
 
   /// Value, name, and optionally a widget to draw the value with.
   final List<({String value, String label, Widget? child})> items;
 
   /// Drop the panel (the numbers already sit on one).
   final bool flat;
+
+  /// Break every name after its first word, so a row of them lines up.
+  final bool twoLines;
 
   static TextStyle valueStyle(JwTheme jw) => jw.text.numL;
 
@@ -178,7 +181,9 @@ class JwMetrics extends StatelessWidget {
                         ),
                         const SizedBox(height: 1),
                         Text(
-                          sentenceCaseFor(context, items[i].label),
+                          twoLines
+                              ? sentenceCaseFor(context, items[i].label).replaceFirst(' ', '\n')
+                              : sentenceCaseFor(context, items[i].label),
                           maxLines: 2,
                           textAlign: TextAlign.center,
                           overflow: TextOverflow.ellipsis,

@@ -1,11 +1,10 @@
-import 'dart:async';
-
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../router.dart';
 import '../../theme/clay.dart';
+import '../../theme/jw_tablet_scale.dart';
 import '../../theme/jw_theme.dart';
 import '../../theme/jw_tokens.dart';
 import '../../widgets/widgets.dart';
@@ -99,6 +98,10 @@ class JwPage extends StatelessWidget {
   /// Fixed under [child] (a page's main button).
   final Widget? bottom;
 
+  /// The side margin of a page made of [JwListGroup]s (Settings and its
+  /// siblings): narrower than other pages, so the rows get the room.
+  static double listSide(BuildContext context) => JwTabletScale.isTablet(context) ? 17 : 12;
+
   static void defaultBack(BuildContext context) {
     if (context.canPop()) {
       context.pop();
@@ -110,34 +113,43 @@ class JwPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final jw = context.jw;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: jw.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      child: Scaffold(
-        backgroundColor: jw.surface,
-        body: PondBackground(
-          decor: decor,
-          child: DefaultTextStyle(
-            style: jw.text.body,
-            child: SafeArea(
-              bottom: false,
-              child: JwContentWidth(
-                maxWidth: 640,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    JwHeader(
-                      title: title,
-                      close: close,
-                      trailing: trailing,
-                      onBack: onBack,
-                      onHaptic: onHaptic,
-                      backKey: backKey,
-                    ),
-                    // Content scrolling up fades under the header instead of
-                    // being cut off at its edge.
-                    Expanded(child: scrollFade ? JwScrollFade(top: 22, child: child) : child),
-                    ?bottom,
-                  ],
+    // Opened in place of another screen: the system Back does what the arrow does.
+    return PopScope(
+      // This page's own place in the stack: the router's answer is about the
+      // page on top, and goes stale once that one closes.
+      canPop: GoRouter.maybeOf(context) == null || (ModalRoute.of(context)?.canPop ?? true),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) (onBack ?? () => defaultBack(context))();
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: jw.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          backgroundColor: jw.surface,
+          body: PondBackground(
+            decor: decor,
+            child: DefaultTextStyle(
+              style: jw.text.body,
+              child: SafeArea(
+                bottom: false,
+                child: JwContentWidth(
+                  maxWidth: 640,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      JwHeader(
+                        title: title,
+                        close: close,
+                        trailing: trailing,
+                        onBack: onBack,
+                        onHaptic: onHaptic,
+                        backKey: backKey,
+                      ),
+                      // Content scrolling up fades under the header instead of
+                      // being cut off at its edge.
+                      Expanded(child: scrollFade ? JwScrollFade(top: 22, child: child) : child),
+                      ?bottom,
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -318,99 +330,6 @@ class JwNoticeCard extends StatelessWidget {
               ),
             ],
           ],
-        ),
-      ),
-    );
-  }
-}
-
-OverlayEntry? _toastEntry;
-
-/// A toast above the bottom safe area for ~2.4 s.
-void showJwToast(BuildContext context, String message, {String? icon}) {
-  final overlay = Overlay.maybeOf(context, rootOverlay: true);
-  if (overlay == null) return;
-  _toastEntry?.remove();
-  late OverlayEntry entry;
-  final theme = Theme.of(context);
-  entry = OverlayEntry(
-    builder: (_) => Theme(
-      data: theme,
-      child: _ToastHost(
-        message: message,
-        icon: icon,
-        onDone: () {
-          if (_toastEntry == entry) _toastEntry = null;
-          if (entry.mounted) entry.remove();
-        },
-      ),
-    ),
-  );
-  _toastEntry = entry;
-  overlay.insert(entry);
-}
-
-class _ToastHost extends StatefulWidget {
-  const _ToastHost({required this.message, required this.onDone, this.icon});
-
-  final String message;
-  final String? icon;
-  final VoidCallback onDone;
-
-  @override
-  State<_ToastHost> createState() => _ToastHostState();
-}
-
-class _ToastHostState extends State<_ToastHost> {
-  bool _visible = false;
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() => _visible = true);
-    });
-    _timer = Timer(const Duration(milliseconds: 2400), () {
-      if (!mounted) return;
-      setState(() => _visible = false);
-      _timer = Timer(JwMotion.base, widget.onDone);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final reduce = JwReduceMotion.of(context);
-    final bottom = MediaQuery.paddingOf(context).bottom + 28;
-    return Positioned(
-      left: 16,
-      right: 16,
-      bottom: bottom,
-      child: IgnorePointer(
-        child: AnimatedSlide(
-          offset: _visible || reduce ? Offset.zero : const Offset(0, 0.4),
-          duration: JwMotion.base,
-          curve: JwMotion.easeOutSoft,
-          child: AnimatedOpacity(
-            opacity: _visible ? 1 : 0,
-            duration: reduce ? const Duration(milliseconds: 150) : JwMotion.quick,
-            child: Center(
-              child: DefaultTextStyle(
-                style: context.jw.text.callout,
-                // Long names shrink rather than overflow the 40 pt pill.
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: JwToast(message: widget.message, icon: widget.icon),
-                ),
-              ),
-            ),
-          ),
         ),
       ),
     );

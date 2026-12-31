@@ -8,12 +8,12 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../data/models/settings.dart';
 import '../../../platform/analytics/analytics_service.dart';
-import '../../../platform/display/display_service.dart';
 import '../../../platform/store_listing/store_listing_service.dart';
 import '../../../state/cross_promo_providers.dart';
 import '../../../state/data_providers.dart';
 import '../../../state/entitlement_providers.dart';
 import '../../../state/platform_providers.dart';
+import '../../../state/refresh_rate_controller.dart';
 import '../../../state/reminder_controller.dart';
 import '../../../state/session_controller.dart';
 import '../../../state/social_providers.dart';
@@ -25,6 +25,7 @@ import '../../theme/jw_theme.dart';
 import '../../widgets/widgets.dart';
 import '../legal/legal_screen.dart';
 import '../reminder/reminder_primer_sheet.dart';
+import 'refresh_rate_dialog.dart';
 import 'screen_chrome.dart';
 
 /// Settings: feedback, display, notifications, account, support and legal. Every change
@@ -57,9 +58,8 @@ class SettingsScreen extends ConsumerWidget {
     final ads = ref.watch(adServiceProvider);
     final version = ref.watch(appVersionProvider).value;
     final display = ref.watch(displayServiceProvider);
-    final rates = ref.watch(displayRatesProvider).value;
+    final refresh = ref.watch(refreshRateProvider);
     final store = ref.watch(storeListingProvider);
-    final update = ref.watch(appUpdateProvider);
     final haptic = ref.watch(hapticsProvider).selection;
     final notifications = ref.watch(notificationServiceProvider);
     final reminderPermitted = ref.watch(reminderPermissionProvider).value ?? false;
@@ -85,6 +85,7 @@ class SettingsScreen extends ConsumerWidget {
       final i => i.email ?? l.accountProviderEmail,
     };
 
+    final side = JwPage.listSide(context);
     return JwPage(
       title: l.settingsTitle,
       onHaptic: haptic,
@@ -95,7 +96,7 @@ class SettingsScreen extends ConsumerWidget {
         onPressed: () => context.push(AppRoutes.account),
       ),
       child: ListView(
-        padding: EdgeInsets.fromLTRB(22, 4, 22, 24 + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(side, 4, side, 24 + MediaQuery.paddingOf(context).bottom),
         children: [
           JwSectionTitle(l.settingsGroupFeedback, top: 16),
           JwListGroup(
@@ -171,23 +172,23 @@ class SettingsScreen extends ConsumerWidget {
                 onHaptic: haptic,
                 onTap: () async {
                   final picked = await _pickTileSize(context, s.tileSize, haptic);
-                  if (picked != null && picked != s.tileSize) {
+                  if (picked != null && picked != s.tileSize && context.mounted) {
                     change('tile_size', picked.name, (x) => x.copyWith(tileSize: picked));
                   }
                 },
               ),
               // Android only (iOS keeps its own cadence), and only on a
-              // screen that can go faster than 60 Hz.
-              if (display.canControl && rates != null && rates.supportsHighRefresh)
+              // screen with a choice of rates.
+              if (display.canControl && (refresh.rates?.canChoose ?? false))
                 JwListRow(
+                  key: const ValueKey('settings-refresh-rate'),
                   icon: JwIcons.gauge,
-                  title: l.settingsHighRefresh,
-                  trailing: toggle(l.settingsHighRefresh, s.highRefreshRate, (v) {
-                    change('high_refresh_rate', v ? 1 : 0, (x) => x.copyWith(highRefreshRate: v));
-                    // The display switches a moment after the request.
-                    Future<void>.delayed(const Duration(milliseconds: 600), () => ref.invalidate(displayRatesProvider));
-                  }),
-                  subtitle: _refreshCaption(l, rates, enabled: s.highRefreshRate),
+                  title: l.settingsRefreshRate,
+                  subtitle: refreshRateSummary(l, refresh),
+                  value: refresh.rates!.current > 0 ? l.settingsRefreshHz('${refresh.rates!.current.round()}') : null,
+                  chevron: true,
+                  onHaptic: haptic,
+                  onTap: () => showRefreshRateDialog(context),
                 ),
               JwListRow(
                 icon: JwIcons.motion,
@@ -223,12 +224,14 @@ class SettingsScreen extends ConsumerWidget {
                       }),
                     );
                     final reminders = ref.read(reminderControllerProvider);
+                    // `ref` is gone if the player leaves before the OS answers.
+                    final container = ProviderScope.containerOf(context, listen: false);
                     if (v && await reminders.settingsNeedsPrimer()) {
                       if (!context.mounted) return;
                       final yes = await showReminderPrimer(context);
                       final result = await reminders.answerPrompt(accepted: yes, source: ReminderPromptSource.settings);
                       logged(result == ReminderPromptResult.accepted);
-                      ref.invalidate(reminderPermissionProvider);
+                      container.invalidate(reminderPermissionProvider);
                       if (result == ReminderPromptResult.osDenied && context.mounted) {
                         showJwToast(context, l.settingsDailyReminderBlocked);
                       }
@@ -236,7 +239,7 @@ class SettingsScreen extends ConsumerWidget {
                     }
                     final on = await reminders.setEnabled(v);
                     logged(v && on);
-                    ref.invalidate(reminderPermissionProvider);
+                    container.invalidate(reminderPermissionProvider);
                     if (v && !on && context.mounted) showJwToast(context, l.settingsDailyReminderBlocked);
                   }),
                   subtitle: l.settingsDailyReminderHint,
@@ -319,6 +322,14 @@ class SettingsScreen extends ConsumerWidget {
                   onHaptic: haptic,
                   onTap: () => _shareApp(context, ref, link),
                 ),
+              JwListRow(
+                key: const ValueKey('settings-developer'),
+                icon: JwIcons.heart,
+                title: l.settingsDeveloper,
+                chevron: true,
+                onHaptic: haptic,
+                onTap: () => context.push(AppRoutes.developer, extra: version),
+              ),
               // The owner's other games (docs/CROSS_PROMO.md). Only ever
               // opened from here, by the player's tap; hidden where no game
               // has a listing on this platform's store (web, desktop).
@@ -331,32 +342,7 @@ class SettingsScreen extends ConsumerWidget {
                   onHaptic: haptic,
                   onTap: () => context.push(AppRoutes.moreGamesFrom('settings')),
                 ),
-              if (store.supportsUpdates)
-                JwListRow(
-                  icon: JwIcons.download,
-                  title: l.settingsUpdates,
-                  value: switch (update) {
-                    UpdateState.unknown => null,
-                    UpdateState.upToDate => l.settingsUpdateUpToDate,
-                    UpdateState.available => l.settingsUpdateAvailable,
-                    UpdateState.downloading => l.settingsUpdateDownloading,
-                    UpdateState.downloaded => l.settingsUpdateReady,
-                  },
-                  chevron: true,
-                  onHaptic: haptic,
-                  onTap: () async {
-                    final r = await ref.read(appUpdateProvider.notifier).checkFromSettings();
-                    if (!context.mounted) return;
-                    final msg = switch (r) {
-                      ManualUpdateResult.upToDate => l.settingsUpdateLatestToast,
-                      ManualUpdateResult.unavailable => l.settingsUpdateUnavailableToast,
-                      ManualUpdateResult.started when ref.read(appUpdateProvider) == UpdateState.downloading =>
-                        l.settingsUpdateDownloadingToast,
-                      ManualUpdateResult.started || ManualUpdateResult.declined => null,
-                    };
-                    if (msg != null) showJwToast(context, msg);
-                  },
-                ),
+              if (store.supportsUpdates) _UpdatesRow(onHaptic: haptic),
             ],
           ),
           JwSectionTitle(l.settingsGroupLegal),
@@ -391,7 +377,10 @@ class SettingsScreen extends ConsumerWidget {
                   title: l.settingsAdPrivacy,
                   chevron: true,
                   onHaptic: haptic,
-                  onTap: () => unawaited(ads.showPrivacyOptions()),
+                  onTap: () async {
+                    final ok = await ads.showPrivacyOptions();
+                    if (!ok && context.mounted) showJwToast(context, l.settingsAdPrivacyFailed);
+                  },
                 ),
             ],
           ),
@@ -433,17 +422,6 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  /// Under High refresh rate: what the screen can do, what it is doing, and
-  /// battery saver when it holds the rate down.
-  static String _refreshCaption(AppLocalizations l, DisplayRates rates, {required bool enabled}) {
-    String hz(double v) => v.round().toString();
-    return [
-      l.settingsHighRefreshHint(hz(rates.max)),
-      if (enabled && rates.current > 0) l.settingsHighRefreshNow(hz(rates.current)),
-      if (enabled && rates.lowPower) l.settingsHighRefreshBatterySaver,
-    ].join(' ');
-  }
-
   /// System share sheet with the store link. Falls back to the clipboard when
   /// the platform has no share sheet.
   Future<void> _shareApp(BuildContext context, WidgetRef ref, Uri link) async {
@@ -467,6 +445,8 @@ class SettingsScreen extends ConsumerWidget {
 
   Future<void> _confirmReset(BuildContext context, WidgetRef ref) async {
     final l = AppLocalizations.of(context);
+    final progress = ref.read(progressRepositoryProvider);
+    final analytics = ref.read(analyticsProvider);
     final ok = await showJwConfirm(
       context,
       title: l.resetTitle,
@@ -476,9 +456,84 @@ class SettingsScreen extends ConsumerWidget {
       destructive: true,
     );
     if (!ok) return;
-    await ref.read(progressRepositoryProvider).resetAll();
-    unawaited(ref.read(analyticsProvider).log(AnalyticsEvents.settingsChanged, {'setting': 'reset_progress'}));
-    if (context.mounted) showJwToast(context, l.resetDone);
+    await progress.resetAll();
+    unawaited(analytics.log(AnalyticsEvents.settingsChanged, {'setting': 'reset_progress'}));
+    if (!context.mounted) return;
+    showJwToast(context, l.resetDone);
+    // A board paused under Settings was reset too: don't return to it.
+    context.go(AppRoutes.home);
+  }
+}
+
+/// App updates: a spinner while Play is asked, then what came of it.
+class _UpdatesRow extends ConsumerStatefulWidget {
+  const _UpdatesRow({required this.onHaptic});
+
+  final VoidCallback onHaptic;
+
+  @override
+  ConsumerState<_UpdatesRow> createState() => _UpdatesRowState();
+}
+
+class _UpdatesRowState extends ConsumerState<_UpdatesRow> {
+  /// How long a restart into a downloaded update may take. Play's plugin never
+  /// answers that call, so still being here afterwards means it failed.
+  static const _restartTimeout = Duration(seconds: 12);
+
+  bool _busy = false;
+
+  Future<void> _check() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final running = ref.read(appUpdateProvider.notifier).checkFromSettings();
+    ManualUpdateResult? result;
+    while (result == null) {
+      try {
+        result = await running.timeout(_restartTimeout);
+      } on TimeoutException {
+        if (!mounted) return;
+        // Play's own update screen may stay open for minutes: keep waiting.
+        if (ref.read(appUpdateProvider) == UpdateState.downloaded) result = ManualUpdateResult.started;
+      } on Object {
+        result = ManualUpdateResult.unavailable;
+      }
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final l = AppLocalizations.of(context);
+    final msg = switch (result) {
+      ManualUpdateResult.upToDate => l.settingsUpdateLatestToast,
+      ManualUpdateResult.unavailable => l.settingsUpdateUnavailableToast,
+      ManualUpdateResult.started => switch (ref.read(appUpdateProvider)) {
+        UpdateState.downloading => l.settingsUpdateDownloadingToast,
+        // The restart didn't happen.
+        UpdateState.downloaded => l.settingsUpdateInstallFailedToast,
+        _ => null,
+      },
+      ManualUpdateResult.declined => null,
+    };
+    if (msg != null) showJwToast(context, msg);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return JwListRow(
+      key: const ValueKey('settings-updates'),
+      icon: JwIcons.download,
+      title: l.settingsUpdates,
+      value: switch (ref.watch(appUpdateProvider)) {
+        UpdateState.unknown => null,
+        UpdateState.upToDate => l.settingsUpdateUpToDate,
+        UpdateState.available => l.settingsUpdateAvailable,
+        UpdateState.downloading => l.settingsUpdateDownloading,
+        UpdateState.downloaded => l.settingsUpdateReady,
+      },
+      chevron: !_busy,
+      trailing: _busy ? const JwSpinner() : null,
+      onHaptic: widget.onHaptic,
+      onTap: _busy ? null : _check,
+    );
   }
 }
 
@@ -498,7 +553,6 @@ class _Footer extends StatelessWidget {
         children: [
           TextSpan(text: '${l.appName} '),
           if (version != null) TextSpan(text: version),
-          const TextSpan(text: ' · pranta.dev'),
         ],
       ),
       style: muted,

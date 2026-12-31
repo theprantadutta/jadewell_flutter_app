@@ -47,7 +47,8 @@ abstract interface class AuthService {
   /// Signs in anonymously unless someone is already signed in.
   Future<AuthIdentity> ensureSignedIn();
 
-  /// Fresh Firebase ID token for the backend exchange.
+  /// Fresh Firebase ID token for the backend exchange. Throws [AuthException]
+  /// (offline, or the user was disabled or deleted).
   Future<String?> idToken({bool forceRefresh = false});
 
   Future<AuthIdentity> linkGoogle();

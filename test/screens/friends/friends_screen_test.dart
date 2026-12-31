@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:jadewell_flutter_app/data/api/api_result.dart';
 import 'package:jadewell_flutter_app/data/repositories/social_repository.dart';
 import 'package:jadewell_flutter_app/state/session_controller.dart';
@@ -13,6 +16,14 @@ import '../settings/harness.dart';
 
 const _mira = PlayerSummary(userId: 'u2', displayName: 'Mira K.', username: 'mira_k');
 const _kofi = PlayerSummary(userId: 'u3', displayName: 'Kofi A.');
+
+/// The other player withdrew: accepting answers 404.
+class _GoneRepository extends FakeSocialRepository {
+  _GoneRepository({super.incoming});
+
+  @override
+  Future<ApiResult<Friend>> accept(String requestId) async => ApiResult.failed(ApiFailure.validation, statusCode: 404);
+}
 
 void main() {
   setUpAll(loadJwFonts);
@@ -138,6 +149,50 @@ void main() {
     expect(type('JW-7K3P9Q', 'JW-7K3P9QX').text, 'JW-7K3P9Q');
     expect(type('JW-7', 'JW-').text, '', reason: 'deleting into the prefix clears it');
     expect(type('', 'https://jadewell.pranta.dev/f/JW-7K3P9Q').text, 'JW-7K3P9Q', reason: 'pasted link');
+  });
+
+  test('typing a code one character at a time gives that code', () {
+    const f = FriendCodeInputFormatter();
+    for (final (typed, code) in [
+      ('JW-7K3P9Q', 'JW-7K3P9Q'),
+      ('jw7k3p9q', 'JW-7K3P9Q'),
+      ('7k3p9q', 'JW-7K3P9Q'),
+      ('jw-oil23q', 'JW-01123Q'),
+      ('JW-JW7K3P', 'JW-JW7K3P'),
+    ]) {
+      var value = TextEditingValue.empty;
+      for (final c in typed.split('')) {
+        value = f.formatEditUpdate(value, TextEditingValue(text: value.text + c));
+      }
+      expect(value.text, code, reason: typed);
+    }
+  });
+
+  testWidgets('opening the screen again shows requests that came in meanwhile', (tester) async {
+    final repo = FakeSocialRepository();
+    await pump(tester, repo);
+    expect(find.text('Kofi A.'), findsNothing);
+    repo.incoming = [const FriendRequest(id: 'r1', player: _kofi)];
+    final nav = tester.element(find.byType(FriendsScreen));
+    unawaited(GoRouter.of(nav).push<void>('/test'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kofi A.'), findsOneWidget);
+  });
+
+  testWidgets('a request that is gone (404) leaves the list', (tester) async {
+    final repo = await pump(
+      tester,
+      _GoneRepository(
+        incoming: [const FriendRequest(id: 'r1', player: _kofi)],
+      ),
+    );
+    repo.incoming = [];
+    await tester.tap(find.text('Accept'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text("That didn't work. Try again."), findsOneWidget);
+    expect(find.text('Kofi A.'), findsNothing);
+    await tester.pumpAndSettle(const Duration(seconds: 3));
   });
 
   FakeSocialRepository full() => FakeSocialRepository(

@@ -56,23 +56,28 @@ class PromotedGame {
 }
 
 abstract final class CrossPromo {
+  /// Space Shooter Classic, under its analytics id from before the rename.
+  static const featuredId = 'cosmo_strike';
+
   /// The owner's other GAMES (not the productivity apps), in display order.
   /// Ids checked 2026-12-15 (docs/CROSS_PROMO.md says where). Featherwell is
   /// App Store only while its Android version is in closed testing.
+  /// The first one gets the big spot at the top ([featuredId]).
   static const List<PromotedGame> games = [
+    // Cosmo Strike until its 4.0.0 (Dec 2026); its ids kept the old name.
+    PromotedGame(
+      id: featuredId,
+      name: 'Space Shooter Classic',
+      iconAsset: 'assets/cross_promo/cosmo_strike.png',
+      playId: 'com.pranta.cosmostrike',
+      appStoreId: '6824382793',
+    ),
     PromotedGame(
       id: 'snake_classic',
       name: 'Snake Classic',
       iconAsset: 'assets/cross_promo/snake_classic.png',
       playId: 'com.pranta.snakeclassic',
       appStoreId: '6779621362',
-    ),
-    PromotedGame(
-      id: 'cosmo_strike',
-      name: 'Cosmo Strike',
-      iconAsset: 'assets/cross_promo/cosmo_strike.png',
-      playId: 'com.pranta.cosmostrike',
-      appStoreId: '6824382793',
     ),
     PromotedGame(
       id: 'sunstone',

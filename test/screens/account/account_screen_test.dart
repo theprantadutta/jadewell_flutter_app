@@ -1,15 +1,55 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jadewell_flutter_app/data/api/api_result.dart';
+import 'package:jadewell_flutter_app/data/api/auth_api.dart';
 import 'package:jadewell_flutter_app/platform/analytics/analytics_service.dart';
 import 'package:jadewell_flutter_app/platform/auth/auth_service.dart';
+import 'package:jadewell_flutter_app/state/app_providers.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
 import 'package:jadewell_flutter_app/state/session_controller.dart';
 import 'package:jadewell_flutter_app/ui/screens/account/account_screen.dart';
-import 'package:material_ui/material_ui.dart' show Brightness, Size;
+import 'package:jadewell_flutter_app/ui/screens/settings/screen_chrome.dart' show JwTextField;
+import 'package:material_ui/material_ui.dart' show Brightness, Size, ValueKey;
 
 import '../../ui/golden_helpers.dart' show loadJwFonts;
 import '../meta_checks.dart';
 import '../settings/harness.dart';
+
+/// No Firebase user at all, and no way to get one.
+class _BrokenSession extends FakeSession {
+  _BrokenSession() : super(const BackendSession(identity: guestIdentity));
+
+  @override
+  Future<BackendSession> build() async => throw const AuthException(AuthErrorKind.network);
+}
+
+/// Something other than an [AuthException] comes out of the email sign-in.
+class _CrashingSession extends FakeSession {
+  _CrashingSession() : super(const BackendSession(identity: guestIdentity, user: testUser));
+
+  @override
+  Future<void> linkEmail(String email, String password) async => throw StateError('plugin');
+}
+
+class _FakeAuthApi implements AuthApi {
+  _FakeAuthApi({this.saveError});
+
+  /// The server's 422 text for a save.
+  final String? saveError;
+  final checks = <String, Completer<ApiResult<UsernameAvailability>>>{};
+
+  @override
+  Future<ApiResult<UsernameAvailability>> checkUsername(String username) => (checks[username] = Completer()).future;
+
+  @override
+  Future<ApiResult<BackendUser>> updateProfile({String? displayName, String? avatarColor, String? username}) async =>
+      ApiResult.failed(ApiFailure.validation, statusCode: 422, message: saveError);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError('${invocation.memberName}');
+}
 
 void main() {
   late RecordingAnalytics analytics;
@@ -163,6 +203,98 @@ void main() {
     await pump(tester, const BackendSession(identity: guestIdentity));
     expect(find.text('Guest'), findsOneWidget);
     expect(find.text('Continue with Google'), findsOneWidget);
+  });
+
+  testWidgets('no session at all: Retry is offered, and says when it fails', (tester) async {
+    final fake = _BrokenSession();
+    await pumpScreen(tester, const AccountScreen(), overrides: [sessionProvider.overrideWith(() => fake)]);
+    await tester.pumpAndSettle();
+    expect(find.text('Offline: profile not loaded'), findsOneWidget);
+    await tester.tap(find.text('Try again'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(fake.calls, ['ensure']);
+    expect(find.text("You're offline. Check your connection and try again."), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 3));
+  });
+
+  testWidgets('email sheet: an unexpected error shows a message and frees the button', (tester) async {
+    await pumpScreen(
+      tester,
+      const AccountScreen(),
+      overrides: [sessionProvider.overrideWith(_CrashingSession.new), analyticsProvider.overrideWithValue(analytics)],
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue with email'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('email-field')), 'mei@example.com');
+    await tester.enterText(find.byKey(const ValueKey('password-field')), 'secret1');
+    for (var i = 1; i <= 2; i++) {
+      await tester.tap(find.byKey(const ValueKey('email-submit')));
+      await tester.pumpAndSettle();
+      expect(find.text('Something went wrong. Please try again.'), findsOneWidget);
+      expect(analytics.events.length, i, reason: 'not stuck busy');
+    }
+  });
+
+  group('edit profile', () {
+    Future<void> open(WidgetTester tester, _FakeAuthApi api) async {
+      await pumpScreen(
+        tester,
+        const AccountScreen(),
+        overrides: [
+          sessionProvider.overrideWith(
+            () => FakeSession(const BackendSession(identity: guestIdentity, user: testUser)),
+          ),
+          authApiProvider.overrideWithValue(api),
+        ],
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit profile'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> type(WidgetTester tester, String username) async {
+      await tester.enterText(find.byType(JwTextField).last, username);
+      await tester.pump(const Duration(milliseconds: 450));
+    }
+
+    testWidgets('a late answer about the old text does not mark the new one', (tester) async {
+      final api = _FakeAuthApi();
+      await open(tester, api);
+      await type(tester, 'free_name');
+      await tester.enterText(find.byType(JwTextField).last, 'free_name_2');
+      await tester.pump();
+      api.checks['free_name']!.complete(ApiResult.success((available: true, reason: null)));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Available'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 450));
+      api.checks['free_name_2']!.complete(ApiResult.success((available: false, reason: 'taken')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('That username is taken'), findsOneWidget);
+    });
+
+    for (final (server, shown) in [
+      ('That username is reserved', 'That username is reserved'),
+      (
+        'You can change your username again after 2026-12-20 12:00 UTC',
+        RegExp(r'^You can change your username again on .*Dec 20.*\.$'),
+      ),
+      ('Validation failed', '3–20 letters, numbers or _, starting with a letter.'),
+    ]) {
+      testWidgets('422 "$server" is shown in the app\'s words', (tester) async {
+        final api = _FakeAuthApi(saveError: server);
+        await open(tester, api);
+        await type(tester, 'new_name');
+        api.checks['new_name']!.complete(ApiResult.success((available: true, reason: null)));
+        await tester.pump();
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        expect(shown is String ? find.text(shown) : find.textContaining(shown), findsOneWidget);
+      });
+    }
   });
 
   test('display name rule matches the backend', () {

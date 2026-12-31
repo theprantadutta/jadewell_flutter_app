@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/models/catalogue.dart';
 import '../../../data/models/progress.dart';
+import '../../../data/models/unlocks.dart';
 import '../../../state/data_providers.dart';
 import '../../../state/platform_providers.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -20,15 +21,25 @@ import '../daily/streak_week.dart';
 import '../home/layout_labels.dart' hide formatClock;
 import '../settings/screen_chrome.dart';
 
-/// Statistics: all-time totals, the streak, the last 7 days and best times.
-class StatsScreen extends ConsumerWidget {
+/// Statistics: all-time totals, the streak, the last 7 days, the collection,
+/// how the player plays and best times.
+class StatsScreen extends ConsumerStatefulWidget {
   const StatsScreen({super.key, this.clock = DateTime.now});
 
   /// For tests: "today" for the 7-day chart labels.
   final DateTime Function() clock;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<StatsScreen> createState() => _StatsScreenState();
+}
+
+class _StatsScreenState extends ConsumerState<StatsScreen> {
+  /// The numbers were read ahead (Home does): the cards come in with the page.
+  /// Only numbers that arrive later fade up on their own.
+  late final bool _late = ref.read(statsProvider).value == null;
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final stats = ref.watch(statsProvider).value;
     final catalogue = ref.watch(catalogueProvider).value;
@@ -44,6 +55,7 @@ class StatsScreen extends ConsumerWidget {
       final first = catalogue?.chapterLayouts.firstOrNull;
       body = JwMomentPage(
         child: JwFadeUp(
+          enabled: _late,
           child: JwMoment(
             title: l.statsEmptyTitle,
             body: l.statsEmptyBody,
@@ -61,7 +73,9 @@ class StatsScreen extends ConsumerWidget {
         children: [
           JwSectionTitle(l.statsAllTime, top: 16),
           JwFadeUp(
+            enabled: _late,
             child: JwMetrics(
+              twoLines: true,
               items: [
                 (value: n(stats.gamesPlayed), label: l.statsGamesPlayed, child: null),
                 (value: n(stats.boardsCleared), label: l.statsBoardsCleared, child: null),
@@ -69,9 +83,22 @@ class StatsScreen extends ConsumerWidget {
               ],
             ),
           ),
+          const SizedBox(height: 10),
+          JwFadeUp(
+            enabled: _late,
+            child: JwMetrics(
+              twoLines: true,
+              items: [
+                (value: formatClock(stats.timePlayedMs), label: l.statsTimePlayed, child: null),
+                (value: '${n(stats.winRate)}%', label: l.statsWinRate, child: null),
+                (value: n(stats.starsEarned), label: l.statsStarsEarned, child: null),
+              ],
+            ),
+          ),
           if (daily != null) ...[
             const SizedBox(height: 14),
             JwFadeUp(
+              enabled: _late,
               index: 1,
               child: StreakWeek(
                 daily: daily,
@@ -87,9 +114,12 @@ class StatsScreen extends ConsumerWidget {
             ),
           ),
           JwFadeUp(
+            enabled: _late,
             index: 2,
-            child: _WeekChart(days: stats.last7Days, today: clock()),
+            child: _WeekChart(days: stats.last7Days, today: widget.clock()),
           ),
+          if (catalogue != null && progress != null) ..._collection(context, catalogue, progress),
+          ..._records(context, stats, n),
           if (catalogue != null && progress != null) ..._bestTimes(context, catalogue, progress),
         ],
       );
@@ -106,6 +136,57 @@ class StatsScreen extends ConsumerWidget {
     );
   }
 
+  List<Widget> _collection(BuildContext context, Catalogue catalogue, Map<String, LayoutProgress> progress) {
+    final l = AppLocalizations.of(context);
+    return [
+      JwSectionTitle(l.clearedCollection),
+      JwFadeUp(
+        enabled: _late,
+        index: 3,
+        child: JwListGroup(
+          children: [
+            for (final c in catalogue.chapters)
+              () {
+                final a = Unlocks.chapter(catalogue, c.id, progress);
+                final name = LayoutLabels.chapterName(l, c);
+                return JwListRow(
+                  key: ValueKey('stats-chapter-${c.id}'),
+                  title: name,
+                  value: '${a.cleared} / ${a.total}',
+                  semanticLabel: '$name, ${l.homeLayoutsCleared(a.cleared, a.total)}',
+                  below: ExcludeSemantics(child: JwProgressTrack(value: a.cleared / a.total)),
+                );
+              }(),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _records(BuildContext context, PlayerStats stats, String Function(int) n) {
+    final l = AppLocalizations.of(context);
+    final average = stats.averageClearMs;
+    return [
+      JwSectionTitle(l.statsDetails),
+      JwFadeUp(
+        enabled: _late,
+        index: 4,
+        child: JwListGroup(
+          children: [
+            if (average != null)
+              JwListRow(icon: JwIcons.clock, title: l.statsAverageClear, value: formatClock(average)),
+            JwListRow(icon: JwIcons.pairs, title: l.statsMatchesInARow, value: n(stats.longestMatchStreak)),
+            JwListRow(icon: JwIcons.sparkle, title: l.statsNoHelp, value: n(stats.noHelpClears)),
+            JwListRow(icon: JwIcons.cal, title: l.statsDailiesCleared, value: n(stats.dailiesCleared)),
+            JwListRow(icon: JwIcons.hint, title: l.statsHintsUsed, value: n(stats.hintsUsed)),
+            JwListRow(icon: JwIcons.undo, title: l.statsUndosUsed, value: n(stats.undos)),
+            JwListRow(icon: JwIcons.shuffle, title: l.statsShufflesUsed, value: n(stats.shufflesUsed)),
+          ],
+        ),
+      ),
+    ];
+  }
+
   List<Widget> _bestTimes(BuildContext context, Catalogue catalogue, Map<String, LayoutProgress> progress) {
     final l = AppLocalizations.of(context);
     final rows = [
@@ -117,7 +198,8 @@ class StatsScreen extends ConsumerWidget {
     return [
       JwSectionTitle(l.statsBestTimes),
       JwFadeUp(
-        index: 3,
+        enabled: _late,
+        index: 5,
         child: JwListGroup(
           children: [
             for (final r in rows)

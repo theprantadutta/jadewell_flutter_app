@@ -189,6 +189,13 @@ class PlusTrialController extends Notifier<PlusTrial> {
     return PlusTrialStartResult.started;
   }
 
+  /// The app is in front again: look at the clock. [_endTimer] stands still
+  /// while the phone sleeps, so on its own it could end the trial hours late.
+  void onResume() {
+    _scheduleEnd(state);
+    ref.read(plusTrialTickProvider.notifier).bump();
+  }
+
   /// Push an unconfirmed start, or pull the account's trial (another device, a
   /// reinstall, a sign-in). Needs an online backend session; quietly does
   /// nothing otherwise (retried on the next session change).
@@ -248,7 +255,7 @@ class PlusTrialController extends Notifier<PlusTrial> {
   }
 }
 
-/// Bumped when a running trial ends, so time-based providers re-evaluate.
+/// Bumped when a running trial ends and on every resume, so time-based providers re-evaluate.
 final plusTrialTickProvider = NotifierProvider<_Tick, int>(_Tick.new);
 
 class _Tick extends Notifier<int> {

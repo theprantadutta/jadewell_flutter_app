@@ -98,8 +98,11 @@ class RecordingAnalytics implements AnalyticsService {
 }
 
 class InstantAdService implements AdService {
-  InstantAdService({this.reward = true, this.plus = false});
+  InstantAdService({this.reward = true, this.plus = false, this.failure = RewardResult.unavailable});
   final bool reward;
+
+  /// What a request answers while [reward] is false.
+  final RewardResult failure;
   final shown = <RewardedPlacement>[];
   @override
   bool get adsRemoved => plus;
@@ -114,19 +117,23 @@ class InstantAdService implements AdService {
   @override
   bool get privacyOptionsRequired => false;
   @override
-  Future<void> showPrivacyOptions() async {}
+  Future<bool> showPrivacyOptions() async => true;
   @override
   void onBoardStarted() {}
   @override
   bool isRewardedReady(RewardedPlacement placement) => true;
   @override
-  Future<bool> showRewarded(RewardedPlacement placement) async {
+  RewardResult? boardHelpLimit;
+
+  @override
+  Future<RewardResult> showRewarded(RewardedPlacement placement) async {
     shown.add(placement);
-    return reward;
+    return reward ? RewardResult.earned : failure;
   }
 
   @override
-  Future<bool> showRewardedInterstitial(RewardedInterstitialPlacement placement) async => reward;
+  Future<RewardResult> showRewardedInterstitial(RewardedInterstitialPlacement placement) async =>
+      reward ? RewardResult.earned : failure;
   @override
   Future<bool> onBoardCleared({required bool isDaily}) async => false;
 }

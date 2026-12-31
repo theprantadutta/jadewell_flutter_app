@@ -4,13 +4,14 @@ import 'package:jadewell_flutter_app/platform/analytics/analytics_service.dart';
 import 'package:jadewell_flutter_app/state/cross_promo_providers.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
 import 'package:jadewell_flutter_app/ui/screens/more_games/more_games_screen.dart';
+import 'package:jadewell_flutter_app/ui/screens/more_games/shooter_scene.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/golden_helpers.dart' show loadJwFonts;
 import '../meta_checks.dart';
 import '../settings/harness.dart';
 
-const _playGames = ['Snake Classic', 'Cosmo Strike', 'Sunstone', 'Pourfect', 'Screw Out', 'Gridwell'];
+const _playGames = ['Space Shooter Classic', 'Snake Classic', 'Sunstone', 'Pourfect', 'Screw Out', 'Gridwell'];
 const _appStoreGames = [..._playGames, 'Featherwell'];
 
 void main() {
@@ -101,7 +102,8 @@ void main() {
     }
     expect(find.text('Featherwell'), findsNothing);
     expect(find.text('More games'), findsOneWidget);
-    expect(find.text('Get'), findsNWidgets(_playGames.length));
+    expect(find.text('Get'), findsNWidgets(_playGames.length - 1));
+    expect(find.text('Get it free'), findsOneWidget);
   });
 
   testWidgets('iOS shows only the App Store games', (tester) async {
@@ -116,7 +118,7 @@ void main() {
     final l = l10n(tester);
     for (final g in CrossPromo.games) {
       expect(moreGameDescription(l, g.id), isNotNull, reason: g.id);
-      expect(find.text(moreGameDescription(l, g.id)!), findsOneWidget, reason: g.id);
+      expect(find.textContaining(g.name), findsWidgets, reason: g.id);
     }
     for (final e in find.byType(Image).evaluate()) {
       final image = (e.widget as Image).image as AssetImage;
@@ -129,17 +131,17 @@ void main() {
     final events = moreGames();
     expect(events.first, {'stage': 'opened', 'source': 'settings'});
     final shown = [for (final p in events) if (p['stage'] == 'shown') p['game']];
-    expect(shown, ['snake_classic', 'cosmo_strike', 'sunstone', 'pourfect', 'screw_out', 'gridwell']);
+    expect(shown, ['cosmo_strike', 'snake_classic', 'sunstone', 'pourfect', 'screw_out', 'gridwell']);
     // A rebuild does not log them again.
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     expect(moreGames().where((p) => p['stage'] == 'shown'), hasLength(6));
   });
 
   testWidgets('tapping Get logs tapped and opens the Play listing', (tester) async {
     await pump(tester);
     await tester.tap(find.descendant(of: find.byKey(const ValueKey('more-games-sunstone')), matching: find.text('Get')));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     expect(launched, [
       Uri.parse(
         'https://play.google.com/store/apps/details?id=com.pranta.sunstone&referrer=utm_source%3Djadewell%26utm_medium%3Dmore_games',
@@ -151,7 +153,7 @@ void main() {
   testWidgets('tapping the card on iOS opens the App Store listing', (tester) async {
     await pump(tester, platform: TargetPlatform.iOS);
     await tester.tap(find.text('Featherwell'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     expect(launched, [Uri.parse('https://apps.apple.com/app/id6844372274?ct=jadewell_more_games&mt=8')]);
     expect(moreGames().last, {'stage': 'tapped', 'game': 'featherwell'});
   });
@@ -166,8 +168,29 @@ void main() {
     expect(events[events.length - 2], {'stage': 'tapped', 'game': 'gridwell'});
     expect(events.last, {'stage': 'open_failed', 'game': 'gridwell'});
     expect(find.text("Couldn't open the store."), findsOneWidget);
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('the featured game: its picture and its big button open its listing', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Get it free'));
+    await tester.tap(find.byType(ShooterScene));
+    await tester.pump(const Duration(seconds: 1));
+    expect(launched.map((u) => u.queryParameters['id']), ['com.pranta.cosmostrike', 'com.pranta.cosmostrike']);
+    expect(moreGames().last, {'stage': 'tapped', 'game': 'cosmo_strike'});
+  });
+
+  testWidgets('everything is in view without scrolling on phones and tablets', (tester) async {
+    for (final size in const [Size(360, 720), Size(360, 804), Size(390, 844), Size(510, 850)]) {
+      for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+        await pump(tester, platform: platform, size: size);
+        await tester.pump(const Duration(seconds: 1));
+        final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+        expect(position.maxScrollExtent, 0, reason: '$size ${platform.name}');
+        await resetApp(tester);
+      }
+    }
   });
 
   testWidgets('web / desktop: an empty list, nothing to open', (tester) async {
@@ -181,8 +204,8 @@ void main() {
     addTearDown(() => harnessLocale = null);
     await pump(tester);
     final icon = tester.getCenter(find.byType(Image).first);
-    final get = tester.getCenter(find.text('تنزيل').first);
-    expect(icon.dx, greaterThan(get.dx));
+    final name = tester.getCenter(find.text('Space Shooter Classic'));
+    expect(icon.dx, greaterThan(name.dx));
   });
 
   group('layout', () {
@@ -192,6 +215,9 @@ void main() {
       for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
         testWidgets('more games · ${platform.name} · ${c.tag}: no overflow', (tester) async {
           applyCase(tester, c);
+          // The live picture never settles.
+          tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+          addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
           for (final b in c.brightness == null ? Brightness.values : [c.brightness!]) {
             await pump(tester, platform: platform, size: c.size, brightness: b);
             await expectNoOverflow(tester);
@@ -202,8 +228,9 @@ void main() {
     }
     for (final b in Brightness.values) {
       testWidgets('more games shots ${b.name}', skip: !shotsEnabled, (tester) async {
-        await pump(tester, platform: TargetPlatform.iOS, brightness: b, size: const Size(390, 1000));
-        await maybeShot(tester, 'more_games_${b.name}');
+        await pump(tester, platform: TargetPlatform.iOS, brightness: b, size: const Size(390, 844));
+        await tester.pump(const Duration(seconds: 1));
+        await maybeShot(tester, 'more_games_${b.name}', settle: false);
       });
     }
   });

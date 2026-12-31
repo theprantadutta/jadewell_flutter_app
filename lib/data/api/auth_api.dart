@@ -29,6 +29,18 @@ class BackendUser {
             : DateTime.tryParse(j['username_change_available_at'] as String),
       );
 
+  /// For the on-device copy (without the email address).
+  Map<String, dynamic> toCacheJson() => {
+        'id': id,
+        'username': username,
+        'display_name': displayName,
+        'friend_code': friendCode,
+        'avatar_color': avatarColor,
+        'auth_provider': authProvider,
+        'is_anonymous': isAnonymous,
+        'username_change_available_at': usernameChangeAvailableAt?.toIso8601String(),
+      };
+
   final String id;
   final String username;
   final String displayName;

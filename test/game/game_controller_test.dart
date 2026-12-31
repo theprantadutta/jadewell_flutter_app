@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jadewell_flutter_app/data/models/catalogue.dart';
 import 'package:jadewell_flutter_app/data/models/progress.dart';
 import 'package:jadewell_flutter_app/data/repositories/memory_repositories.dart';
+import 'package:jadewell_flutter_app/data/repositories/repositories.dart' show kDailySaveKey;
 import 'package:jadewell_flutter_app/engine/engine.dart';
 import 'package:jadewell_flutter_app/platform/ads/ad_service.dart';
 import 'package:jadewell_flutter_app/platform/analytics/analytics_service.dart';
@@ -55,6 +56,9 @@ class RecordingCrash implements CrashReporter {
 
 class TestAds implements AdService {
   bool reward = true;
+
+  /// What a request answers while [reward] is false.
+  RewardResult failure = RewardResult.unavailable;
   int rewardedCalls = 0;
   final List<RewardedPlacement> placements = [];
   int clearedCalls = 0;
@@ -74,21 +78,25 @@ class TestAds implements AdService {
   @override
   bool get privacyOptionsRequired => false;
   @override
-  Future<void> showPrivacyOptions() async {}
+  Future<bool> showPrivacyOptions() async => true;
   @override
   void onBoardStarted() {}
   @override
   bool isRewardedReady(RewardedPlacement placement) => true;
 
   @override
-  Future<bool> showRewarded(RewardedPlacement placement) async {
+  RewardResult? boardHelpLimit;
+
+  @override
+  Future<RewardResult> showRewarded(RewardedPlacement placement) async {
     rewardedCalls++;
     placements.add(placement);
-    return reward;
+    return reward ? RewardResult.earned : failure;
   }
 
   @override
-  Future<bool> showRewardedInterstitial(RewardedInterstitialPlacement placement) async => reward;
+  Future<RewardResult> showRewardedInterstitial(RewardedInterstitialPlacement placement) async =>
+      reward ? RewardResult.earned : failure;
 
   @override
   Future<bool> onBoardCleared({required bool isDaily}) async {
@@ -273,9 +281,93 @@ void main() {
       addTearDown(h.dispose);
       h.container.read(headStartBonusProvider.notifier).grant(kHeadStartHints);
       const launch = GameLaunch.layout('turtle');
-      await h.open(launch);
+      final c = await h.open(launch);
       expect(h.state(launch).freeHintsLeft, kFreeHintsPerBoard + kHeadStartHints);
+      playMove(c, h.state(launch));
       expect(h.container.read(headStartBonusProvider), 0);
+    });
+
+    test('a head-start bonus survives leaving an untouched board, a restart and an app restart', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final h = Harness(prefs: prefs);
+      h.container.read(headStartBonusProvider.notifier).grant(kHeadStartHints);
+      const launch = GameLaunch.layout('turtle');
+      final c = await h.open(launch);
+      await c.quit();
+      expect(h.container.read(headStartBonusProvider), kHeadStartHints, reason: 'no move was made');
+      h.dispose();
+
+      final next = Harness(prefs: prefs);
+      addTearDown(next.dispose);
+      final c2 = await next.open(launch);
+      expect(next.state(launch).freeHintsLeft, kFreeHintsPerBoard + kHeadStartHints);
+      playMove(c2, next.state(launch));
+      expect(next.container.read(headStartBonusProvider), 0);
+      await c2.restart();
+      expect(next.state(launch).freeHintsLeft, kFreeHintsPerBoard + kHeadStartHints);
+    });
+
+    test('the daily and the same layout in the collection keep separate saves', () async {
+      final h = Harness();
+      addTearDown(h.dispose);
+      const daily = GameLaunch.daily();
+      final c = await h.open(daily);
+      final id = h.state(daily).info!.id;
+      await h.repo.saveGame(id, stateJson: const {'mine': true}, elapsedMs: 5, fractionCleared: 0.5);
+      c.useHint(); // a move worth saving that doesn't clear the board
+      await c.quit();
+      expect((await h.repo.loadSavedGame(id))!.stateJson, {'mine': true});
+      expect(await h.repo.loadSavedGame(kDailySaveKey), isNotNull);
+    });
+  });
+
+  group('coming back to the app', () {
+    for (final open in const [true, false]) {
+      test('dialog open=$open: the board ${open ? 'plays on, so its buttons work' : 'waits on the pause card'}', () async {
+        final h = Harness();
+        addTearDown(h.dispose);
+        const launch = GameLaunch.layout('turtle');
+        final c = await h.open(launch);
+        c
+          ..dialogOpen = open
+          ..handleLifecycle(AppLifecycleState.paused);
+        expect(h.state(launch).pauseReason, PauseReason.background);
+        c.handleLifecycle(AppLifecycleState.resumed);
+        expect(h.state(launch).paused, !open);
+        expect(c.shuffleWithCredit(), open);
+      });
+    }
+
+    test('a board the player paused stays paused', () async {
+      final h = Harness();
+      addTearDown(h.dispose);
+      const launch = GameLaunch.layout('turtle');
+      final c = await h.open(launch);
+      c
+        ..pause()
+        ..dialogOpen = true
+        ..handleLifecycle(AppLifecycleState.paused)
+        ..handleLifecycle(AppLifecycleState.resumed);
+      expect(h.state(launch).pauseReason, PauseReason.user);
+    });
+  });
+
+  group('hint again', () {
+    test('without a move it shows the same pair and costs nothing; after a move or undo it is a new hint', () async {
+      final h = Harness();
+      addTearDown(h.dispose);
+      const launch = GameLaunch.layout('turtle');
+      final c = await h.open(launch);
+      c.useHint();
+      final first = h.state(launch).hint;
+      expect(c.useHint(), HintAvailability.free);
+      expect(h.state(launch).hint, first);
+      expect(h.state(launch).game!.hintsUsed, 1);
+      expect(h.state(launch).freeHintsLeft, kFreeHintsPerBoard - 1);
+      playMove(c, h.state(launch));
+      c.useHint();
+      expect(h.state(launch).game!.hintsUsed, 2);
     });
   });
 
@@ -289,20 +381,21 @@ void main() {
       for (var i = 0; i < kFreeHintsPerBoard; i++) {
         expect(c.useHint(), HintAvailability.free);
         expect(h.state(launch).hint, isNotNull);
+        playMove(c, h.state(launch)); // each hint points at a new pair
       }
       expect(h.state(launch).freeHintsLeft, 0);
       expect(c.useHint(), HintAvailability.needsReward);
       expect(h.ads.rewardedCalls, 0);
 
       h.ads.reward = false;
-      expect(await c.watchAdForHint(), isFalse);
+      expect(await c.watchAdForHint(), RewardResult.unavailable);
       expect(h.state(launch).game!.hintsUsed, 3);
 
       h.ads.reward = true;
       final events = <GameEvent>[];
       final sub = c.events.listen(events.add);
       addTearDown(sub.cancel);
-      expect(await c.watchAdForHint(), isTrue);
+      expect(await c.watchAdForHint(), RewardResult.earned);
       expect(events.whereType<HintShown>(), hasLength(1));
       expect(h.state(launch).game!.hintsUsed, 4);
       expect(h.ads.placements, [RewardedPlacement.hint, RewardedPlacement.hint]);
@@ -317,15 +410,17 @@ void main() {
       final c = await h.open(launch);
       for (var i = 0; i < kFreeHintsPerBoard; i++) {
         c.useHint();
+        playMove(c, h.state(launch));
       }
       expect(c.useHint(), HintAvailability.needsReward, reason: 'the free ones run out exactly as without Plus');
-      expect(await c.watchAdForHint(), isTrue);
+      expect(await c.watchAdForHint(), RewardResult.earned);
       expect(h.state(launch).game!.hintsUsed, kFreeHintsPerBoard + 1);
       expect(h.analytics.named(AnalyticsEvents.hintUsed).last['kind'], 'plus');
 
       // The ad service enforces the per-board cap: a refusal grants nothing.
       h.ads.reward = false;
-      expect(await c.watchAdForHint(), isFalse);
+      playMove(c, h.state(launch));
+      expect(await c.watchAdForHint(), RewardResult.unavailable);
       expect(h.state(launch).game!.hintsUsed, kFreeHintsPerBoard + 1);
     });
 
@@ -344,7 +439,7 @@ void main() {
       expect(h.state(launch).deadlocked, isTrue);
       expect(h.analytics.named(AnalyticsEvents.deadlockShown), hasLength(1));
       expect(c.useHint(), HintAvailability.noMoves);
-      expect(await c.watchAdForHint(), isFalse);
+      expect(await c.watchAdForHint(), RewardResult.unavailable);
       expect(h.ads.rewardedCalls, 0);
 
       expect(h.state(launch).shuffleAvailability, ShuffleAvailability.deadlockFree);
@@ -383,11 +478,11 @@ void main() {
       expect(c.shuffleWithCredit(), isFalse);
 
       h.ads.reward = false;
-      expect(await c.watchAdForShuffle(), isFalse);
+      expect(await c.watchAdForShuffle(), RewardResult.unavailable);
       expect(h.state(launch).game!.shufflesUsed, 2);
 
       h.ads.reward = true;
-      expect(await c.watchAdForShuffle(), isTrue);
+      expect(await c.watchAdForShuffle(), RewardResult.earned);
       final g = h.state(launch).game!;
       expect(g.shufflesUsed, 3);
       expect(g.rewardedShuffles, 1);
@@ -405,7 +500,7 @@ void main() {
         ..shuffleWithCredit()
         ..shuffleWithCredit();
       expect(h.state(launch).shuffleAvailability, ShuffleAvailability.needsReward);
-      expect(await c.watchAdForShuffle(), isTrue);
+      expect(await c.watchAdForShuffle(), RewardResult.earned);
       expect(h.state(launch).game!.rewardedShuffles, 1, reason: 'costs the third star exactly like a video shuffle');
       expect(h.analytics.named(AnalyticsEvents.shuffleUsed).last['kind'], 'plus');
     });
@@ -484,9 +579,8 @@ void main() {
       final r = h.repo.results.single;
       expect(r.dailyDate, isNull);
       expect(r.moveLog, isNull);
-      expect(r.hintsUsed, 3);
-      // 40 s > 1.5 × 10 s par and 3 hints ≤ 3 → 2 stars.
-      expect(r.stars, starsFor(timeMs: 40000, parMs: 10000, hintsUsed: 3, rewardedShuffles: 0));
+      expect(r.hintsUsed, 1, reason: 'the same pair again is not another hint');
+      expect(r.stars, starsFor(timeMs: 40000, parMs: 10000, hintsUsed: 1, rewardedShuffles: 0));
       expect(r.stars, 2);
     });
   });
@@ -606,7 +700,7 @@ void main() {
       addTearDown(h.dispose);
       expect(c.canOfferSecondChance, isTrue);
       final before = h.state(launch).game!;
-      expect(await c.watchSecondChance(), isTrue);
+      expect(await c.watchSecondChance(), RewardResult.earned);
       final after = h.state(launch).game!;
       expect(after.freeHintsLeft, before.freeHintsLeft + 1);
       expect(after.freeShufflesLeft, before.freeShufflesLeft + 1);
@@ -618,7 +712,7 @@ void main() {
       final (h, c) = await resumedWithSpentHints(reward: false);
       addTearDown(h.dispose);
       final before = h.state(launch).game!;
-      expect(await c.watchSecondChance(), isFalse);
+      expect(await c.watchSecondChance(), RewardResult.unavailable);
       expect(h.state(launch).game!.freeHintsLeft, before.freeHintsLeft);
     });
 
@@ -640,7 +734,7 @@ void main() {
       final (h, c) = await resumedWithSpentHints(plus: true);
       addTearDown(h.dispose);
       expect(c.canOfferSecondChance, isTrue);
-      expect(await c.watchSecondChance(), isTrue);
+      expect(await c.watchSecondChance(), RewardResult.earned);
       expect(h.analytics.named(AnalyticsEvents.secondChance).single['kind'], 'plus');
       c.markSecondChanceOffered();
       await Future<void>.delayed(Duration.zero);
@@ -718,6 +812,14 @@ void main() {
       await h.open(launch);
       expect(h.state(launch).coach, isNull);
       expect(h.analytics.named(AnalyticsEvents.layoutStart).single['lifetime_clears'], 1);
+    });
+
+    test('no coach right after a finished tutorial', () async {
+      final h = Harness();
+      addTearDown(h.dispose);
+      h.container.read(tutorialFinishedProvider.notifier).finish();
+      await h.open(launch);
+      expect(h.state(launch).coach, isNull);
     });
 
     test('no coach on a regular board', () async {

@@ -66,23 +66,56 @@ Stream<T> recomputeOn<T>(
 
 /// Emits once at every midnight of the clock's day (UTC when [utc], else
 /// local time), so day-based read models roll over without a DB change.
+///
+/// Timers stand still while the phone is in deep sleep, so one long wait for
+/// midnight could end hours late: it looks at the clock every [_dayCheck] and
+/// whenever the app comes back ([recheckDay]).
 Stream<void> midnightTicks(DateTime Function() clock, {required bool utc}) {
+  DateTime today() {
+    final now = utc ? clock().toUtc() : clock().toLocal();
+    return DateTime.utc(now.year, now.month, now.day);
+  }
+
   Timer? timer;
+  StreamSubscription<void>? resumed;
+  late DateTime day;
   late final StreamController<void> out;
+
+  void check() {
+    final now = today();
+    if (now == day) return;
+    day = now;
+    out.add(null);
+  }
 
   void schedule() {
     final now = utc ? clock().toUtc() : clock().toLocal();
     final next = utc ? DateTime.utc(now.year, now.month, now.day + 1) : DateTime(now.year, now.month, now.day + 1);
     // +1 s so the tick lands safely inside the new day.
-    timer = Timer(next.difference(now) + const Duration(seconds: 1), () {
-      out.add(null);
+    final left = next.difference(now) + const Duration(seconds: 1);
+    timer = Timer(left < _dayCheck ? left : _dayCheck, () {
+      check();
       schedule();
     });
   }
 
   out = StreamController<void>(
-    onListen: schedule,
-    onCancel: () => timer?.cancel(),
+    onListen: () {
+      day = today();
+      resumed = _recheck.stream.listen((_) => check());
+      schedule();
+    },
+    onCancel: () {
+      timer?.cancel();
+      return resumed?.cancel();
+    },
   );
   return out.stream;
 }
+
+const _dayCheck = Duration(minutes: 1);
+final _recheck = StreamController<void>.broadcast(sync: true);
+
+/// Call when the app returns to the foreground: a day that changed while it
+/// was away shows at once.
+void recheckDay() => _recheck.add(null);

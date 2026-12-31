@@ -23,6 +23,7 @@ import 'package:material_ui/material_ui.dart';
 import '../ui/golden_helpers.dart' show loadJwFonts;
 import 'home/screen_harness.dart';
 import 'meta_checks.dart' show maybeShot;
+import 'onboarding/tutorial_helpers.dart' show matchPair, settle;
 
 final bool _enabled = Platform.environment.containsKey('JW_SHOTS');
 
@@ -101,11 +102,14 @@ void main() {
         screens: {'/how': (_) => const OnboardingScreen()},
         overrides: [onboardingFacesProvider.overrideWith((ref) async => faces)],
       );
-      await tester.pumpAndSettle();
-      for (var i = 1; i <= 3; i++) {
-        await _shot(tester, 'lesson_${i}_$theme');
+      await settle(tester);
+      for (final (i, matches) in [1, 3, 2, 0].indexed) {
+        await maybeShot(tester, 'lesson_${i + 1}_$theme', depth: 2, settle: false);
+        for (var m = 0; m < matches; m++) {
+          await matchPair(tester);
+        }
         if (i < 3) await tester.tap(find.byKey(const ValueKey('onboarding-next')));
-        await tester.pumpAndSettle();
+        await settle(tester);
       }
     });
   }

@@ -48,23 +48,16 @@ String lockedChapterCaption(AppLocalizations l, ChapterInfo ch) => switch (ch.un
 
 /// A layout on a floating panel: its shape, name, size and how the player
 /// stands on it (best time and stars, a board under way, new, or locked).
-/// [compact] is Home's smaller card.
 ///
 /// Tapping opens the board, or the unlock offer when it is locked.
 class LayoutCard extends ConsumerWidget {
-  LayoutCard({
-    required this.info,
-    required this.progress,
-    required this.access,
-    required this.lockLabel,
-    this.compact = false,
-  }) : super(key: ValueKey('layout-card-${info.id}'));
+  LayoutCard({required this.info, required this.progress, required this.access, required this.lockLabel})
+    : super(key: ValueKey('layout-card-${info.id}'));
 
   final LayoutInfo info;
   final LayoutProgress? progress;
   final LayoutAccess access;
   final String lockLabel;
-  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -73,8 +66,8 @@ class LayoutCard extends ConsumerWidget {
     final name = LayoutLabels.layoutName(l, info);
     final (state, stateLabel) = _state(jw, l);
     final mini = SizedBox(
-      width: compact ? 51 : 76,
-      height: compact ? 51 : 80,
+      width: 76,
+      height: 80,
       child: JwSilhouette(tiles: LayoutLabels.tiles(info), locked: access.locked),
     );
     final card = ClayPressable(
@@ -85,27 +78,26 @@ class LayoutCard extends ConsumerWidget {
           ? () => showUnlockLayoutSheet(context, ref, info)
           : () => context.push(AppRoutes.game(info.id)),
       semanticLabel: [name, LayoutLabels.meta(l, info), if (stateLabel.isNotEmpty) stateLabel].join(', '),
-      padding: EdgeInsets.fromLTRB(12, compact ? 20 : 22, 12, compact ? 19 : 20),
+      padding: EdgeInsets.fromLTRB(12, 22, 12, 20),
       child: Column(
         // Cards in a row share the tallest one's height; keep each one's
         // content centred in it.
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           mini,
-          SizedBox(height: compact ? 12 : 10),
+          SizedBox(height: 10),
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(name, maxLines: 1, style: compact ? jw.text.title.copyWith(fontSize: 18) : jw.text.h2),
+            child: Text(name, maxLines: 1, style: jw.text.h2),
           ),
           const SizedBox(height: 2),
-          if (!compact || state == null)
-            Text(
-              l.homeTilesCount(info.tileCount),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: jw.text.callout.copyWith(color: jw.textMuted),
-            ),
-          if (state != null) ...[if (!compact) const SizedBox(height: 7), state],
+          Text(
+            l.homeTilesCount(info.tileCount),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: jw.text.callout.copyWith(color: jw.textMuted),
+          ),
+          if (state != null) ...[const SizedBox(height: 7), state],
         ],
       ),
     );
@@ -129,6 +121,8 @@ class LayoutCard extends ConsumerWidget {
                 lockLabel,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
+                // The lock sits next to the words when they wrap.
+                textWidthBasis: TextWidthBasis.longestLine,
                 textAlign: TextAlign.center,
                 style: line.copyWith(color: jw.textMuted, height: 1.2),
               ),
@@ -160,8 +154,6 @@ class LayoutCard extends ConsumerWidget {
     if (p != null && p.cleared) {
       final best = p.bestTimeMs == null ? '' : formatClock(p.bestTimeMs!);
       final stars = '${l.homeBest} $best, ${l.homeStarsSemantics(p.bestStars)}';
-      // Home's cards stay as short as the others; the collection has the times.
-      if (compact) return (StarRow(earned: p.bestStars), stars);
       return (
         Column(
           children: [
@@ -173,7 +165,7 @@ class LayoutCard extends ConsumerWidget {
         stars,
       );
     }
-    if (access.isNew && !compact) return (Text(l.homeNew, style: jw.text.body.copyWith(color: jw.accent)), l.homeNew);
+    if (access.isNew) return (Text(l.homeNew, style: jw.text.body.copyWith(color: jw.accent)), l.homeNew);
     return (null, access.isNew ? l.homeNew : '');
   }
 }

@@ -10,6 +10,7 @@ import '../../../data/api/api_result.dart';
 import '../../../data/api/auth_api.dart';
 import '../../../platform/analytics/analytics_service.dart';
 import '../../../platform/auth/auth_service.dart';
+import '../../../platform/crash/crash_reporter.dart';
 import '../../../state/app_providers.dart';
 import '../../../state/platform_providers.dart';
 import '../../../state/session_controller.dart';
@@ -70,6 +71,14 @@ String? authErrorMessage(AppLocalizations l, AuthErrorKind kind) => switch (kind
   AuthErrorKind.unknown => l.authErrorUnknown,
 };
 
+/// The kind of anything an account action can throw; whatever isn't an
+/// [AuthException] is a bug or a plugin error, and is reported.
+AuthErrorKind authErrorKind(CrashReporter crash, Object e, StackTrace st) {
+  if (e is AuthException) return e.kind;
+  crash.recordNonFatal(e, st, reason: 'account_action');
+  return AuthErrorKind.unknown;
+}
+
 /// Human label for a Firebase provider id.
 String providerLabel(AppLocalizations l, String provider) => switch (provider) {
   'google.com' => l.accountProviderGoogle,
@@ -91,6 +100,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   AccountMethod? _busy;
   bool _signingOut = false;
   bool _deleting = false;
+  bool _retrying = false;
 
   /// Shown until the session's profile catches up after a rename.
   String? _nameOverride;
@@ -115,14 +125,15 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       title: l.accountTitle,
       onHaptic: haptic,
       child: ListView(
-        padding: EdgeInsets.fromLTRB(22, 20, 22, 28 + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(JwPage.listSide(context), 20, JwPage.listSide(context), 28 + MediaQuery.paddingOf(context).bottom),
         children: [
           _ProfileCard(
             user: user,
             displayName: _nameOverride ?? user?.displayName,
             loading: sessionAsync.isLoading && session == null,
-            onRetry: () => ref.read(sessionProvider.notifier).ensureBackendSession(force: true),
-            offline: session != null && user == null && session.lastFailure != null,
+            onRetry: _retry,
+            retrying: _retrying,
+            offline: user == null && (sessionAsync.hasError || session?.lastFailure != null),
             onHaptic: haptic,
             // Without the sign-in rows a tablet has room for a bigger flower.
             large: !isGuest && JwTabletScale.isTablet(context),
@@ -234,10 +245,35 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
 
   // ---- actions ----
 
+  bool get _online => ref.read(sessionProvider).value?.isOnline ?? false;
+
+  Future<void> _retry() async {
+    if (_retrying) return;
+    setState(() => _retrying = true);
+    await ref.read(sessionProvider.notifier).ensureBackendSession(force: true);
+    if (!mounted) return;
+    setState(() => _retrying = false);
+    if (_online) return;
+    final l = AppLocalizations.of(context);
+    final s = ref.read(sessionProvider);
+    final offline = switch (s.value?.lastFailure) {
+      ApiFailure.offlineOrTransport || ApiFailure.timeout => true,
+      null => s.error is AuthException && (s.error! as AuthException).kind == AuthErrorKind.network,
+      _ => false,
+    };
+    showJwToast(context, offline ? l.commonOffline : l.authErrorUnknown, icon: JwIcons.info);
+  }
+
+  /// Signed in with Firebase; says so only once the profile is there too.
+  void _signedIn(AppLocalizations l) => _online
+      ? showJwToast(context, l.accountSignedInToast)
+      : showJwToast(context, l.accountOffline, icon: JwIcons.info);
+
   Future<void> _link(AccountMethod method) async {
     final l = AppLocalizations.of(context);
     final session = ref.read(sessionProvider.notifier);
     final analytics = ref.read(analyticsProvider);
+    final crash = ref.read(crashReporterProvider);
     setState(() => _busy = method);
     try {
       await switch (method) {
@@ -246,15 +282,16 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         AccountMethod.email => throw StateError('email links via the sheet'),
       };
       _linked(method);
-    } on AuthException catch (e) {
-      logAccountLinkFailed(analytics, method.name, e.kind, flow: 'link');
+    } on Object catch (e, st) {
+      final kind = authErrorKind(crash, e, st);
+      logAccountLinkFailed(analytics, method.name, kind, flow: 'link');
       if (!mounted) return;
-      if (e.kind == AuthErrorKind.credentialInUse) {
+      if (kind == AuthErrorKind.credentialInUse) {
         setState(() => _busy = null);
         await _offerSignIn(method);
         return;
       }
-      final message = authErrorMessage(l, e.kind);
+      final message = authErrorMessage(l, kind);
       if (message != null) showJwToast(context, message, icon: JwIcons.info);
     } finally {
       if (mounted && _busy == method) setState(() => _busy = null);
@@ -281,6 +318,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     if (!ok || !mounted) return;
     final session = ref.read(sessionProvider.notifier);
     final analytics = ref.read(analyticsProvider);
+    final crash = ref.read(crashReporterProvider);
     setState(() => _busy = method);
     try {
       await switch (method) {
@@ -288,10 +326,11 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         AccountMethod.apple => session.signInWithApple(),
         AccountMethod.email => throw StateError('email signs in via the sheet'),
       };
-      if (mounted) showJwToast(context, l.accountSignedInToast);
-    } on AuthException catch (e) {
-      logAccountLinkFailed(analytics, method.name, e.kind, flow: 'sign_in');
-      final message = authErrorMessage(l, e.kind);
+      if (mounted) _signedIn(l);
+    } on Object catch (e, st) {
+      final kind = authErrorKind(crash, e, st);
+      logAccountLinkFailed(analytics, method.name, kind, flow: 'sign_in');
+      final message = authErrorMessage(l, kind);
       if (mounted && message != null) showJwToast(context, message, icon: JwIcons.info);
     } finally {
       if (mounted) setState(() => _busy = null);
@@ -306,7 +345,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       case EmailSheetOutcome.linked:
         _linked(AccountMethod.email);
       case EmailSheetOutcome.signedIn:
-        showJwToast(context, l.accountSignedInToast);
+        _signedIn(l);
     }
   }
 
@@ -323,11 +362,13 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     if (!ok || !mounted) return;
     setState(() => _signingOut = true);
     final analytics = ref.read(analyticsProvider);
+    final crash = ref.read(crashReporterProvider);
     try {
       await ref.read(sessionProvider.notifier).signOut();
       unawaited(analytics.log(AnalyticsEvents.signOut));
-    } on AuthException catch (e) {
-      final message = authErrorMessage(l, e.kind);
+      if (mounted && !_online) showJwToast(context, l.accountOffline, icon: JwIcons.info);
+    } on Object catch (e, st) {
+      final message = authErrorMessage(l, authErrorKind(crash, e, st));
       if (mounted && message != null) showJwToast(context, message, icon: JwIcons.info);
     } finally {
       if (mounted) setState(() => _signingOut = false);
@@ -416,6 +457,7 @@ class _ProfileCard extends StatelessWidget {
     required this.loading,
     required this.offline,
     required this.onRetry,
+    required this.retrying,
     this.onHaptic,
     this.large = false,
   });
@@ -426,6 +468,7 @@ class _ProfileCard extends StatelessWidget {
   final bool loading;
   final bool offline;
   final VoidCallback onRetry;
+  final bool retrying;
   final VoidCallback? onHaptic;
 
   @override
@@ -459,6 +502,7 @@ class _ProfileCard extends StatelessWidget {
               label: l.commonRetry,
               icon: JwIcons.replay,
               small: true,
+              busy: retrying,
               onHaptic: onHaptic,
               onPressed: onRetry,
             ),
@@ -582,6 +626,7 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
 
   void _onUsernameChanged(String value) {
     _debounce?.cancel();
+    _checkSeq++; // a late answer about the old text says nothing about this one
     final v = value.trim();
     setState(() => _usernameError = null);
     if (v == widget.user.username) {
@@ -622,6 +667,19 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
     _UsernameState.invalid => l.accountUsernameRule,
   };
 
+  /// The backend's English 422 text, in the player's language.
+  String _validationText(AppLocalizations l, String? message, {required bool username}) {
+    if (!username) return l.accountNameRule;
+    final m = message ?? '';
+    if (m.contains('reserved')) return l.accountUsernameReserved;
+    final at = RegExp(r'(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC').firstMatch(m);
+    final until = at == null ? null : DateTime.tryParse('${at[1]}T${at[2]}:00Z');
+    return until == null ? l.accountUsernameRule : _lockedText(l, until);
+  }
+
+  String _lockedText(AppLocalizations l, DateTime until) =>
+      l.accountUsernameLocked(latinDigits(MaterialLocalizations.of(context).formatMediumDate(until.toLocal())));
+
   Future<void> _save() async {
     final l = AppLocalizations.of(context);
     final name = _name.text.trim();
@@ -661,7 +719,7 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
       _saving = false;
       final message = switch (r.failure!) {
         ApiFailure.validation when r.statusCode == 409 => l.accountUsernameTaken,
-        ApiFailure.validation => r.message ?? l.accountNameRule,
+        ApiFailure.validation => _validationText(l, r.message, username: usernameChanged),
         ApiFailure.offlineOrTransport || ApiFailure.timeout => l.commonOffline,
         _ => l.authErrorUnknown,
       };
@@ -722,12 +780,7 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
               enabled: false,
             ),
             const SizedBox(height: 6),
-            Text(
-              l.accountUsernameLocked(
-                latinDigits(MaterialLocalizations.of(context).formatMediumDate(locked.toLocal())),
-              ),
-              style: hint,
-            ),
+            Text(_lockedText(l, locked), style: hint),
           ] else ...[
             JwTextField(
               controller: _username,

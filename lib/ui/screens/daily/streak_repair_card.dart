@@ -12,6 +12,7 @@ import '../../../state/entitlement_providers.dart' show entitlementProvider;
 import '../../../state/platform_providers.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../theme/jw_theme.dart';
+import '../../widgets/reward_toast.dart';
 import '../../widgets/widgets.dart';
 
 /// Non-null while yesterday's missed daily can be bridged with a rewarded ad.
@@ -55,53 +56,50 @@ class _StreakRepairCardState extends ConsumerState<StreakRepairCard> {
     if (_busy) return;
     setState(() => _busy = true);
     final l = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.maybeOf(context);
     var repaired = false;
+    // Read before the video: leaving the screen must not lose the repair.
     final analytics = ref.read(analyticsProvider);
-    final plus = ref.read(adServiceProvider).plus;
+    final ads = ref.read(adServiceProvider);
+    final crash = ref.read(crashReporterProvider);
+    final haptics = ref.read(hapticsProvider);
+    final repository = ref.read(dailyRepositoryProvider.future);
+    final plus = ads.plus;
+    var result = RewardResult.unavailable;
     try {
-      var rewarded = false;
       try {
-        rewarded = await ref.read(adServiceProvider).showRewarded(RewardedPlacement.streakRepair);
+        result = await ads.showRewarded(RewardedPlacement.streakRepair);
       } catch (e, st) {
-        ref.read(crashReporterProvider).recordNonFatal(e, st, reason: 'ad_streak_repair_throw');
+        crash.recordNonFatal(e, st, reason: 'ad_streak_repair_throw');
       }
       unawaited(
         analytics.log(AnalyticsEvents.rewardOffer, {
           'kind': 'streak_repair',
-          'result': rewarded ? (plus ? 'plus' : 'accepted') : 'unavailable',
+          'result': result.granted ? (plus ? 'plus' : 'accepted') : 'unavailable',
         }),
       );
-      if (rewarded) {
-        final repo = await ref.read(dailyRepositoryProvider.future);
+      if (result.granted) {
+        final repo = await repository;
         repaired = await repo.repairStreak();
         if (repaired) {
           unawaited(analytics.log(AnalyticsEvents.streakRepaired, {'restored_streak': offer.restoredStreak}));
-          ref.read(hapticsProvider).success();
+          haptics.success();
         }
       }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-    messenger
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: JwToast(
-                message: repaired ? l.dailyRepairDone(offer.restoredStreak) : l.dailyRepairFailed,
-                icon: repaired ? JwIcons.flame : JwIcons.info,
-              ),
-            ),
-          ),
-          backgroundColor: JwBase.transparent,
-          elevation: 0,
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(milliseconds: 2400),
-        ),
+    if (!mounted) return;
+    if (repaired) {
+      showJwToast(context, l.dailyRepairDone(offer.restoredStreak), icon: JwIcons.flame);
+    } else {
+      // Paid out but nothing left to mend (the day rolled over meanwhile).
+      showRewardToast(
+        context,
+        result.granted ? RewardResult.notApplied : result,
+        closedEarly: l.dailyRepairFailed,
+        notApplied: l.dailyRepairFailed,
       );
+    }
   }
 
   @override

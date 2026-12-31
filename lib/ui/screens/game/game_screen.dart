@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/models/settings.dart';
 import '../../../engine/engine.dart';
+import '../../../platform/ads/ad_service.dart' show RewardResult;
 import '../../../state/data_providers.dart';
 import '../../../state/entitlement_providers.dart' show plusPriceProvider;
 import '../../../state/game/game_controller.dart';
@@ -22,6 +23,7 @@ import '../../router.dart';
 import '../../theme/jw_theme.dart';
 import '../../theme/jw_tokens.dart';
 import '../../widgets/ad_tap_guard.dart';
+import '../../widgets/reward_toast.dart';
 import '../../widgets/widgets.dart';
 import '../cleared/cleared_screen.dart' show kClearedHandoffMs;
 import '../home/layout_labels.dart' show LayoutLabels;
@@ -50,8 +52,6 @@ class _GameScreenState extends ConsumerState<GameScreen> {
   bool _modalOpen = false;
   bool _leaving = false;
   bool _handoffReady = false;
-  GameToast? _toast;
-  Timer? _toastTimer;
   final List<Timer> _timers = [];
 
   NotifierProviderFamilyRef get _provider => gameControllerProvider(_launch);
@@ -62,6 +62,11 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     super.initState();
     _controller = ref.read(_provider.notifier);
     _sub = _controller.events.listen(_onEvent);
+    // Reopened while the last visit was still closing: the board it left
+    // paused is the one shown.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_modalOpen && _state.paused) _resume();
+    });
     unawaited(
       TileFaceSpec.load().then((faces) {
         if (mounted) setState(() => _faces = faces);
@@ -72,7 +77,6 @@ class _GameScreenState extends ConsumerState<GameScreen> {
   @override
   void dispose() {
     unawaited(_sub?.cancel());
-    _toastTimer?.cancel();
     for (final t in _timers) {
       t.cancel();
     }
@@ -95,10 +99,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     switch (e) {
       case Deadlock():
         // Let the match exit play before the sheet rises.
-        _after(const Duration(milliseconds: 650), () {
-          final s = _state;
-          if (s.deadlocked && !s.paused && !_modalOpen) unawaited(_showNoMoves(source: 'auto'));
-        });
+        _after(const Duration(milliseconds: 650), _offerWayOut);
       case Cleared():
         final reduce = JwReduceMotion.of(context);
         // Last pair exit (800 ms) → t0; hand over to the cleared screen a
@@ -113,6 +114,18 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     }
   }
 
+  /// "No moves" when the board is stuck and nothing else is on screen.
+  void _offerWayOut() {
+    final s = _state;
+    if (s.deadlocked && !s.paused && !_modalOpen && !_leaving) unawaited(_showNoMoves(source: 'auto'));
+  }
+
+  /// Resumes the board; the "No moves" sheet that a pause held back follows.
+  void _resume() {
+    _controller.resume();
+    if (_state.deadlocked) _after(const Duration(milliseconds: 300), _offerWayOut);
+  }
+
   void _maybeShowCleared() {
     final result = _state.result;
     if (!_handoffReady || result == null || _leaving) return;
@@ -120,22 +133,28 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     context.go(AppRoutes.cleared(result.layoutId));
   }
 
-  void _showToast(String message, {String icon = JwIcons.info}) {
-    _toastTimer?.cancel();
-    setState(() => _toast = (message: message, icon: icon));
-    _toastTimer = Timer(const Duration(milliseconds: 2400), () {
-      if (mounted) setState(() => _toast = null);
-    });
-  }
+  /// Raises toasts clear of the Hint / Undo / Shuffle buttons.
+  static const _toastLift = 108.0;
+
+  void _showToast(String message, {String icon = JwIcons.info}) =>
+      showJwToast(context, message, icon: icon, lift: _toastLift);
+
+  /// Why an offer gave nothing (limit, offline, no video, closed early).
+  void _explain(RewardResult result) => showRewardToast(
+    context,
+    result,
+    notApplied: AppLocalizations.of(context).gameShuffleFailed,
+    lift: _toastLift,
+  );
 
   // -------------------------------------------------------------- actions
 
   Future<T?> _modal<T>(Widget Function(BuildContext) builder, {bool dismissible = true}) async {
-    _modalOpen = true;
+    _modalOpen = _controller.dialogOpen = true;
     try {
       return await showJwModal<T>(context, builder: builder, dismissible: dismissible);
     } finally {
-      _modalOpen = false;
+      _modalOpen = _controller.dialogOpen = false;
     }
   }
 
@@ -152,14 +171,8 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         ..logRewardOffer('second_chance', 'shown');
       final l = AppLocalizations.of(context);
       final plus = _controller.plus;
-      // "Not now" and a failed ad both close the sheet with false.
-      var watched = false;
-      Future<bool> watch() {
-        watched = true;
-        return _controller.watchSecondChance();
-      }
-
-      final granted = await _modal<bool>(
+      final watch = _controller.watchSecondChance;
+      final result = await _modal<RewardResult>(
         (ctx) => plus
             // Plus: the same offer as a free perk, no countdown, no video.
             ? RewardOfferSheet(
@@ -178,9 +191,14 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       );
       _controller.logRewardOffer(
         'second_chance',
-        (granted ?? false) ? (plus ? 'plus' : 'accepted') : (watched ? 'unavailable' : 'declined'),
+        switch (result) {
+          null => 'declined',
+          RewardResult.earned => plus ? 'plus' : 'accepted',
+          _ => 'unavailable',
+        },
       );
-      if ((granted ?? false) && mounted) _showToast(l.gameSecondChanceGranted, icon: JwIcons.sparkle);
+      if (result == null || !mounted) return;
+      result.granted ? _showToast(l.gameSecondChanceGranted, icon: JwIcons.sparkle) : _explain(result);
     });
   }
 
@@ -210,7 +228,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       case PauseAction.quit:
         await _quit();
       case PauseAction.resume || null:
-        _controller.resume();
+        _resume();
     }
   }
 
@@ -222,12 +240,12 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       return;
     }
     _controller.pause();
-    final leave = await _modal<bool>((_) => const QuitDialog());
+    final leave = await _modal<bool>((_) => QuitDialog(daily: widget.daily));
     if (!mounted) return;
     if (leave ?? false) {
       await _quit();
     } else {
-      _controller.resume();
+      _resume();
     }
   }
 
@@ -249,6 +267,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         // No pair to point at: no hint_used; the sheet logs no_moves_choice.
         unawaited(_showNoMoves(source: 'hint'));
       case HintAvailability.needsReward:
+        if (_limitReached('hint')) return;
         final l = AppLocalizations.of(context);
         final plus = _controller.plus;
         unawaited(
@@ -281,6 +300,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
           _showToast(l.gameShuffleFailed, icon: JwIcons.shuffle);
         }
       case ShuffleAvailability.needsReward:
+        if (_limitReached('shuffle')) return;
         final plus = _controller.plus;
         await _offerReward(
           'shuffle',
@@ -295,25 +315,34 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     }
   }
 
+  /// True (and says so) when this board's or today's extra help is used up:
+  /// an offer that cannot be kept is not made.
+  bool _limitReached(String kind) {
+    final limit = _controller.helpLimit;
+    if (limit == null) return false;
+    _controller.logRewardOffer(kind, 'limit');
+    _explain(limit);
+    return true;
+  }
+
   /// The offer for a [kind] (`hint` / `shuffle`) reward: a video, or with
   /// Plus ([plusLabel] set) the same reward without one. The sheet closes
-  /// with true (rewarded), false (the ad failed or paid nothing; with Plus:
-  /// this board's cap is reached) or null (dismissed); each is logged as
-  /// `reward_offer` (`plus` when Plus granted it).
+  /// with the [RewardResult] or null (dismissed); each is logged as
+  /// `reward_offer` (`plus` when Plus granted it), and anything but a grant
+  /// is explained to the player.
   Future<void> _offerReward(
     String kind,
     String title,
     String body,
-    Future<bool> Function() watch, {
+    Future<RewardResult> Function() watch, {
     String icon = JwIcons.video,
     String? plusLabel,
   }) async {
-    final l = AppLocalizations.of(context);
     final plus = plusLabel != null;
     final canGetPlus = !plus && ref.read(plusPriceProvider) != null;
     var getPlus = false;
     _controller.logRewardOffer(kind, 'shown');
-    final granted = await _modal<bool>(
+    final result = await _modal<RewardResult>(
       (_) => RewardOfferSheet(
         title: title,
         body: body,
@@ -323,15 +352,13 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         onGetPlus: canGetPlus ? () => getPlus = true : null,
       ),
     );
-    _controller.logRewardOffer(kind, switch (granted) {
-      true => plus ? 'plus' : 'accepted',
-      false => 'unavailable',
+    _controller.logRewardOffer(kind, switch (result) {
       null => 'declined',
+      RewardResult.earned => plus ? 'plus' : 'accepted',
+      _ => 'unavailable',
     });
     if (!mounted) return;
-    if (granted == false) {
-      _showToast(plus ? l.gamePlusLimit : l.gameRewardUnavailable, icon: plus ? JwIcons.sparkle : JwIcons.video);
-    }
+    if (result != null) _explain(result);
     if (getPlus) await _openStore('reward_sheet');
   }
 
@@ -408,7 +435,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
                           onPause: () => unawaited(_showPause()),
                         ),
                         const SizedBox(height: 12),
-                        _CountersRow(provider: _provider, toast: _toast),
+                        _CountersRow(provider: _provider),
                         const SizedBox(height: 4),
                         Expanded(
                           child: phase == GamePhase.failed
@@ -438,7 +465,6 @@ class _GameScreenState extends ConsumerState<GameScreen> {
 typedef NotifierProviderFamilyRef = NotifierProvider<GameController, GameViewState>;
 
 /// A transient message in the counters row with its leading icon.
-typedef GameToast = ({String message, String icon});
 
 class _TopBar extends ConsumerWidget {
   const _TopBar({required this.provider, required this.controller, required this.onBack, required this.onPause});
@@ -515,10 +541,9 @@ class _TopBar extends ConsumerWidget {
 }
 
 class _CountersRow extends ConsumerWidget {
-  const _CountersRow({required this.provider, required this.toast});
+  const _CountersRow({required this.provider});
 
   final NotifierProviderFamilyRef provider;
-  final GameToast? toast;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -532,12 +557,6 @@ class _CountersRow extends ConsumerWidget {
     final Widget content;
     if (phase == GamePhase.loading || phase == GamePhase.failed) {
       content = const SizedBox(key: ValueKey('empty'), height: 38);
-    } else if (toast case final t?) {
-      content = Padding(
-        key: ValueKey('toast:${t.message}'),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: JwToast(message: t.message, icon: t.icon),
-      );
     } else if (hint != null) {
       content = Padding(
         key: const ValueKey('hint'),

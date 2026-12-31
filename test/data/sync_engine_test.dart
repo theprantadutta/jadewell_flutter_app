@@ -209,13 +209,22 @@ void main() {
     expect((await db.outboxDao.all()).single.attempts, 4);
   });
 
-  test('timeouts and transport errors also back off', () async {
-    transport.respond = (_) => ApiResult.failed(ApiFailure.offlineOrTransport);
-    await enqueue(SyncKind.gameResult);
-    final r = await engine().drainNow();
-    expect(r.retried, 1);
-    expect((await db.outboxDao.all()).single.attempts, 1);
-  });
+  for (final failure in [ApiFailure.offlineOrTransport, ApiFailure.timeout]) {
+    test('${failure.name}: never backs off, sent as soon as there is a connection', () async {
+      transport.respond = (_) => ApiResult.failed(failure);
+      await enqueue(SyncKind.gameResult);
+      final e = engine();
+      for (var i = 0; i < 10; i++) {
+        expect((await e.drainNow()).retried, 1);
+      }
+      final row = (await db.outboxDao.all()).single;
+      expect((row.attempts, row.nextAttemptAt.toUtc()), (0, now));
+
+      transport.respond = (_) => ok();
+      await e.drainNow(); // back online, same minute
+      expect(await db.outboxDao.all(), isEmpty);
+    });
+  }
 
   test('validation: a bad item in a batch is isolated and dropped, the rest sent', () async {
     await enqueue(SyncKind.gameResult, {'n': 1});

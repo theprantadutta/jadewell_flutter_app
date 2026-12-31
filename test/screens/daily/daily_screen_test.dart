@@ -59,6 +59,7 @@ void main() {
     WidgetTester tester,
     DailyStatus status, {
     List<DailyTopEntry> top = const [],
+    Future<List<DailyTopEntry>> Function()? loadTop,
     _FakeDailyRepository? repo,
     InstantAdService? ads,
     RecordingAnalytics? analytics,
@@ -66,6 +67,7 @@ void main() {
     Brightness brightness = Brightness.light,
     Catalogue? catalogue,
     SharedPreferences? prefs,
+    bool settle = true,
   }) async {
     if (prefs == null) SharedPreferences.setMockInitialValues({});
     final p = prefs ?? await SharedPreferences.getInstance();
@@ -78,14 +80,18 @@ void main() {
       overrides: [
         catalogueRepositoryProvider.overrideWithValue(FakeCatalogueRepository(catalogue ?? testCatalogue())),
         dailyProvider.overrideWith((ref) => Stream.value(status)),
-        dailyTopThreeProvider.overrideWith((ref) async => top),
+        dailyTopThreeProvider.overrideWith((ref) => loadTop?.call() ?? Future.value(top)),
         dailyRepositoryProvider.overrideWith((ref) async => repo ?? _FakeDailyRepository(null)),
         adServiceProvider.overrideWithValue(ads ?? InstantAdService()),
         analyticsProvider.overrideWithValue(analytics ?? RecordingAnalytics()),
         sharedPreferencesProvider.overrideWithValue(p),
       ],
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump(const Duration(seconds: 1));
+    }
   }
 
   testWidgets('not yet played: play button, streak and the empty top-3 row', (tester) async {
@@ -110,6 +116,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('route:/daily/play'), findsOneWidget);
   });
+
+  const plain = DailyStatus(date: '2026-11-15', layoutId: 'lotus', seed: 1);
+
+  testWidgets('top three still loading: never "Be the first today"', (tester) async {
+    final gate = Completer<List<DailyTopEntry>>();
+    await pumpDaily(tester, plain, loadTop: () => gate.future, settle: false);
+    expect(find.text('Be the first today'), findsNothing);
+    gate.complete(const []);
+    await tester.pumpAndSettle();
+    expect(find.text('Be the first today'), findsOneWidget);
+  });
+
+  for (final (offline, title) in [(true, "You're offline"), (false, 'Leaderboard')]) {
+    testWidgets('top three failed (offline: $offline): says so and offers a retry', (tester) async {
+      await pumpDaily(tester, plain, loadTop: () async => throw DailyTopThreeUnavailable(offline: offline));
+      expect(find.text('Be the first today'), findsNothing);
+      expect(find.text(title), findsOneWidget);
+      expect(find.byKey(const ValueKey('daily-top-retry')), findsOneWidget);
+    });
+  }
 
   testWidgets('cleared today: time, stars and the unranked replay', (tester) async {
     await pumpDaily(

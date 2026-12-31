@@ -8,7 +8,7 @@ import '../../../data/models/unlocks.dart';
 import '../../../state/platform_providers.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../router.dart';
-import '../../widgets/skeleton/jw_skeleton.dart';
+import '../../theme/jw_tokens.dart';
 import '../../widgets/widgets.dart';
 import 'layout_card_parts.dart';
 import 'layout_labels.dart';
@@ -35,33 +35,84 @@ class CollectionView extends ConsumerStatefulWidget {
 }
 
 class _CollectionViewState extends ConsumerState<CollectionView> {
-  final _scroll = ScrollController();
+  late final _pages = PageController(initialPage: _at(widget.chapterId));
 
-  /// Which way the last tab change went: 1 forward, -1 back, 0 none yet.
-  int _way = 0;
+  /// The page a tapped tab is on its way to: the ones it passes don't count.
+  int? _going;
+
+  int _at(String id) => widget.catalogue.chapters.indexWhere((c) => c.id == id);
 
   @override
   void didUpdateWidget(CollectionView old) {
     super.didUpdateWidget(old);
-    if (old.chapterId == widget.chapterId) return;
-    int at(String id) => widget.catalogue.chapters.indexWhere((c) => c.id == id);
-    _way = at(widget.chapterId) > at(old.chapterId) ? 1 : -1;
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    final to = _at(widget.chapterId);
+    if (old.chapterId == widget.chapterId || !_pages.hasClients || _pages.page?.round() == to) return;
+    if (JwReduceMotion.of(context)) {
+      _pages.jumpToPage(to);
+      return;
+    }
+    _going = to;
+    _pages.animateToPage(to, duration: JwMotion.gentle, curve: JwMotion.easeOutSoft).whenComplete(() {
+      if (_going == to) _going = null;
+    });
+  }
+
+  void _onPage(int page) {
+    if (_going != null && _going != page) return;
+    final id = widget.catalogue.chapters[page].id;
+    if (id == widget.chapterId) return;
+    ref.read(hapticsProvider).selection();
+    widget.onChapter(id);
   }
 
   @override
   void dispose() {
-    _scroll.dispose();
+    _pages.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final chapters = widget.catalogue.chapters;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
+          child: JwSegmented<String>(
+            segments: {for (final c in chapters) c.id: LayoutLabels.chapterName(l, c)},
+            selected: widget.chapterId,
+            onHaptic: ref.read(hapticsProvider).selection,
+            onChanged: widget.onChapter,
+          ),
+        ),
+        Expanded(
+          // Motion: the page follows the finger from chapter to chapter; a
+          // tapped tab slides there (360 ms). Reduce motion: it jumps.
+          child: NotificationListener<ScrollStartNotification>(
+            onNotification: (n) {
+              // A finger on the pages takes over from a tapped tab's slide.
+              if (n.depth == 0 && n.dragDetails != null) _going = null;
+              return false;
+            },
+            child: PageView.builder(
+              controller: _pages,
+              itemCount: chapters.length,
+              onPageChanged: _onPage,
+              itemBuilder: _page,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _page(BuildContext context, int at) {
+    final l = AppLocalizations.of(context);
     final catalogue = widget.catalogue, progress = widget.progress;
     final haptic = ref.read(hapticsProvider).selection;
     final chapters = catalogue.chapters;
-    final at = chapters.indexWhere((c) => c.id == widget.chapterId);
     final chapter = chapters[at];
     final next = at + 1 < chapters.length ? chapters[at + 1] : null;
     final access = Unlocks.chapter(catalogue, chapter.id, progress);
@@ -75,86 +126,61 @@ class _CollectionViewState extends ConsumerState<CollectionView> {
         !layouts.any((i) => progress[i.id]?.adUnlocked ?? false);
     final starter = at == 0 ? catalogue.currentStarter((id) => progress[id]?.cleared ?? false) : null;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
-          child: JwSegmented<String>(
-            segments: {for (final c in chapters) c.id: LayoutLabels.chapterName(l, c)},
-            selected: chapter.id,
-            onHaptic: haptic,
-            onChanged: widget.onChapter,
-          ),
-        ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) => JwScrollFade(
-              top: 18,
-              child: SingleChildScrollView(
-                controller: _scroll,
-                padding: EdgeInsets.fromLTRB(22, 20, 22, 28 + MediaQuery.paddingOf(context).bottom),
-                // Motion: the tab's indicator leads and the chapter's page
-                // follows from the same side, as one, slowing into place
-                // (400 ms). Reduce motion: a fade.
-                child: JwFadeUp(
-                  key: ValueKey(chapter.id),
-                  from: _way == 0
-                      ? const Offset(0, 14)
-                      : Offset(Directionality.of(context) == TextDirection.rtl ? -24.0 * _way : 24.0 * _way, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (waiting)
-                        _WaitingChapter(chapter: chapter)
-                      else
-                        JwMetrics(
-                          items: [
-                            (value: '${access.cleared} / ${access.total}', label: l.statsBoardsCleared, child: null),
-                            (value: '$stars / ${layouts.length * 3}', label: l.homeStarsLabel, child: null),
-                          ],
-                        ),
-                      const SizedBox(height: 17),
-                      CardGrid(
-                        columns: CardGrid.columnsFor(box.maxWidth),
-                        children: [
-                          for (final info in layouts)
-                            () {
-                              final a = Unlocks.layout(catalogue, info.id, progress);
-                              return LayoutCard(
-                                info: info,
-                                progress: progress[info.id],
-                                access: a,
-                                lockLabel: a.locked ? layoutLockLabel(l, catalogue, chapter, a, progress) : '',
-                              );
-                            }(),
-                        ],
-                      ),
-                      if (starter != null) ...[
-                        const SizedBox(height: 12),
-                        _WarmUpRow(
-                          name: LayoutLabels.chapterName(l, catalogue.starter!),
-                          info: starter,
-                          progress: progress[starter.id],
-                        ),
-                      ],
-                      if (next != null) ...[
-                        const SizedBox(height: 16),
-                        JwButton.primary(
-                          label: l.homeExploreChapter(LayoutLabels.chapterName(l, next)),
-                          expand: true,
-                          onHaptic: haptic,
-                          onPressed: () => widget.onChapter(next.id),
-                        ),
-                      ],
-                    ],
-                  ),
+    return LayoutBuilder(
+      builder: (context, box) => JwScrollFade(
+        top: 18,
+        child: SingleChildScrollView(
+          key: PageStorageKey('chapter-${chapter.id}'),
+          padding: EdgeInsets.fromLTRB(22, 20, 22, 28 + MediaQuery.paddingOf(context).bottom),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (waiting)
+                _WaitingChapter(chapter: chapter)
+              else
+                JwMetrics(
+                  items: [
+                    (value: '${access.cleared} / ${access.total}', label: l.statsBoardsCleared, child: null),
+                    (value: '$stars / ${layouts.length * 3}', label: l.homeStarsLabel, child: null),
+                  ],
                 ),
+              const SizedBox(height: 17),
+              CardGrid(
+                columns: CardGrid.columnsFor(box.maxWidth),
+                children: [
+                  for (final info in layouts)
+                    () {
+                      final a = Unlocks.layout(catalogue, info.id, progress);
+                      return LayoutCard(
+                        info: info,
+                        progress: progress[info.id],
+                        access: a,
+                        lockLabel: a.locked ? layoutLockLabel(l, catalogue, chapter, a, progress) : '',
+                      );
+                    }(),
+                ],
               ),
-            ),
+              if (starter != null) ...[
+                const SizedBox(height: 12),
+                _WarmUpRow(
+                  name: LayoutLabels.chapterName(l, catalogue.starter!),
+                  info: starter,
+                  progress: progress[starter.id],
+                ),
+              ],
+              if (next != null) ...[
+                const SizedBox(height: 16),
+                JwButton.primary(
+                  label: l.homeExploreChapter(LayoutLabels.chapterName(l, next)),
+                  expand: true,
+                  onHaptic: haptic,
+                  onPressed: () => widget.onChapter(next.id),
+                ),
+              ],
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }

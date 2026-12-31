@@ -112,6 +112,15 @@ class PlayerStats {
     this.currentStreak = 0,
     this.bestStreak = 0,
     this.last7Days = const [0, 0, 0, 0, 0, 0, 0],
+    this.timePlayedMs = 0,
+    this.clearTimeMs = 0,
+    this.starsEarned = 0,
+    this.noHelpClears = 0,
+    this.dailiesCleared = 0,
+    this.longestMatchStreak = 0,
+    this.hintsUsed = 0,
+    this.undos = 0,
+    this.shufflesUsed = 0,
   });
 
   final int gamesPlayed;
@@ -125,7 +134,30 @@ class PlayerStats {
   /// Games per day, oldest first, last entry = today (local time).
   final List<int> last7Days;
 
+  /// Board time of every game, and of the cleared ones.
+  final int timePlayedMs;
+  final int clearTimeMs;
+
+  /// Over every cleared game, dailies and replays too.
+  final int starsEarned;
+
+  /// Cleared without a hint, an undo or a shuffle.
+  final int noHelpClears;
+
+  /// Days with a cleared daily.
+  final int dailiesCleared;
+
+  /// Most matches in a row in one game.
+  final int longestMatchStreak;
+  final int hintsUsed;
+  final int undos;
+  final int shufflesUsed;
+
   bool get isEmpty => gamesPlayed == 0;
+
+  /// 0-100.
+  int get winRate => gamesPlayed == 0 ? 0 : (boardsCleared * 100 / gamesPlayed).round();
+  int? get averageClearMs => boardsCleared == 0 ? null : clearTimeMs ~/ boardsCleared;
 }
 
 /// Today's daily board for this player.

@@ -15,12 +15,12 @@ flutter drive --profile --no-dds -d <device> \
 ```
 
 `--no-dds` is required. The test (`integration_test/perf_test.dart`) runs the
-real app in profile mode, skips onboarding on a fresh install and traces four
+real app in profile mode, skips the tutorial on a fresh install and traces four
 scenarios:
 
 | key | what it does |
 |---|---|
-| `home_scroll` | flings the collection down and up three times (clay cards, silhouettes) |
+| `home_scroll` | opens the collection, swipes a chapter on and back, flings it down and up three times (clay cards, silhouettes) |
 | `board_entry` | opens Fortress; 128 tiles drop in layer by layer |
 | `hint_shuffle` | hint (bob + glow), then the shuffle dialog and a confirmed shuffle |
 | `gameplay_clear` | debug autoplay matches the board to the end, then the cleared beat sheet |
@@ -205,20 +205,30 @@ tiles it affects (it used to rebuild all 144; worst gameplay build went from
 19 ms to 13 ms on the A24). Whole-board rebuilds now only happen on a deal and
 a shuffle, by design.
 
-### High refresh rate (Settings, Android)
+### Refresh rate (Settings, Android)
 
-Flutter never asks Android for more than the default rate. Settings → High
-refresh rate (off by default, saved in the Drift `settings` table, schema 2)
-calls `package:refresh_rate`. That votes for the display's top rate on the
-Flutter surface, and the plugin re-applies the vote when the surface comes
-back after backgrounding. The row only shows on Android, and only when the
-screen reports a rate above 60 Hz. iOS keeps its own cadence (no
-`CADisableMinimumFrameDurationOnPhone`).
+Flutter never asks Android for more than the default rate. Settings → Refresh
+rate offers Automatic (the default: the phone decides) and every rate from
+60 Hz up that the screen has at its resolution. The choice is saved in shared
+preferences (`refresh_rate_hz`); the old `high_refresh_rate` switch in the
+Drift `settings` table is only read while no choice has been made (on = the
+top rate, off = Automatic).
 
-The vote is a request, and the phone's own setting wins. On Samsung, Motion
+A chosen rate goes out two ways, because phones differ in what they follow:
+MainActivity prefers the window's display mode with that rate, and
+`package:refresh_rate` votes on the Flutter surface. Both are asked again on
+every resume. When the phone stays at its lowest rate anyway (realme/OPPO
+"Auto", Samsung "Standard", battery saver, heat), the row and the dialog say
+why. The row only shows on Android, on screens with a choice above 60 Hz. iOS
+keeps its own cadence (no `CADisableMinimumFrameDurationOnPhone`).
+
+It is a request, and the phone's own setting wins. On Samsung, Motion
 smoothness *High* pins every app to 90/120 Hz (SurfaceFlinger
 `primaryRanges=[90, 90]` on the A24), and *Standard* caps every app at 60,
-whatever the app asks. The budget stays at 16.7 ms either way: frame stats
+whatever the app asks. In both settings
+Android lists only that one mode to apps, so `MainActivity.screenRates()` also reads
+the mode's alternative rates (One UI empties the getter but prints them), and the
+dialog then offers the way to the phone's display settings. The budget stays at 16.7 ms either way: frame stats
 and the rules below are judged at 60 Hz.
 
 ## Rules for future UI work

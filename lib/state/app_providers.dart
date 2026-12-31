@@ -39,7 +39,7 @@ final apiClientProvider = Provider<ApiClient>((ref) {
     baseUrl: ref.watch(appConfigProvider).apiBaseUrl,
     identity: ref.watch(installIdentityProvider),
     tokenProvider: () => store.token,
-    onUnauthorized: () => ref.read(sessionProvider.notifier).onUnauthorized(),
+    renewToken: (rejected) => ref.read(sessionProvider.notifier).renewToken(rejected),
     // Daily reminder on/off/blocked, once known (DiagnosticsBridge keeps it live).
     extraHeaders: () => {'X-Reminders': ?ref.read(reminderStatusProvider)},
     errors: ref.watch(crashReporterProvider),

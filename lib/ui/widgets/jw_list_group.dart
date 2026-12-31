@@ -113,6 +113,17 @@ class _JwListRowState extends State<JwListRow> {
     final leading =
         widget.leading ??
         (widget.icon == null ? null : JwDisc(icon: widget.icon, color: widget.destructive ? jw.danger : null));
+    final texts = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(widget.title, style: titleStyle),
+        if (widget.subtitle != null) ...[
+          const SizedBox(height: 2),
+          Text(widget.subtitle!, style: jw.text.callout.copyWith(color: jw.textMuted)),
+        ],
+      ],
+    );
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
@@ -121,32 +132,10 @@ class _JwListRowState extends State<JwListRow> {
           children: [
             if (leading != null) ...[leading, const SizedBox(width: 12)],
             Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(widget.title, style: titleStyle),
-                  if (widget.subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(widget.subtitle!, style: jw.text.callout.copyWith(color: jw.textMuted)),
-                  ],
-                ],
-              ),
+              child: widget.value == null
+                  ? texts
+                  : LayoutBuilder(builder: (context, box) => _withValue(context, texts, titleStyle, box.maxWidth)),
             ),
-            if (widget.value != null) ...[
-              const SizedBox(width: 12),
-              // The title takes the rest, so a short value sits at the edge.
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 150),
-                child: Text(
-                  widget.value!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: jw.text.numM,
-                ),
-              ),
-            ],
             if (widget.trailing != null) ...[const SizedBox(width: 8), widget.trailing!],
             if (widget.chevron) ...[const SizedBox(width: 8), JwIcon(JwIcons.chev, size: 17, color: jw.textPrimary)],
           ],
@@ -186,6 +175,55 @@ class _JwListRowState extends State<JwListRow> {
         ),
       ),
     );
+  }
+
+  /// [texts], then the value: up to 150 wide, less when the title's longest
+  /// word needs the room, so a long value (an email) ends in "…" instead of
+  /// breaking the title in the middle of a word. With hardly any room left the
+  /// value goes under the title.
+  Widget _withValue(BuildContext context, Widget texts, TextStyle titleStyle, double width) {
+    const gap = 12.0, minValue = 48.0;
+    final valueStyle = context.jw.text.numM;
+    final room = width - gap - _measure(context, widget.title, titleStyle).word;
+    final under = room < minValue && room < _measure(context, widget.value!, valueStyle).line;
+    final value = Text(
+      widget.value!,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: under ? TextAlign.start : TextAlign.end,
+      style: valueStyle,
+    );
+    if (under) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [texts, value],
+      );
+    }
+    return Row(
+      children: [
+        // The title takes the rest, so a short value sits at the edge.
+        Expanded(child: texts),
+        const SizedBox(width: gap),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: room.clamp(0, 150)),
+          child: value,
+        ),
+      ],
+    );
+  }
+
+  /// The widths of [text]'s longest word and of all of it on one line.
+  static ({double word, double line}) _measure(BuildContext context, String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: DefaultTextStyle.of(context).style.merge(style)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    )..layout();
+    final widths = (word: painter.minIntrinsicWidth.ceilToDouble(), line: painter.maxIntrinsicWidth.ceilToDouble());
+    painter.dispose();
+    return widths;
   }
 
   void _tap() {

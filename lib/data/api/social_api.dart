@@ -171,6 +171,9 @@ abstract final class FriendCodes {
 
   static final _canonical = RegExp(r'^JW-[0-9A-HJKMNP-TV-Z]{6}$');
 
+  /// A prefix the player typed or the field added, so not part of the code.
+  static final _typedPrefix = RegExp(r'^jw[\s\-]', caseSensitive: false);
+
   static bool isValid(String? code) => code != null && _canonical.hasMatch(code);
 
   /// Canonical code for what a player typed or pasted, or null if it can't
@@ -182,7 +185,11 @@ abstract final class FriendCodes {
     final link = RegExp(r'/f/([^/?#\s]+)').firstMatch(s);
     if (link != null) s = link.group(1)!;
     var compact = s.replaceAll(RegExp(r'[\s\-]'), '').toUpperCase();
-    if (compact.startsWith('JW') && compact.length == bodyLength + 2) compact = compact.substring(2);
+    // Behind an explicit "JW-" only the rest is the code, so a half-typed
+    // "JW-7K3P" isn't taken for the six-character code "JW7K3P".
+    if (compact.startsWith('JW') && (compact.length == bodyLength + 2 || _typedPrefix.hasMatch(s))) {
+      compact = compact.substring(2);
+    }
     if (compact.length != bodyLength) return null;
     final body = compact.replaceAll('O', '0').replaceAll('I', '1').replaceAll('L', '1');
     for (final c in body.split('')) {

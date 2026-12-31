@@ -4,6 +4,34 @@ enum RewardedPlacement { hint, shuffle, unlockLayout, streakRepair }
 /// Rewarded-interstitial offers (shown after an intro sheet with Skip).
 enum RewardedInterstitialPlacement { headStart, secondChance }
 
+/// How a rewarded request ended. Everything but [earned] has a message for
+/// the player (`showRewardToast`): a tapped offer never fails silently.
+enum RewardResult {
+  /// The reward is due (the SDK's reward callback fired, or Plus).
+  earned,
+
+  /// This board's hints + shuffles cap is reached.
+  boardLimit,
+
+  /// Today's rewarded cap is reached.
+  dayLimit,
+
+  /// No ad could load because the device is offline.
+  offline,
+
+  /// No ad to show (no fill, consent, SDK not ready) or it failed to show.
+  unavailable,
+
+  /// The player closed the ad before it paid out.
+  closedEarly,
+
+  /// The ad paid out, but the board could not take the reward (no solvable
+  /// shuffle). Set by the game, never by the ad service.
+  notApplied;
+
+  bool get granted => this == earned;
+}
+
 /// AdMob behind an interface (docs/ADS.md). The real implementation is
 /// `ad_service_impl.dart` (main.dart only); [FakeAdService] simulates ads so
 /// screens and tests run anywhere.
@@ -12,8 +40,8 @@ abstract interface class AdService {
   /// first frame; never awaited by app start.
   Future<void> init();
 
-  /// True once the player bought Remove ads (interstitials, app open and
-  /// automatic rewarded interstitials stop; opt-in rewarded stays).
+  /// True once the player bought Remove ads (interstitials and app open
+  /// stop; both opt-in rewarded formats stay).
   bool get adsRemoved;
 
   /// Fed from the entitlements (the IAP layer): true with Remove ads or Plus.
@@ -21,7 +49,7 @@ abstract interface class AdService {
 
   /// True once the player owns Jadewell Plus: every rewarded placement
   /// grants its reward at once, without an ad ([showRewarded] and
-  /// [showRewardedInterstitial] complete true immediately). The per-board
+  /// [showRewardedInterstitial] complete earned immediately). The per-board
   /// cap on hints + shuffles still applies (same difficulty as with
   /// videos); the daily ad cap does not (no ad is shown). docs/ADS.md.
   bool get plus;
@@ -34,7 +62,8 @@ abstract interface class AdService {
   bool get privacyOptionsRequired;
 
   /// Shows the UMP privacy options form so the player can change consent.
-  Future<void> showPrivacyOptions();
+  /// False when the form could not open (offline, no form): tell the player.
+  Future<bool> showPrivacyOptions();
 
   /// A board is on screen and playable. Cancels an interstitial still
   /// waiting to show for the previous clear, so no ad ever lands mid-board.
@@ -42,12 +71,16 @@ abstract interface class AdService {
 
   bool isRewardedReady(RewardedPlacement placement);
 
-  /// Shows a rewarded ad. Completes true ONLY if the SDK's reward callback
+  /// The limit that would refuse another extra hint or shuffle now, or null.
+  /// Asked before offering one, so the game never offers what it can't give.
+  RewardResult? get boardHelpLimit;
+
+  /// Shows a rewarded ad. Completes [RewardResult.earned] ONLY if the SDK's reward callback
   /// fired (never on open), or at once with [plus]. Callers grant the reward
   /// themselves.
-  Future<bool> showRewarded(RewardedPlacement placement);
+  Future<RewardResult> showRewarded(RewardedPlacement placement);
 
-  Future<bool> showRewardedInterstitial(RewardedInterstitialPlacement placement);
+  Future<RewardResult> showRewardedInterstitial(RewardedInterstitialPlacement placement);
 
   /// Called when a board is cleared; the implementation's pure gate decides
   /// (frequency cap, first-2-boards rule, ads removed) and may show an
@@ -86,32 +119,38 @@ class FakeAdService implements AdService {
   void setPlus(bool plus) => this.plus = plus;
 
   @override
-  Future<void> showPrivacyOptions() async => privacyOptionsShown++;
+  Future<bool> showPrivacyOptions() async {
+    privacyOptionsShown++;
+    return true;
+  }
 
   @override
   void onBoardStarted() {}
 
   @override
+  RewardResult? get boardHelpLimit => null;
+
+  @override
   bool isRewardedReady(RewardedPlacement placement) => true;
 
   @override
-  Future<bool> showRewarded(RewardedPlacement placement) async {
+  Future<RewardResult> showRewarded(RewardedPlacement placement) async {
     if (plus) {
       plusGrants.add(placement);
-      return true;
+      return RewardResult.earned;
     }
     await Future<void>.delayed(const Duration(milliseconds: 600));
-    return true;
+    return RewardResult.earned;
   }
 
   @override
-  Future<bool> showRewardedInterstitial(RewardedInterstitialPlacement placement) async {
+  Future<RewardResult> showRewardedInterstitial(RewardedInterstitialPlacement placement) async {
     if (plus) {
       plusGrants.add(placement);
-      return true;
+      return RewardResult.earned;
     }
     await Future<void>.delayed(const Duration(milliseconds: 600));
-    return true;
+    return RewardResult.earned;
   }
 
   @override

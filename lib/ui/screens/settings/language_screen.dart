@@ -51,7 +51,12 @@ class LanguageScreen extends ConsumerWidget {
       title: l.settingsLanguage,
       onHaptic: haptic,
       child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(22, 18, 22, 24 + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(
+          JwPage.listSide(context),
+          18,
+          JwPage.listSide(context),
+          24 + MediaQuery.paddingOf(context).bottom,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

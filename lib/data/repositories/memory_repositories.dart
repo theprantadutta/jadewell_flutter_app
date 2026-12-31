@@ -69,7 +69,7 @@ class MemoryProgressRepository implements ProgressRepository, StatsRepository {
     }
     results.add(r);
     final prev = _progress[r.layoutId] ?? LayoutProgress(layoutId: r.layoutId);
-    var next = prev.copyWith(lastPlayedAt: r.playedAt, clearSaved: true);
+    var next = prev.copyWith(lastPlayedAt: r.playedAt, clearSaved: r.dailyDate == null);
     var isNewBest = false;
     if (r.outcome == GameOutcome.cleared) {
       isNewBest = prev.bestTimeMs == null || r.timeMs < prev.bestTimeMs!;
@@ -80,7 +80,7 @@ class MemoryProgressRepository implements ProgressRepository, StatsRepository {
       );
     }
     _progress[r.layoutId] = next;
-    _saved.remove(r.layoutId);
+    _saved.remove(r.dailyDate == null ? r.layoutId : kDailySaveKey);
     _changed();
     return RecordOutcome(isNewBest: isNewBest, previousBestMs: prev.bestTimeMs, progress: next);
   }
@@ -98,6 +98,7 @@ class MemoryProgressRepository implements ProgressRepository, StatsRepository {
   Future<void> saveGame(String layoutId,
       {required Map<String, Object?> stateJson, required int elapsedMs, required double fractionCleared}) async {
     _saved[layoutId] = (stateJson: stateJson, elapsedMs: elapsedMs);
+    if (layoutId == kDailySaveKey) return;
     _progress[layoutId] = (_progress[layoutId] ?? LayoutProgress(layoutId: layoutId))
         .copyWith(savedFraction: fractionCleared, lastPlayedAt: DateTime.now());
     _changed();
@@ -128,6 +129,8 @@ class MemoryProgressRepository implements ProgressRepository, StatsRepository {
 
   @override
   Stream<PlayerStats> watch() async* {
+    int sum(int Function(GameResult) of) => results.fold(0, (s, r) => s + of(r));
+    bool cleared(GameResult r) => r.outcome == GameOutcome.cleared;
     PlayerStats compute() => PlayerStats(
           gamesPlayed: results.length,
           boardsCleared: results.where((r) => r.outcome == GameOutcome.cleared).length,
@@ -135,6 +138,15 @@ class MemoryProgressRepository implements ProgressRepository, StatsRepository {
           currentStreak: StreakRules.effective(streak, utcDayNumber(clock())),
           bestStreak: streak.best,
           last7Days: _last7Days(),
+          timePlayedMs: sum((r) => r.timeMs),
+          clearTimeMs: sum((r) => cleared(r) ? r.timeMs : 0),
+          starsEarned: sum((r) => cleared(r) ? r.stars : 0),
+          noHelpClears: results.where((r) => cleared(r) && r.hintsUsed + r.undos + r.shufflesUsed == 0).length,
+          dailiesCleared: {for (final r in results) if (cleared(r)) ?r.dailyDate}.length,
+          longestMatchStreak: results.fold(0, (m, r) => r.longestStreak > m ? r.longestStreak : m),
+          hintsUsed: sum((r) => r.hintsUsed),
+          undos: sum((r) => r.undos),
+          shufflesUsed: sum((r) => r.shufflesUsed),
         );
     yield compute();
     await for (final _ in _ctrl.stream) {

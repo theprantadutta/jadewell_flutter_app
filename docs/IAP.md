@@ -45,13 +45,25 @@ Package: `flutter_inapp_purchase` (same family as snake-classic, now on 11.x). T
 | Backend answer | Meaning | Local entitlement | Store transaction |
 |---|---|---|---|
 | 200 `state: verified` | Confirmed | granted, `verifiedAt` set | finished (acknowledged) |
-| 200 `state: pending`, **404**, 5xx, timeout, offline, 401, unparsable, no session yet | Verify later | stays granted | see acknowledge policy |
+| 200 `state: pending`, **404**, any other 4xx except 409, 5xx, timeout, offline, unparsable, no session yet | Verify later | stays granted | see acknowledge policy |
+| 409 (servers before 2027) | Real, but bound to another of the player's accounts | stays granted, unverified | finished (acknowledged), not queued |
 | 200 `state: refunded` | Refunded | revoked | iOS finished; Android left alone |
-| 200 `state: invalid`, other 4xx (400/403/409/422) | Refused | revoked if never verified | iOS finished (stops replays); Android left **unacknowledged** so Play refunds it |
+| 200 `state: invalid` | Refused | revoked if never verified | iOS finished (stops replays); Android left **unacknowledged** so Play refunds it |
+
+   Only the server's own `refunded` / `invalid` takes a paid product away; an error status never does.
+
+   **Bound to another account.** A purchase row belongs to the account that verified it first. After a reinstall, on a new phone or after an account switch the app has another account (often a new guest) while the Google/Apple account still owns the purchase. The server then answers `pending` without moving the purchase: the grant stays, the receipt stays queued and is asked about on every resume, and Android acknowledges it after 2 days as below. When the purchase is refunded, the server answers `refunded` to the second account too and the grant goes. (Receipts settled by an old server's 409 are not queued, so once the store stops listing them that phone never hears of a refund.)
 
 5. **Restore** ("Restore purchase" in the screen header; restores both products, visible on both platforms; Apple requires it): `restorePurchases()` sync, then every owned purchase goes through the same verification. If the store account owns nothing, `POST /purchases/restore` with an empty list asks the backend whether this *account* owns it (e.g. bought on the other platform).
-6. **Resume** (`reconcile()`): reloads the store if it had no price, walks owned purchases (finishes anything verified but unfinished, verifies anything new or still queued), retries queued receipts the store no longer reports, and clears a stuck "Purchasing…" spinner 3 s after resume if the store sent no event (backing out of the Play sheet sometimes emits nothing).
-7. **Sign-in / user change** (`onSessionChanged`): `GET /purchases/entitlements` → merge per product: `true` → granted + verified; `false` → revokes only a grant that was itself server-verified (refund/revocation). `remove_ads` is not applied from a response that also says `plus` (the backend derives it), so a separately bought Remove ads is not marked verified by a Plus-only account. A store grant still awaiting verification is kept — offline/unverified local truth is trusted until the server says otherwise about that receipt.
+6. **Resume** (`reconcile()`): makes sure the store connection is up (the billing service can drop while the app is alive, e.g. the Play Store updating itself; `buy()` and `restore()` do the same, so "Try again" recovers), fetches products that are still missing, walks owned purchases (finishes anything verified but unfinished, verifies anything new or still queued), retries queued receipts the store no longer reports, and clears a stuck "Purchasing…" spinner 3 s after resume if the store sent no event (backing out of the Play sheet sometimes emits nothing). With a session it also asks `GET /purchases/entitlements`, at most once per 10 minutes (an error does not count), so a refund shows without restarting the app. Not while a purchase is in progress.
+7. **Merging the account's entitlements** (that resume, and always after a sign-in / user change, `onSessionChanged`), per product: `true` → granted + verified; `false` → only concerns a grant that was itself server-verified:
+   - the store does not list the product → revoked (refunded);
+   - the store still lists it → refunded without being taken back, or bound to another account. The receipt is verified again and that verdict decides; meanwhile the product stays on;
+   - the store cannot be read → nothing changes, asked again on the next resume.
+
+   A receipt the server called `refunded` / `invalid` is not granted again while the app runs, even if the store goes on listing it, unless the server says `verified`.
+
+   `remove_ads` is not applied from a response that also says `plus` (the backend derives it), so a separately bought Remove ads is not marked verified by a Plus-only account. A store grant still awaiting verification is kept — offline/unverified local truth is trusted until the server says otherwise about that receipt. A user change that lands during a running reconcile is followed by a second pass.
 
 Purchases never go through the sync outbox; they are verified directly.
 
@@ -59,7 +71,7 @@ Purchases never go through the sync outbox; they are verified directly.
 
 Play auto-refunds a purchase that is not acknowledged within **3 days**. snake-classic acknowledges only after the backend verified the purchase, so an unverifiable purchase is refunded — correct when the backend is always up. Jadewell must also work while the purchases endpoint is not deployed (404) or the device is offline, and a $0.99/$2.99 non-consumable refunded under a paying player is the worst outcome. So:
 
-- **Backend reachable** → acknowledge **only after** it returns `verified`. A refusal (`invalid` / 4xx) is never acknowledged, so Play refunds it — the safe end for a bad receipt.
+- **Backend reachable** → acknowledge **only after** it returns `verified`. A refusal (`invalid`) is never acknowledged, so Play refunds it — the safe end for a bad receipt.
 - **Backend 404 / unreachable / no session** → the purchase stays granted locally and its receipt is queued. Verification is retried on every resume and whenever the session comes online. If it is still unverified **2 days after the purchase time the store reports**, the purchase is acknowledged anyway (one day of margin before Play's deadline). Verification keeps being retried afterwards; a later `refunded`/`invalid` verdict still revokes the entitlement.
 - **Trade-off:** acknowledging unverified means a forged/abused receipt could stick if our backend stays unreachable for two days. Play's own signature on the purchase (only Play can deliver a PURCHASED purchase to the listener) and the later server re-check keep that risk small at these prices; the alternative (letting Play refund real purchases while our server is down) is worse.
 - **Residual risk:** the deadline is enforced when the app runs (start or resume). A player who buys while the backend is down and doesn't open the app between day 2 and day 3 would be auto-refunded by Play (and keeps no entitlement once the server/queue sees the refund). Acceptable; deploy the endpoint before the product goes live and this never happens.
@@ -77,7 +89,7 @@ POST /api/v1/purchases/verify
  "signed_transaction":"<ios JWS>"|null,
  "price_micros":990000|null, "currency":"USD"|null}
 → 200 {"valid":true,"product_id":"…","state":"verified"|"pending"|"refunded"|"invalid","entitlements":{"remove_ads":true,"plus":false}}
-→ 4xx {"error":"…"} when invalid (422 = unknown product, 409 = bound to another account)
+→ 4xx {"error":"…"} for a malformed request (422 = unknown product); a purchase bound to another account is 200 pending (or refunded)
 
 POST /api/v1/purchases/restore   {"platform":"…","purchases":[<same item shape>]}  → {"entitlements":{"remove_ads":bool,"plus":bool}}
 GET  /api/v1/purchases/entitlements                                              → {"entitlements":{"remove_ads":bool,"plus":bool}}
@@ -103,7 +115,7 @@ so the clock is ours:
   another device arrives with the account (`GET entitlements`).
 - **Perks**: `plusActiveProvider` / `adsOffProvider` = owned **or** trial running; they feed the ad
   service (`setPlus`, `setAdsRemoved`), so every Plus perk works and stops on time (a timer re-emits at
-  the end). `Entitlement.plus` stays ownership only.
+  the end, and every resume checks again because timers stand still while the phone sleeps). `Entitlement.plus` stays ownership only.
 - **iOS**: guideline 3.1.1 wants a non-subscription trial to go through a free non-consumable, so the
   button first "buys" the $0 `com.pranta.jadewell.plus_trial` (`PurchaseService.buyPlusTrial`; finished at
   once, never verified, grants nothing itself). The button hides until that product exists in App Store

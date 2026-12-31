@@ -36,6 +36,15 @@ final _daily = LeaderboardPage(
   me: LeaderboardMe(entry: _e(27, 'Jade Otter', 2, 462000, me: true), topPercent: 18),
 );
 
+/// Answers after a moment, so the loading state can be seen.
+class _SlowRepository extends FakeSocialRepository {
+  _SlowRepository({super.failWith});
+
+  @override
+  Future<ApiResult<LeaderboardPage>> leaderboard(LeaderboardKind kind, DateTime utcNow) =>
+      Future.delayed(const Duration(milliseconds: 100), () => super.leaderboard(kind, utcNow));
+}
+
 void main() {
   setUpAll(loadJwFonts);
 
@@ -118,6 +127,72 @@ void main() {
     await tester.tap(find.text('Add friends'));
     await tester.pumpAndSettle();
     expect(find.text('route:${AppRoutes.friends}'), findsOneWidget);
+  });
+
+  testWidgets('Friends: friends who have not finished today are not "no friends"', (tester) async {
+    const mira = Friend(
+      player: PlayerSummary(userId: 'u2', displayName: 'Mira K.'),
+    );
+    final repo = FakeSocialRepository(friendList: [mira]);
+    await pump(tester, repo);
+    await tester.tap(find.text('Friends'));
+    await tester.pumpAndSettle();
+    expect(find.text('No friends here yet'), findsNothing);
+    expect(find.text('No times yet today'), findsOneWidget);
+  });
+
+  testWidgets('Friends: only your own result shows your own result', (tester) async {
+    const mira = Friend(
+      player: PlayerSummary(userId: 'u2', displayName: 'Mira K.'),
+    );
+    final me = _e(1, 'Jade Otter', 2, 462000, me: true);
+    await pump(
+      tester,
+      FakeSocialRepository(
+        friendList: [mira],
+        pages: {
+          LeaderboardKind.friends: LeaderboardPage(
+            entries: [me],
+            me: LeaderboardMe(entry: me),
+          ),
+        },
+      ),
+    );
+    await tester.tap(find.text('Friends'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Podium), findsOneWidget);
+    expect(find.byType(YouRow), findsOneWidget);
+  });
+
+  for (final (failure, status) in [(ApiFailure.forbidden, 403), (ApiFailure.rateLimited, 429)]) {
+    testWidgets('$status is an error with a retry, not an empty board', (tester) async {
+      await pump(tester, FakeSocialRepository(failWith: failure, failStatus: status));
+      expect(find.text('No times yet today'), findsNothing);
+      expect(find.text('Something went wrong. Please try again.'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+    });
+  }
+
+  testWidgets('Try again that fails again says so', (tester) async {
+    await pump(tester, _SlowRepository(failWith: ApiFailure.offlineOrTransport));
+    await tester.tap(find.text('Try again'));
+    await tester.pump();
+    expect(tester.widget<JwMoment>(find.byType(JwMoment)).busy, isTrue);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text("You're offline. Check your connection and try again."), findsOneWidget);
+    expect(tester.widget<JwMoment>(find.byType(JwMoment)).busy, isFalse);
+    await tester.pumpAndSettle(const Duration(seconds: 3));
+  });
+
+  testWidgets('going back to a tab loads it again', (tester) async {
+    final pages = {LeaderboardKind.daily: _daily};
+    await pump(tester, FakeSocialRepository(pages: pages));
+    await tester.tap(find.text('This week'));
+    await tester.pumpAndSettle();
+    pages[LeaderboardKind.daily] = LeaderboardPage(entries: [_e(1, 'Newcomer', 3, 200000)]);
+    await tester.tap(find.text('Today'));
+    await tester.pumpAndSettle();
+    expect(find.text('Newcomer'), findsOneWidget);
   });
 
   testWidgets('keeps the last page when a refresh fails', (tester) async {

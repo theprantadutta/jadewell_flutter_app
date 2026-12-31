@@ -7,7 +7,9 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
+import android.view.Display
 import android.view.View
 import android.view.ViewGroup.LayoutParams
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -23,6 +25,7 @@ import io.flutter.embedding.android.FlutterTextureView
 import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import kotlin.math.abs
 
 class MainActivity : FlutterActivity() {
     private var splash: KoiSplashView? = null
@@ -119,6 +122,69 @@ class MainActivity : FlutterActivity() {
             val body = call.argument<String>("body").orEmpty()
             result.success(compose(to, subject, body))
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jadewell/display").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "prefer" -> {
+                    preferRefreshRate((call.arguments as? Number)?.toInt() ?: 0)
+                    result.success(null)
+                }
+                "rates" -> result.success(screenRates())
+                "openSettings" -> result.success(openDisplaySettings())
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun screen(): Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        display
+    } else {
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay
+    }
+
+    /**
+     * Every rate the screen has at this resolution. A Galaxy set to Standard or High lists only
+     * that one mode for apps, and still names the other rate as its alternative.
+     */
+    private fun screenRates(): List<Double> {
+        val screen = screen() ?: return emptyList()
+        val now = screen.mode
+        val modes = screen.supportedModes
+            .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+        val more = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            modes.flatMap { it.alternativeRefreshRates.toList() + namedAlternatives(it) }
+        } else {
+            emptyList()
+        }
+        return (modes.map { it.refreshRate } + more).map { it.toDouble() }.distinct().sorted()
+    }
+
+    /** One UI empties the getter above but still prints the rates; no match just means none are known. */
+    private fun namedAlternatives(mode: Display.Mode): List<Float> =
+        Regex("alternativeRefreshRates=\\[([^]]*)]").find(mode.toString())?.groupValues?.get(1)
+            ?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }.orEmpty()
+
+    /** Prefers the display mode with [hz] at the current resolution for this window; 0 leaves it to the phone. */
+    private fun preferRefreshRate(hz: Int) {
+        val screen = screen() ?: return
+        val now = screen.mode
+        val mode = screen.supportedModes
+            .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+            .minByOrNull { abs(it.refreshRate - hz) }
+            ?.takeIf { hz > 0 && abs(it.refreshRate - hz) < 1f }
+            ?.modeId ?: 0
+        val params = window.attributes
+        if (params.preferredDisplayModeId == mode) return
+        params.preferredDisplayModeId = mode
+        window.attributes = params
+    }
+
+    /** The phone's display settings, where a screen's own refresh rate setting lives. */
+    private fun openDisplaySettings(): Boolean = try {
+        startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
     }
 
     /** Opens a new email in Gmail, or in any mail app when Gmail isn't installed. */

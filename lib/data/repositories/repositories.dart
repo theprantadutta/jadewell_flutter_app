@@ -19,6 +19,10 @@ abstract interface class SettingsRepository {
   Future<void> write(AppSettings settings);
 }
 
+/// The saved-game key of the daily board (one at a time; its seed says which
+/// day it is). Not a layout: it never shows up in the progress map.
+const kDailySaveKey = 'daily';
+
 abstract interface class ProgressRepository {
   /// Layout id → progress (missing = never touched).
   Stream<Map<String, LayoutProgress>> watchAll();

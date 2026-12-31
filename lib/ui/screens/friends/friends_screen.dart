@@ -54,6 +54,16 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   final Set<String> _busyIds = {};
 
   @override
+  void initState() {
+    super.initState();
+    // The lists are kept alive: look for new requests on every visit. What is
+    // already there stays visible meanwhile.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !ref.read(friendsProvider).isLoading) ref.invalidate(friendsProvider);
+    });
+  }
+
+  @override
   void dispose() {
     _code.dispose();
     super.dispose();
@@ -77,7 +87,12 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         onRefresh: () => ref.read(friendsProvider.notifier).refresh(),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(22, 4, 22, 28 + MediaQuery.paddingOf(context).bottom),
+          padding: EdgeInsets.fromLTRB(
+            JwPage.listSide(context),
+            4,
+            JwPage.listSide(context),
+            28 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             const SizedBox(height: 16),
             JwPanel(
@@ -295,8 +310,11 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   Future<void> _copyInvite(String code) async {
     final l = AppLocalizations.of(context);
     final text = l.friendsInviteText(FriendCodes.inviteLink(code));
+    // iPad anchors the share popover to a rect; the screen centre will do.
+    final box = context.findRenderObject() as RenderBox?;
+    final origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
     try {
-      await SharePlus.instance.share(ShareParams(text: text));
+      await SharePlus.instance.share(ShareParams(text: text, sharePositionOrigin: origin));
     } on Object {
       // No share sheet available: fall back to the clipboard.
       await Clipboard.setData(ClipboardData(text: text));
@@ -374,7 +392,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   Future<void> _retry() async {
     setState(() => _retrying = true);
     // Also re-try the backend session: no session is the usual cause.
-    unawaited(ref.read(sessionProvider.notifier).ensureBackendSession());
+    ref.read(sessionProvider.notifier).retryIfOffline();
     await ref.read(friendsProvider.notifier).refresh();
     if (mounted) setState(() => _retrying = false);
   }

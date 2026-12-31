@@ -22,6 +22,11 @@ import 'ui/widgets/ad_tap_guard.dart';
 import 'ui/widgets/jw_page_transitions.dart';
 import 'ui/widgets/reduce_motion.dart';
 
+/// Whether Home is the screen the player sees. The configuration's `uri` leaves
+/// out pushed routes: with a board or Daily pushed over Home it is still /home.
+@visibleForTesting
+bool isHomeOnTop(RouteMatchList matches) => matches.lastOrNull?.matchedLocation == AppRoutes.home;
+
 /// Composition root widget: theme mode, reduce motion, text-scale clamp and router.
 class JadewellApp extends ConsumerStatefulWidget {
   const JadewellApp({super.key});
@@ -41,7 +46,7 @@ class _JadewellAppState extends ConsumerState<JadewellApp> {
     // the daily board's screen; anywhere else (a board in play) stay put. A
     // cold launch from a reminder goes through the splash to Home as usual.
     _reminderTaps = ref.read(reminderControllerProvider).taps.listen((_) {
-      if (_router.routerDelegate.currentConfiguration.uri.path == AppRoutes.home) {
+      if (isHomeOnTop(_router.routerDelegate.currentConfiguration)) {
         unawaited(_router.push(AppRoutes.daily));
       }
     });

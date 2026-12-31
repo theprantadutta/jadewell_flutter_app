@@ -37,16 +37,28 @@ void main() {
 
     await app.main();
     await run(const Duration(seconds: 6));
-    // First run on a fresh install lands on onboarding.
+    // A fresh install opens the tutorial; Skip leads to the starter board and
+    // Back from there (Leave this board?) to Home.
     if (label(r'^Skip$').evaluate().isNotEmpty) {
       await tester.tap(label(r'^Skip$').first);
-      await run(const Duration(seconds: 3));
+      await run(const Duration(seconds: 4));
+      await tester.binding.handlePopRoute();
+      await run(const Duration(seconds: 2));
+      if (label(r'^Leave$').evaluate().isNotEmpty) await tester.tap(label(r'^Leave$').last);
+      await run(const Duration(seconds: 2));
     }
     await waitFor(label(r'^Statistics$'));
 
-    // 1. Home collection: fling down and back up (silhouettes, clay cards).
+    // 1. The collection: open it, swipe to the next chapter and back, then
+    //    fling down and up (silhouettes, clay cards).
     await binding.traceAction(() async {
-      final list = find.byType(Scrollable).first;
+      await tester.tap(label(r'^All layouts$').first);
+      await run(const Duration(milliseconds: 900));
+      for (final dx in const [-300.0, 300.0]) {
+        await tester.fling(find.byType(PageView), Offset(dx, 0), 1400);
+        await run(const Duration(milliseconds: 900));
+      }
+      final list = find.byType(SingleChildScrollView).first;
       for (var i = 0; i < 3; i++) {
         await tester.fling(list, const Offset(0, -900), 2600);
         await run(const Duration(milliseconds: 1200));
@@ -70,7 +82,7 @@ void main() {
     await binding.traceAction(() async {
       await tester.tap(label(r'^Hint').first);
       await run(const Duration(milliseconds: 2500));
-      await tester.tap(label(r'^Shuffle$').first);
+      await tester.tap(label(r'^Shuffle').first);
       await run(const Duration(milliseconds: 900));
       await tester.tap(label(r'^Shuffle$').last); // the dialog's confirm
       await run(const Duration(seconds: 2));
@@ -79,7 +91,7 @@ void main() {
     // 4. Matches with bead puffs and layer settling until the board clears,
     //    then the cleared-screen beat sheet (medal, stars, counter roll).
     await binding.traceAction(() async {
-      await tester.longPress(label(r'^Pause'));
+      await tester.longPress(label(r'^Pause,').first);
       await waitFor(label(r'cleared!?$|^Head start'), timeout: const Duration(seconds: 90));
       await run(const Duration(seconds: 4));
     }, reportKey: 'gameplay_clear');

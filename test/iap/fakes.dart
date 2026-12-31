@@ -35,6 +35,16 @@ class FakeStore implements StoreAdapter {
   int syncs = 0;
   int connectCalls = 0;
 
+  /// The billing service went away: every call fails until [connect] succeeds.
+  bool dropped = false;
+
+  void _needConnection() {
+    if (dropped) throw const StoreFailure(StoreErrorKind.unavailable, code: 'not_prepared');
+  }
+
+  /// Runs before [ownedPurchases] answers (to hold a reconcile half-way).
+  Future<void> Function()? beforeOwned;
+
   final _purchases = StreamController<StorePurchase>.broadcast();
   final _failures = StreamController<StoreFailure>.broadcast();
 
@@ -51,19 +61,21 @@ class FakeStore implements StoreAdapter {
   Future<bool> connect() async {
     connectCalls++;
     if (connectError != null) throw connectError!;
+    if (connects) dropped = false;
     return connects;
   }
 
   @override
   Future<List<StoreProduct>> fetchProducts(List<String> productIds) async => [
-        if (price != null && productIds.contains(ProductIds.removeAds))
-          StoreProduct(id: ProductIds.removeAds, price: price!, priceMicros: 990000, currency: 'USD'),
-        if (plusPrice != null && productIds.contains(ProductIds.plus))
-          StoreProduct(id: ProductIds.plus, price: plusPrice!, priceMicros: 2990000, currency: 'USD'),
-      ];
+    if (price != null && productIds.contains(ProductIds.removeAds))
+      StoreProduct(id: ProductIds.removeAds, price: price!, priceMicros: 990000, currency: 'USD'),
+    if (plusPrice != null && productIds.contains(ProductIds.plus))
+      StoreProduct(id: ProductIds.plus, price: plusPrice!, priceMicros: 2990000, currency: 'USD'),
+  ];
 
   @override
   Future<void> requestPurchase(String productId, {String? accountId}) async {
+    _needConnection();
     requested.add(productId);
     await onRequest?.call(productId);
   }
@@ -72,7 +84,12 @@ class FakeStore implements StoreAdapter {
   Future<void> finish(StorePurchase purchase) async => finished.add(purchase.identity);
 
   @override
-  Future<List<StorePurchase>> ownedPurchases() async => List.of(owned);
+  Future<List<StorePurchase>> ownedPurchases() async {
+    _needConnection();
+    final now = List.of(owned);
+    await beforeOwned?.call();
+    return now;
+  }
 
   @override
   Future<void> syncWithStore() async => syncs++;
@@ -87,16 +104,15 @@ StorePurchase androidPurchase({
   StorePurchaseState state = StorePurchaseState.purchased,
   bool acknowledged = false,
   DateTime? at,
-}) =>
-    StorePurchase(
-      productId: productId,
-      state: state,
-      platform: 'android',
-      purchaseToken: token,
-      transactionId: 'GPA.1',
-      acknowledged: acknowledged,
-      purchasedAt: at,
-    );
+}) => StorePurchase(
+  productId: productId,
+  state: state,
+  platform: 'android',
+  purchaseToken: token,
+  transactionId: 'GPA.1',
+  acknowledged: acknowledged,
+  purchasedAt: at,
+);
 
 StorePurchase iosPurchase({String tx = '2000001', DateTime? at, String productId = ProductIds.removeAds}) =>
     StorePurchase(
@@ -117,11 +133,11 @@ class FakeBackend {
   Map<String, dynamic>? lastBody(String path) => requests.lastWhere((r) => r.$2 == path).$3;
 
   http.Client get client => MockClient((req) async {
-        final path = req.url.path.replaceFirst('/api/v1', '');
-        requests.add((req.method, path, req.body.isEmpty ? null : jsonDecode(req.body) as Map<String, dynamic>));
-        final (status, body) = routes[path] ?? (404, {'error': 'not found'});
-        return http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
-      });
+    final path = req.url.path.replaceFirst('/api/v1', '');
+    requests.add((req.method, path, req.body.isEmpty ? null : jsonDecode(req.body) as Map<String, dynamic>));
+    final (status, body) = routes[path] ?? (404, {'error': 'not found'});
+    return http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
+  });
 
   void verifyReturns(String state, {bool removeAds = true, bool plus = false, int status = 200}) =>
       routes['/purchases/verify'] = (
@@ -131,7 +147,7 @@ class FakeBackend {
           'product_id': ProductIds.removeAds,
           'state': state,
           'entitlements': {'remove_ads': removeAds, 'plus': plus},
-        }
+        },
       );
 }
 
@@ -148,13 +164,13 @@ Future<InstallIdentity> testIdentity() async {
 }
 
 PurchasesApi purchasesApi(FakeBackend backend, InstallIdentity identity) => PurchasesApi(
-      ApiClient(
-        baseUrl: 'https://api.test/api/v1',
-        identity: identity,
-        tokenProvider: () => 'jwt',
-        httpClient: backend.client,
-      ),
-    );
+  ApiClient(
+    baseUrl: 'https://api.test/api/v1',
+    identity: identity,
+    tokenProvider: () => 'jwt',
+    httpClient: backend.client,
+  ),
+);
 
 class RecordingAnalytics implements AnalyticsService {
   final events = <(String, Map<String, Object>)>[];
@@ -191,10 +207,10 @@ class FakePurchaseService implements PurchaseService {
 
   @override
   Stream<StoreStatus> get status => Stream.multi((c) {
-        c.add(_current);
-        final sub = _changes.stream.listen(c.add);
-        c.onCancel = sub.cancel;
-      });
+    c.add(_current);
+    final sub = _changes.stream.listen(c.add);
+    c.onCancel = sub.cancel;
+  });
 
   @override
   Future<void> init() async {}

@@ -78,6 +78,58 @@ void main() {
     expect(seen.headers['Authorization'], 'Bearer jwt');
   });
 
+  group('401', () {
+    late List<String?> sent;
+    late List<String?> rejected;
+
+    ApiClient renewing(String? Function() renew, {int okFrom = 2, String? token = 'old'}) {
+      sent = [];
+      rejected = [];
+      return ApiClient(
+        baseUrl: 'https://api.test/api/v1',
+        identity: identity,
+        tokenProvider: () => token,
+        renewToken: (t) async {
+          rejected.add(t);
+          return renew();
+        },
+        httpClient: MockClient((r) async {
+          sent.add('${r.headers['Authorization']} ${r.body}');
+          return http.Response('{}', sent.length >= okFrom ? 200 : 401);
+        }),
+        errors: _Errors(),
+      );
+    }
+
+    test('renews once and sends the same request again', () async {
+      final r = await renewing(() => 'new').post('/a', body: {'x': 1});
+      expect(r.isSuccess, isTrue);
+      expect(sent, ['Bearer old {"x":1}', 'Bearer new {"x":1}']);
+      expect(rejected, ['old']);
+    });
+
+    test('a second 401 is final', () async {
+      final r = await renewing(() => 'new', okFrom: 99).get('/a');
+      expect(r.failure, ApiFailure.unauthorized);
+      expect((sent.length, rejected.length), (2, 1));
+    });
+
+    test('no new token, the same one, or a renewal that throws: no second request', () async {
+      for (final renew in <String? Function()>[() => null, () => 'old', () => throw StateError('x')]) {
+        final r = await renewing(renew).get('/a');
+        expect(r.failure, ApiFailure.unauthorized);
+        expect(sent.length, 1);
+      }
+    });
+
+    test('a request without a session renews too; an anonymous one never does', () async {
+      expect((await renewing(() => 'new', token: null).get('/a')).isSuccess, isTrue);
+      expect(rejected, [null]);
+      expect((await renewing(() => 'new').get('/a', authenticated: false)).failure, ApiFailure.unauthorized);
+      expect(rejected, isEmpty);
+    });
+  });
+
   test('5xx and unparsable 2xx are non-fatals with the route, ids stripped', () async {
     final errors = _Errors();
     final r = await client((_) async => http.Response('oops', 503), errors: errors)

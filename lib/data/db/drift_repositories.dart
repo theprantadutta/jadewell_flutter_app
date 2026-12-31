@@ -83,7 +83,10 @@ class DriftProgressRepository implements ProgressRepository {
 
   Future<Map<String, LayoutProgress>> _readAll() async {
     final rows = await _db.progressDao.allProgress();
-    final saved = {for (final s in await _db.progressDao.allSavedGames()) s.layoutId: s.fractionCleared};
+    final saved = {
+      for (final s in await _db.progressDao.allSavedGames())
+        if (s.layoutId != kDailySaveKey) s.layoutId: s.fractionCleared,
+    };
     final out = <String, LayoutProgress>{
       for (final r in rows) r.layoutId: _progressModel(r, savedFraction: saved[r.layoutId]),
     };
@@ -132,7 +135,7 @@ class DriftProgressRepository implements ProgressRepository {
           lastPlayedAt: r.playedAt,
         );
         await dao.upsertProgress(next);
-        await dao.deleteSavedGame(r.layoutId);
+        await dao.deleteSavedGame(r.dailyDate == null ? r.layoutId : kDailySaveKey);
         final nextModel = _progressModel(next);
 
         await outbox.enqueue(SyncKind.gameResult, SyncPayloads.gameResult(resultId, r), now: now);
@@ -187,7 +190,7 @@ class DriftProgressRepository implements ProgressRepository {
           fractionCleared: fractionCleared,
           savedAt: now,
         ));
-        await _db.progressDao.touch(layoutId, now);
+        if (layoutId != kDailySaveKey) await _db.progressDao.touch(layoutId, now);
       });
 
   @override
@@ -246,6 +249,7 @@ class DriftStatsRepository implements StatsRepository {
   Future<PlayerStats> read() async {
     final now = _clock();
     final totals = await _db.progressDao.totals();
+    final more = await _db.progressDao.details();
     final streak = await _db.dailyDao.streak();
 
     final local = now.toLocal();
@@ -265,6 +269,15 @@ class DriftStatsRepository implements StatsRepository {
       currentStreak: StreakRules.effective(streak, utcDayNumber(now)),
       bestStreak: streak.best,
       last7Days: List.unmodifiable(days),
+      timePlayedMs: more.timeMs,
+      clearTimeMs: more.clearTimeMs,
+      starsEarned: more.starsEarned,
+      noHelpClears: more.noHelpClears,
+      dailiesCleared: more.dailiesCleared,
+      longestMatchStreak: more.longestStreak,
+      hintsUsed: more.hintsUsed,
+      undos: more.undos,
+      shufflesUsed: more.shufflesUsed,
     );
   }
 }

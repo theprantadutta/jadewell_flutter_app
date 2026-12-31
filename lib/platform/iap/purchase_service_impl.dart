@@ -17,15 +17,21 @@ enum VerifyOutcome {
   verified,
 
   /// Not now (offline, 404 while the endpoint isn't deployed, 5xx, no
-  /// session, payment still clearing server-side): keep the local grant,
+  /// session, any other failed answer, payment still clearing server-side,
+  /// or bound to another account of this player): keep the local grant,
   /// queue the receipt, retry later.
   later,
+
+  /// 409 (servers before 2027): the purchase is real but bound to another of
+  /// the player's accounts (a reinstall or a new phone starts a new guest).
+  /// The store account owns it: keep the grant, finish it, stop asking.
+  boundElsewhere,
 
   /// The store refunded it: revoke.
   refunded,
 
-  /// Looked at and refused: revoke an unverified grant; on Android leave it
-  /// unacknowledged so Play refunds it.
+  /// The server said `state: invalid`: revoke an unverified grant; on Android
+  /// leave it unacknowledged so Play refunds it.
   invalid,
 }
 
@@ -66,10 +72,11 @@ class PurchaseServiceImpl implements PurchaseService {
     this.pendingPaymentExpiry = const Duration(days: 3),
     this.storeTimeout = const Duration(seconds: 10),
     this.resumeCancelGrace = const Duration(seconds: 3),
+    this.entitlementRefresh = const Duration(minutes: 10),
     this.errors = const NoOpErrorSink(),
-  })  : _hasSession = hasSession ?? (() => true),
-        _accountId = accountId ?? (() => null),
-        _clock = clock ?? DateTime.now;
+  }) : _hasSession = hasSession ?? (() => true),
+       _accountId = accountId ?? (() => null),
+       _clock = clock ?? DateTime.now;
 
   final StoreAdapter _store;
   final EntitlementRepository _entitlements;
@@ -94,6 +101,10 @@ class PurchaseServiceImpl implements PurchaseService {
   /// After resume, how long to wait for a real purchase event before
   /// treating a still-open purchase as a silent cancel.
   final Duration resumeCancelGrace;
+
+  /// A reconcile asks the backend for the account's entitlements at most this
+  /// often (a refund must show without restarting the app).
+  final Duration entitlementRefresh;
 
   /// Caught failures become non-fatals (`iap_*`), store notes breadcrumbs.
   final ErrorSink errors;
@@ -126,7 +137,23 @@ class PurchaseServiceImpl implements PurchaseService {
   /// Receipts being verified right now (the purchase event and the resume
   /// reconcile both see a fresh purchase within the same second).
   final Set<String> _fulfilling = {};
-  bool _reconciling = false;
+
+  /// The running [reconcile], shared by callers that arrive meanwhile.
+  Future<void>? _reconciling;
+  bool _reconcileAgain = false;
+
+  /// When the account's entitlements were last merged; null = due now.
+  DateTime? _entitlementsAt;
+
+  /// Counts purchases handed out, to notice one that landed while the account's
+  /// entitlements were being asked for: that answer is older than the purchase.
+  int _grants = 0;
+  int _grantsWhenAsked = 0;
+
+  /// Receipts the server called refunded or invalid. The store can go on
+  /// listing one (refunded without taking the product back), and it must not
+  /// be granted again on every resume while the server is asked.
+  final Set<String> _refused = {};
   String? _lastUserId;
   bool _disposed = false;
 
@@ -143,10 +170,10 @@ class PurchaseServiceImpl implements PurchaseService {
 
   @override
   Stream<StoreStatus> get status => Stream.multi((c) {
-        c.add(_status);
-        final sub = _statusController.stream.listen(c.add, onError: c.addError);
-        c.onCancel = sub.cancel;
-      });
+    c.add(_status);
+    final sub = _statusController.stream.listen(c.add, onError: c.addError);
+    c.onCancel = sub.cancel;
+  });
 
   void _emit(StoreStatus s) {
     if (_disposed) return;
@@ -233,8 +260,13 @@ class PurchaseServiceImpl implements PurchaseService {
   static bool isStoreUnavailable(Object e) {
     if (e is TimeoutException) return true;
     final s = e.toString();
-    return const ['service-disconnected', 'service-unavailable', 'billing-unavailable', 'query-product', 'network-error']
-        .any(s.contains);
+    return const [
+      'service-disconnected',
+      'service-unavailable',
+      'billing-unavailable',
+      'query-product',
+      'network-error',
+    ].any(s.contains);
   }
 
   void _recordStoreError(Object e, StackTrace st, String reason) {
@@ -245,20 +277,26 @@ class PurchaseServiceImpl implements PurchaseService {
     }
   }
 
-  /// Connects (if needed) and fetches the products. Coalesced.
-  Future<void> _loadStore() => _loading ??= _loadStoreUnguarded().whenComplete(() => _loading = null);
+  /// Makes sure the store connection is up and fetches the products while any
+  /// is missing (or always, with [refetch]). Coalesced.
+  Future<void> _loadStore({bool refetch = false}) =>
+      _loading ??= _loadStoreUnguarded(refetch).whenComplete(() => _loading = null);
 
-  Future<void> _loadStoreUnguarded() async {
-    if (!_connected) {
-      try {
-        _connected = await _store.connect().timeout(storeTimeout);
-      } on Object catch (e, st) {
-        debugPrint('iap: store connection failed: $e');
-        _recordStoreError(e, st, 'iap_connect');
-        _connected = false;
-      }
+  Future<void> _loadStoreUnguarded(bool refetch) async {
+    final wasConnected = _connected;
+    // Asked every time: the billing service can drop at any moment (the Play
+    // Store updating itself), after which every plugin call fails until the
+    // connection is opened again. It answers at once while it is up.
+    try {
+      _connected = await _store.connect().timeout(storeTimeout);
+    } on Object catch (e, st) {
+      debugPrint('iap: store connection failed: $e');
+      _recordStoreError(e, st, 'iap_connect');
+      _connected = false;
     }
-    if (_connected) {
+    final fetch = refetch || _products.length < ProductIds.all.length;
+    if (_connected == wasConnected && (!_connected || !fetch) && _status is! StoreLoading) return; // nothing new
+    if (_connected && fetch) {
       try {
         final ids = _isIos ? const [...ProductIds.all, ProductIds.plusTrial] : ProductIds.all;
         final products = await _store.fetchProducts(ids).timeout(storeTimeout);
@@ -269,8 +307,7 @@ class PurchaseServiceImpl implements PurchaseService {
         _trialProduct = products.where((p) => p.id == ProductIds.plusTrial).firstOrNull;
       } on Object catch (e, st) {
         debugPrint('iap: product fetch failed: $e');
-        _recordStoreError(e, st, 'iap_fetch_price');
-        _products = const {};
+        _recordStoreError(e, st, 'iap_fetch_price'); // what was known stays on sale
       }
       for (final id in ProductIds.all) {
         if (!_products.containsKey(id)) {
@@ -302,8 +339,7 @@ class PurchaseServiceImpl implements PurchaseService {
 
   /// Whether [productId] is already covered: Plus by Plus; Remove ads by
   /// either product (Plus includes it).
-  static bool _covered(Entitlement e, String productId) =>
-      productId == ProductIds.plus ? e.plus : e.adsRemoved;
+  static bool _covered(Entitlement e, String productId) => productId == ProductIds.plus ? e.plus : e.adsRemoved;
 
   @override
   Future<void> buy(String productId) async {
@@ -317,9 +353,16 @@ class PurchaseServiceImpl implements PurchaseService {
       await _loadStore();
       if (!_products.containsKey(productId)) return;
     }
+    if (_purchasingId != null) return; // a second tap while the first was getting here
     _log(AnalyticsEvents.iapStart, {'product': _analyticsName(productId)});
     _purchasingId = productId;
     _emit(StorePurchasing(productId, products: _products, pending: _pendingIds));
+    await _loadStore(); // reopens a dropped connection
+    if (_purchasingId != productId) return;
+    if (!_connected) {
+      await _onFailure(StoreFailure(StoreErrorKind.unavailable, code: 'not_connected', productId: productId));
+      return;
+    }
     try {
       await _store.requestPurchase(productId, accountId: _accountId());
     } on StoreFailure catch (f) {
@@ -343,10 +386,9 @@ class PurchaseServiceImpl implements PurchaseService {
     if (!_isIos) return false;
     final open = _trialPurchase;
     if (open != null) return open.future;
-    if (_trialProduct == null) {
-      await _loadStore();
-      if (_trialProduct == null) return false;
-    }
+    await _loadStore(refetch: _trialProduct == null);
+    if (_trialProduct == null || !_connected) return false;
+    if (_trialPurchase case final opened?) return opened.future;
     final request = _trialPurchase = Completer<bool>();
     try {
       await _store.requestPurchase(ProductIds.plusTrial, accountId: _accountId());
@@ -358,10 +400,13 @@ class PurchaseServiceImpl implements PurchaseService {
       _completeTrial(false);
     }
     // StoreKit answers on the purchase/failure streams; never wait forever.
-    return request.future.timeout(const Duration(minutes: 5), onTimeout: () {
-      _completeTrial(false);
-      return false;
-    });
+    return request.future.timeout(
+      const Duration(minutes: 5),
+      onTimeout: () {
+        _completeTrial(false);
+        return false;
+      },
+    );
   }
 
   /// The free trial product arrived (also replayed at launch, or already owned
@@ -424,7 +469,8 @@ class PurchaseServiceImpl implements PurchaseService {
   Future<void> _onFailure(StoreFailure f) async {
     // The trial sheet was cancelled or failed (a failure without a product id
     // belongs to the trial only while no paid purchase is open).
-    if (f.productId == ProductIds.plusTrial || (f.productId == null && _trialPurchase != null && _purchasingId == null)) {
+    if (f.productId == ProductIds.plusTrial ||
+        (f.productId == null && _trialPurchase != null && _purchasingId == null)) {
       _completeTrial(false);
       return;
     }
@@ -448,7 +494,9 @@ class PurchaseServiceImpl implements PurchaseService {
       case StoreErrorKind.alreadyOwned:
         // The store says they own it and we don't know: pick it up.
         await _restoreOwned(interactive: true);
-        final owned = productId == null ? (await _entitlements.read()).adsRemoved : _covered(await _entitlements.read(), productId);
+        final owned = productId == null
+            ? (await _entitlements.read()).adsRemoved
+            : _covered(await _entitlements.read(), productId);
         if (!owned) {
           _log(AnalyticsEvents.iapError, {'code': 'already_owned', ...product});
           _emit(StoreError('already_owned', productId: productId, products: _products, pending: _pendingIds));
@@ -462,10 +510,16 @@ class PurchaseServiceImpl implements PurchaseService {
 
   // ---- verify → grant → finish ----
 
-  Future<void> _fulfil(StorePurchase p, {required bool interactive, bool restoring = false}) async {
+  /// [recheck]: ask the server about it even though it is marked verified.
+  Future<void> _fulfil(
+    StorePurchase p, {
+    required bool interactive,
+    bool restoring = false,
+    bool recheck = false,
+  }) async {
     if (!_fulfilling.add(p.identity)) return;
     try {
-      await _fulfilUnguarded(p, interactive: interactive, restoring: restoring);
+      await _fulfilUnguarded(p, interactive: interactive, restoring: restoring, recheck: recheck);
     } on Object catch (e, st) {
       debugPrint('iap: fulfil failed: $e');
       errors.recordNonFatal(e, st, reason: 'iap_fulfil');
@@ -475,20 +529,32 @@ class PurchaseServiceImpl implements PurchaseService {
     }
   }
 
-  Future<void> _fulfilUnguarded(StorePurchase p, {required bool interactive, required bool restoring}) async {
+  Future<void> _fulfilUnguarded(
+    StorePurchase p, {
+    required bool interactive,
+    required bool restoring,
+    required bool recheck,
+  }) async {
     final kind = ProductIds.kindOf(p.productId)!;
     final queue = await _pending.load();
     final queued = queue.where((e) => e.key == p.identity).firstOrNull;
     final current = await _entitlements.read();
 
     // Already verified and nothing outstanding: at most finish it.
-    if (current.owns(kind) && current.isVerifiedFor(kind) && queued == null) {
+    if (current.owns(kind) && current.isVerifiedFor(kind) && queued == null && !recheck) {
       await _finish(p);
       if (interactive || restoring) _emit(_idle(purchased: p.productId, restored: !interactive));
       return;
     }
 
+    // Refused before: only the server can bring it back (a reversed refund).
+    if (_refused.contains(p.identity)) {
+      if (await _verify(_receiptFor(p)) != VerifyOutcome.verified) return;
+      _refused.remove(p.identity);
+    }
+
     // The store says paid: the player gets it now, verified or not.
+    _grants++;
     await _entitlements.grant(kind, source: restoring ? 'restore' : _source);
     if (interactive) _emit(StoreVerifying(p.productId, products: _products, pending: _pendingIds));
 
@@ -502,16 +568,23 @@ class PurchaseServiceImpl implements PurchaseService {
         if (interactive) _logSuccess(p.productId, verified: true);
         _emit(_idle(purchased: p.productId, restored: !interactive));
       case VerifyOutcome.later:
-        final entry = queued?.copyWith(attempts: queued.attempts + 1) ??
+        final entry =
+            queued?.copyWith(attempts: queued.attempts + 1) ??
             PendingVerification(receipt: receipt, purchasedAt: p.purchasedAt ?? _clock(), attempts: 1);
         final acked = await _maybeForceAcknowledge(p, entry);
         await _enqueue(acked);
         if (interactive) _logSuccess(p.productId, verified: false);
         _emit(_idle(purchased: p.productId, restored: !interactive));
+      case VerifyOutcome.boundElsewhere:
+        await _finish(p);
+        await _dequeue(p.identity);
+        if (interactive) _logSuccess(p.productId, verified: false);
+        _emit(_idle(purchased: p.productId, restored: !interactive));
       case VerifyOutcome.refunded:
       case VerifyOutcome.invalid:
+        _refused.add(p.identity);
         final latest = await _entitlements.read();
-        if (outcome == VerifyOutcome.refunded || !latest.isVerifiedFor(kind)) {
+        if (outcome == VerifyOutcome.refunded || recheck || !latest.isVerifiedFor(kind)) {
           await _entitlements.revoke(kind, source: 'server');
         }
         await _dequeue(p.identity);
@@ -604,12 +677,11 @@ class PurchaseServiceImpl implements PurchaseService {
         ReceiptState.invalid => VerifyOutcome.invalid,
       };
     }
-    // 404: the backend doesn't have the endpoint yet. Never a refusal.
-    if (r.statusCode == 404) return VerifyOutcome.later;
-    return switch (r.failure!) {
-      ApiFailure.validation || ApiFailure.forbidden => VerifyOutcome.invalid,
-      _ => VerifyOutcome.later,
-    };
+    if (r.statusCode == 409) return VerifyOutcome.boundElsewhere;
+    // Only the server's own `invalid` or `refunded` takes a paid product away.
+    // Any failed answer (a proxy's 403, a 404, a 422 from a version mismatch)
+    // says nothing about the purchase.
+    return VerifyOutcome.later;
   }
 
   Future<VerifyOutcome> _verify(PurchaseReceipt receipt) async {
@@ -625,12 +697,21 @@ class PurchaseServiceImpl implements PurchaseService {
 
   Future<void> _enqueue(PendingVerification entry) async {
     final queue = await _pending.load();
-    await _pending.save([for (final e in queue) if (e.key != entry.key) e, entry]);
+    await _pending.save([
+      for (final e in queue)
+        if (e.key != entry.key) e,
+      entry,
+    ]);
   }
 
   Future<void> _dequeue(String key) async {
     final queue = await _pending.load();
-    if (queue.any((e) => e.key == key)) await _pending.save([for (final e in queue) if (e.key != key) e]);
+    if (queue.any((e) => e.key == key)) {
+      await _pending.save([
+        for (final e in queue)
+          if (e.key != key) e,
+      ]);
+    }
   }
 
   /// Retries queued receipts the store didn't re-report (iOS finished, store
@@ -650,8 +731,11 @@ class PurchaseServiceImpl implements PurchaseService {
           await _dequeue(entry.key);
         case VerifyOutcome.later:
           await _enqueue(entry.copyWith(attempts: entry.attempts + 1));
+        case VerifyOutcome.boundElsewhere:
+          await _dequeue(entry.key);
         case VerifyOutcome.refunded:
         case VerifyOutcome.invalid:
+          _refused.add(entry.key);
           final latest = await _entitlements.read();
           if (outcome == VerifyOutcome.refunded || !latest.isVerifiedFor(kind)) {
             await _entitlements.revoke(kind, source: 'server');
@@ -663,17 +747,86 @@ class PurchaseServiceImpl implements PurchaseService {
 
   // ---- restore / reconcile ----
 
+  /// The account's entitlements when they are due ([entitlementRefresh]) and
+  /// can be asked for, else null. A failure changes nothing and stays due.
+  Future<ServerEntitlements?> _dueEntitlements() async {
+    final user = _lastUserId;
+    if (user == null || !_hasSession() || _purchasingId != null) return null;
+    final last = _entitlementsAt;
+    if (last != null && _clock().difference(last).abs() < entitlementRefresh) return null;
+    final account = _accountId();
+    _grantsWhenAsked = _grants;
+    try {
+      final r = await _api.entitlements();
+      // Another account signed in meanwhile: its own run asks for it.
+      if (!r.isSuccess || user != _lastUserId || account != _accountId()) return null;
+      return r.value;
+    } on Object catch (e, st) {
+      debugPrint('iap: entitlements threw: $e');
+      errors.recordNonFatal(e, st, reason: 'iap_entitlements');
+      return null;
+    }
+  }
+
+  /// Applies the account's entitlements. A product the account has is granted;
+  /// a server-verified one it no longer has was refunded, or belongs to another
+  /// account of this player. Which one is only known per receipt, so a product
+  /// in [owned] (what this phone's store lists) is not touched here but
+  /// returned, to be verified again. [owned] null = the store could not be
+  /// read: nothing is taken away, and the next reconcile asks again.
+  Future<Set<EntitlementKind>> _mergeEntitlements(ServerEntitlements server, List<StorePurchase>? owned) async {
+    final now = _clock();
+    final recheck = <EntitlementKind>{};
+    // A purchase is under way or just landed: the answer may be out of date.
+    if (_purchasingId != null || _fulfilling.isNotEmpty || _grants != _grantsWhenAsked) return recheck;
+    if (server.any) {
+      // Grants only. (`remove_ads` next to `plus` is implied by it.)
+      await _entitlements.markVerified(server.plus ? EntitlementKind.plus : EntitlementKind.removeAds, at: now);
+    }
+    if (server.plus && server.removeAds) {
+      _entitlementsAt = now;
+      return recheck;
+    }
+    var unknown = false;
+    for (final kind in EntitlementKind.values) {
+      if (kind == EntitlementKind.plus ? server.plus : server.removeAds) continue;
+      if (!(await _entitlements.read()).isVerifiedFor(kind)) continue;
+      if (owned == null) {
+        unknown = true;
+      } else if (owned.any((p) => p.state == StorePurchaseState.purchased && ProductIds.kindOf(p.productId) == kind)) {
+        recheck.add(kind);
+      } else {
+        await _entitlements.revoke(kind, source: 'server');
+        if (_status is StorePurchased) _emit(_idle());
+      }
+    }
+    if (!unknown) _entitlementsAt = now;
+    return recheck;
+  }
+
   /// Runs every owned purchase of ours through [_fulfil] and refreshes the
   /// pending payments from what the store reports. Returns the keys seen.
-  Future<Set<String>> _restoreOwned({required bool interactive}) async {
+  /// [server]: the account's entitlements, merged once the store was read.
+  Future<Set<String>> _restoreOwned({required bool interactive, ServerEntitlements? server}) async {
     final seen = <String>{};
-    if (!_connected) return seen;
-    final owned = await _store.ownedPurchases().timeout(storeTimeout);
+    final List<StorePurchase> owned;
+    try {
+      if (!_connected) {
+        if (server != null) await _mergeEntitlements(server, null);
+        return seen;
+      }
+      owned = await _store.ownedPurchases().timeout(storeTimeout);
+    } on Object {
+      if (server != null) await _mergeEntitlements(server, null);
+      rethrow;
+    }
+    final recheck = server == null ? const <EntitlementKind>{} : await _mergeEntitlements(server, owned);
     await _syncPendingPayments(owned);
     for (final p in owned) {
-      if (ProductIds.kindOf(p.productId) == null || p.state != StorePurchaseState.purchased) continue;
+      final kind = ProductIds.kindOf(p.productId);
+      if (kind == null || p.state != StorePurchaseState.purchased) continue;
       seen.add(p.identity);
-      await _fulfil(p, interactive: false, restoring: interactive);
+      await _fulfil(p, interactive: false, restoring: interactive, recheck: recheck.contains(kind));
     }
     return seen;
   }
@@ -686,9 +839,13 @@ class PurchaseServiceImpl implements PurchaseService {
     final now = _clock();
     final storePending = {
       for (final p in owned)
-        if (p.state == StorePurchaseState.pending && ProductIds.kindOf(p.productId) != null) p.productId: p.purchasedAt ?? now,
+        if (p.state == StorePurchaseState.pending && ProductIds.kindOf(p.productId) != null)
+          p.productId: p.purchasedAt ?? now,
     };
-    final purchased = {for (final p in owned) if (p.state == StorePurchaseState.purchased) p.productId};
+    final purchased = {
+      for (final p in owned)
+        if (p.state == StorePurchaseState.purchased) p.productId,
+    };
     final android = _store.platform == 'android';
     final next = <String, DateTime>{
       for (final e in _pendingPayments.entries)
@@ -709,7 +866,7 @@ class PurchaseServiceImpl implements PurchaseService {
   @override
   Future<RestoreOutcome> restore() async {
     if (_purchasingId != null) return RestoreOutcome.failed;
-    if (!_connected || _products.isEmpty) await _loadStore();
+    await _loadStore();
     if (!_connected) {
       final owned = (await _entitlements.read()).adsRemoved;
       _log(AnalyticsEvents.iapRestore, {'result': owned ? 'restored' : 'unavailable'});
@@ -748,7 +905,11 @@ class PurchaseServiceImpl implements PurchaseService {
   }
 
   @override
-  Future<void> reconcile() async {
+  Future<void> reconcile() => _reconcile();
+
+  /// One run at a time. [again]: what changed must be seen by a full run, so
+  /// a run already under way is followed by another (and waited for).
+  Future<void> _reconcile({bool again = false}) async {
     if (_disposed) return;
     if (_purchasingId != null) {
       // Backing out of the sheet sometimes emits nothing. Give a real event
@@ -760,24 +921,40 @@ class PurchaseServiceImpl implements PurchaseService {
         _emit(_idle());
       });
     }
-    if (_reconciling) return;
-    _reconciling = true;
-    try {
-      await _loadPendingPayments();
-      if (!_connected || _products.length < ProductIds.all.length) await _loadStore();
-      var seen = <String>{};
-      try {
-        seen = await _restoreOwned(interactive: false);
-      } on Object catch (e, st) {
-        debugPrint('iap: reading owned purchases failed: $e');
-        _recordStoreError(e, st, 'iap_read_owned');
-      }
-      await _retryPending(skip: seen);
-      // A "Verifying…" left over from a purchase that died mid-flight.
-      if (_status is StoreVerifying && _fulfilling.isEmpty) _emit(_idle());
-    } finally {
-      _reconciling = false;
+    final running = _reconciling;
+    if (running != null) {
+      if (!again) return;
+      _reconcileAgain = true;
+      return running;
     }
+    await (_reconciling = _runReconcile());
+  }
+
+  Future<void> _runReconcile() async {
+    try {
+      do {
+        _reconcileAgain = false;
+        await _reconcileOnce();
+      } while (_reconcileAgain && !_disposed);
+    } finally {
+      _reconciling = null; // in the same step as the last check, so no request is lost
+    }
+  }
+
+  Future<void> _reconcileOnce() async {
+    await _loadPendingPayments();
+    await _loadStore();
+    final server = await _dueEntitlements();
+    var seen = <String>{};
+    try {
+      seen = await _restoreOwned(interactive: false, server: server);
+    } on Object catch (e, st) {
+      debugPrint('iap: reading owned purchases failed: $e');
+      _recordStoreError(e, st, 'iap_read_owned');
+    }
+    await _retryPending(skip: seen);
+    // A "Verifying…" left over from a purchase that died mid-flight.
+    if (_status is StoreVerifying && _fulfilling.isEmpty) _emit(_idle());
   }
 
   @override
@@ -785,9 +962,10 @@ class PurchaseServiceImpl implements PurchaseService {
     if (backendUserId == null || _disposed) return;
     if (backendUserId != _lastUserId) {
       _lastUserId = backendUserId;
-      final r = await _api.entitlements();
-      if (r.isSuccess) await _entitlements.mergeServer(removeAds: r.value!.removeAds, plus: r.value!.plus, at: _clock());
+      _entitlementsAt = null; // another account: its entitlements are due now
+      _refused.clear();
     }
-    await reconcile();
+    // A run that started under the previous account must not be the last word.
+    await _reconcile(again: true);
   }
 }

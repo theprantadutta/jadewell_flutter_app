@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/db/watch_utils.dart' show recheckDay;
 import '../data/models/settings.dart';
 import '../platform/analytics/analytics_route_observer.dart';
 import '../platform/analytics/analytics_service.dart';
 import 'data_providers.dart';
 import 'entitlement_providers.dart';
 import 'platform_providers.dart';
+import 'refresh_rate_controller.dart';
 import 'reminder_controller.dart';
 import 'session_controller.dart';
 
@@ -22,7 +24,8 @@ final analyticsRouteObserverProvider =
 ///   on every change, instantly.
 /// * Lifecycle → `audio.onBackground()` on paused/detached and
 ///   `audio.onForeground()` on resume.
-/// * Settings → High refresh rate → the display service, on every change.
+/// * Settings → Refresh rate: asked for once the choice has loaded and again on
+///   every resume (`RefreshRateController`).
 /// * Start-up: the audio engine starts after the first frame (it never delays
 ///   app start), and music starts once the saved settings have loaded, so a
 ///   player who turned music off never hears a note of it.
@@ -43,17 +46,16 @@ class PlatformBridge {
   ProviderSubscription<AsyncValue<AppSettings>>? _settings;
   ProviderSubscription<AsyncValue<BackendSession>>? _session;
   ProviderSubscription<Entitlement>? _entitlement;
+  ProviderSubscription<int?>? _refreshRate;
   final Map<String, String?> _userProperties = {};
   AppLifecycleListener? _lifecycle;
   bool _musicStarted = false;
-  bool? _highRefresh;
 
   static PlatformBridge start(ProviderContainer container) => PlatformBridge._(container).._attach();
 
   void _attach() {
     final audio = _container.read(audioProvider);
     final haptics = _container.read(hapticsProvider);
-    final display = _container.read(displayServiceProvider);
     final reminders = _container.read(reminderControllerProvider);
 
     _settings = _container.listen<AsyncValue<AppSettings>>(settingsProvider, (_, next) {
@@ -62,11 +64,6 @@ class PlatformBridge {
       audio.setMusicEnabled(s.music);
       audio.setSfxEnabled(s.soundEffects);
       haptics.setEnabled(s.haptics);
-      if (s.highRefreshRate != _highRefresh) {
-        // First value included: a fresh install stays on the OS default.
-        _highRefresh = s.highRefreshRate;
-        unawaited(display.setHighRefreshRate(s.highRefreshRate));
-      }
       _setUserProperty(AnalyticsUserProperties.theme, s.theme.name);
       _setUserProperty(AnalyticsUserProperties.onboardingDone, s.onboardingDone ? '1' : '0');
       if (!_musicStarted) {
@@ -88,6 +85,11 @@ class PlatformBridge {
       _setUserProperty(AnalyticsUserProperties.plus, next.plus ? '1' : '0');
     }, fireImmediately: true);
 
+    // Later choices are asked for where they are made (Settings).
+    _refreshRate = _container.listen<int?>(refreshRateProvider.select((s) => s.choice), (before, choice) {
+      if (before == null && choice != null) unawaited(_container.read(refreshRateProvider.notifier).apply());
+    }, fireImmediately: true);
+
     _lifecycle = AppLifecycleListener(onStateChange: (state) {
       switch (state) {
         case AppLifecycleState.paused:
@@ -96,9 +98,11 @@ class PlatformBridge {
           if (state == AppLifecycleState.paused) unawaited(reminders.onBackground());
         case AppLifecycleState.resumed:
           audio.onForeground();
+          recheckDay();
           unawaited(reminders.onForeground());
           // The player may have changed it in system settings.
           _container.invalidate(reminderPermissionProvider);
+          unawaited(_container.read(refreshRateProvider.notifier).apply());
         case AppLifecycleState.inactive:
         case AppLifecycleState.hidden:
           break; // shade pulled down, app switcher: keep playing
@@ -131,6 +135,7 @@ class PlatformBridge {
     _settings?.close();
     _session?.close();
     _entitlement?.close();
+    _refreshRate?.close();
     _lifecycle?.dispose();
   }
 }

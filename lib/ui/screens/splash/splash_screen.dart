@@ -22,9 +22,8 @@ import '../../widgets/reduce_motion.dart';
 /// pose the native splash fades out over (Android `KoiScene.kt`, iOS
 /// `KoiSplashView.swift`): the pond, the blossom, the wordmark and the two
 /// koi, laid out by [SplashLayout]. Flutter then adds the subtitle and the
-/// loading bar, and hands over to home, or on first run straight into the
-/// starter board (play first: the board coaches the first move, and the old
-/// onboarding pages live on as Settings → How to play).
+/// loading bar, and hands over to home, or on first run to the tutorial, which
+/// ends on the starter board (docs/ANALYTICS.md, "First run").
 ///
 /// Never waits on the network: the only waits are the local settings and
 /// catalogue reads, each capped at [settingsTimeout].
@@ -66,18 +65,21 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
 
   Future<void> _run(bool reduce) async {
     final crash = ref.read(crashReporterProvider);
+    // Null when they can't be read in time: go home and change nothing, never
+    // treat a returning player as new.
     final settingsFuture = ref
         .read(settingsProvider.future)
+        .then<AppSettings?>((s) => s)
         .timeout(
           SplashScreen.settingsTimeout,
           onTimeout: () {
-            crash.log('splash: settings timed out, using defaults');
-            return const AppSettings();
+            crash.log('splash: settings timed out');
+            return null;
           },
         )
         .catchError((Object e, StackTrace st) {
           crash.recordNonFatal(e, st, reason: 'splash_settings');
-          return const AppSettings();
+          return null;
         });
     if (reduce) {
       _ctrl.value = 1;
@@ -86,7 +88,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
     }
     final settings = await settingsFuture;
     if (!mounted) return;
-    final starter = settings.onboardingDone ? null : await _starterLayoutId();
+    final starter = settings?.onboardingDone ?? true ? null : await _starterLayoutId();
     if (!mounted) return;
     if (reduce) {
       _done.value = 1;
@@ -99,25 +101,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
       context.go(AppRoutes.home);
       return;
     }
-    // First run is done once the player reaches the first board: leaving it
-    // unfinished goes home like any board, and the next launch goes home too.
-    unawaited(
-      ref.read(analyticsProvider).log(AnalyticsEvents.onboardingComplete, {
-        'flow': 'play_first',
-        'skipped': false,
-        'step': 0,
-      }),
-    );
-    unawaited(
-      ref.read(settingsProvider.notifier).change((s) => s.copyWith(onboardingDone: true)).catchError((
-        Object e,
-        StackTrace st,
-      ) {
-        debugPrint('splash: could not save onboardingDone: $e');
-        crash.recordNonFatal(e, st, reason: 'splash_save_onboarding');
-      }),
-    );
-    context.go(AppRoutes.game(starter));
+    // The tutorial marks first run as done itself, once it is on screen.
+    context.go(AppRoutes.firstRunTutorial(starter));
   }
 
   /// The catalogue's starter board, or null (home) if it can't be read.

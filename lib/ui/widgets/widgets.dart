@@ -15,5 +15,6 @@ export 'jw_page_transitions.dart';
 export 'jw_scroll_fade.dart';
 export 'jw_silhouette.dart';
 export 'jw_stars.dart';
+export 'jw_toast_overlay.dart';
 export 'odometer_text.dart';
 export 'reduce_motion.dart';

@@ -92,7 +92,12 @@ void main() {
 
     test('store-unavailable errors are recognised (breadcrumbs, not non-fatals)', () {
       expect(PurchaseServiceImpl.isStoreUnavailable(TimeoutException('x')), isTrue);
-      expect(PurchaseServiceImpl.isStoreUnavailable(Exception('PurchaseError: [service-disconnected]: Store service is not connected')), isTrue);
+      expect(
+        PurchaseServiceImpl.isStoreUnavailable(
+          Exception('PurchaseError: [service-disconnected]: Store service is not connected'),
+        ),
+        isTrue,
+      );
       expect(PurchaseServiceImpl.isStoreUnavailable(Exception('Failed to fetch products [query-product]')), isTrue);
       expect(PurchaseServiceImpl.isStoreUnavailable(StateError('not a store purchase')), isFalse);
     });
@@ -230,7 +235,12 @@ void main() {
       // Session comes online: the queue drains.
       hasSession = true;
       backend.verifyReturns('verified');
-      backend.routes['/purchases/entitlements'] = (200, {'entitlements': {'remove_ads': false}});
+      backend.routes['/purchases/entitlements'] = (
+        200,
+        {
+          'entitlements': {'remove_ads': false},
+        },
+      );
       await s.onSessionChanged('user-1');
       expect(pending.entries, isEmpty);
       expect((await entitlements.read()).isVerifiedFor(EntitlementKind.removeAds), isTrue);
@@ -328,7 +338,7 @@ void main() {
 
     test('invalid receipt: revoked, left unacknowledged on Android (Play refunds it)', () async {
       final s = build();
-      backend.routes['/purchases/verify'] = (422, {'error': 'invalid purchase token'});
+      backend.verifyReturns('invalid', removeAds: false);
       await s.init();
       await s.buy(ProductIds.removeAds);
       store.emit(androidPurchase());
@@ -353,7 +363,12 @@ void main() {
     test('refunded revokes even a verified entitlement', () async {
       final s = build();
       await entitlements.markVerified(EntitlementKind.removeAds, at: t0);
-      await pending.save([PendingVerification(receipt: const PurchaseReceipt(platform: 'android', productId: ProductIds.removeAds, purchaseToken: 'tok-1'), purchasedAt: t0)]);
+      await pending.save([
+        PendingVerification(
+          receipt: const PurchaseReceipt(platform: 'android', productId: ProductIds.removeAds, purchaseToken: 'tok-1'),
+          purchasedAt: t0,
+        ),
+      ]);
       backend.verifyReturns('refunded', removeAds: false);
       await s.init();
       expect((await entitlements.read()).removeAds, isFalse);
@@ -374,7 +389,12 @@ void main() {
   group('restore and sign-in', () {
     test('restore with nothing owned asks the backend, then says nothing to restore', () async {
       final s = build();
-      backend.routes['/purchases/restore'] = (200, {'entitlements': {'remove_ads': false}});
+      backend.routes['/purchases/restore'] = (
+        200,
+        {
+          'entitlements': {'remove_ads': false},
+        },
+      );
       await s.init();
       expect(await s.restore(), RestoreOutcome.nothingToRestore);
       expect(store.syncs, 1);
@@ -396,7 +416,12 @@ void main() {
 
     test('restore on a new platform comes from the account', () async {
       final s = build(platform: 'ios');
-      backend.routes['/purchases/restore'] = (200, {'entitlements': {'remove_ads': true, 'plus': true}});
+      backend.routes['/purchases/restore'] = (
+        200,
+        {
+          'entitlements': {'remove_ads': true, 'plus': true},
+        },
+      );
       await s.init();
       expect(await s.restore(), RestoreOutcome.restored);
       final e = await entitlements.read();
@@ -410,7 +435,12 @@ void main() {
       await s.onSessionChanged('user-1'); // 404
       expect((await entitlements.read()).removeAds, isFalse);
 
-      backend.routes['/purchases/entitlements'] = (200, {'entitlements': {'remove_ads': true}});
+      backend.routes['/purchases/entitlements'] = (
+        200,
+        {
+          'entitlements': {'remove_ads': true},
+        },
+      );
       await s.onSessionChanged('user-2');
       expect((await entitlements.read()).removeAds, isTrue);
       expect((await entitlements.read()).isVerifiedFor(EntitlementKind.removeAds), isTrue);
@@ -429,6 +459,318 @@ void main() {
       await s.reconcile();
       expect(backend.count('/purchases/verify'), 0);
       expect(store.finished, isEmpty);
+    });
+  });
+
+  group('a purchase bound to another account (reinstall, new phone, account switch)', () {
+    test('409: Plus stays, is finished, and nothing is left queued; again on every resume', () async {
+      final s = build();
+      backend.routes['/purchases/verify'] = (409, {'error': 'This purchase is already linked to another account'});
+      backend.routes['/purchases/entitlements'] = (
+        200,
+        {
+          'entitlements': {'remove_ads': false, 'plus': false},
+        },
+      );
+      store.owned = [androidPurchase(productId: ProductIds.plus, token: 'tok-plus', at: t0)];
+      await s.init();
+      expect((await entitlements.read()).plus, isTrue);
+      expect(store.finished, ['tok-plus'], reason: 'or Play refunds it after 3 days');
+      expect(pending.entries, isEmpty);
+
+      // The new guest owns nothing on the server; the store account still does.
+      await s.onSessionChanged('new-guest');
+      await s.reconcile();
+      expect((await entitlements.read()).plus, isTrue);
+      expect(await s.restore(), RestoreOutcome.restored);
+      expect(statuses.whereType<StoreError>(), isEmpty);
+    });
+
+    test('pending (the server today): Plus stays; a refund seen later takes it away', () async {
+      final s = build();
+      backend.verifyReturns('pending', removeAds: false);
+      store.owned = [androidPurchase(productId: ProductIds.plus, token: 'tok-plus', acknowledged: true, at: t0)];
+      await s.init();
+      expect((await entitlements.read()).plus, isTrue);
+      expect(pending.entries.single.key, 'tok-plus');
+
+      // Refunded: Play stops listing it, the server knows from the webhook.
+      store.owned = [];
+      backend.verifyReturns('refunded', removeAds: false);
+      await s.reconcile();
+      expect((await entitlements.read()).adsRemoved, isFalse);
+      expect(pending.entries, isEmpty);
+    });
+
+    test('a stray 403 keeps the purchase and asks again later', () async {
+      final s = build();
+      backend.routes['/purchases/verify'] = (403, null);
+      store.owned = [androidPurchase(at: t0)];
+      await s.init();
+      expect((await entitlements.read()).removeAds, isTrue);
+      expect(pending.entries, hasLength(1));
+    });
+
+    test('switching accounts while a reconcile runs: it runs again, nothing is lost', () async {
+      final s = build();
+      await s.init();
+      await entitlements.markVerified(EntitlementKind.removeAds, at: t0); // under the old account
+      store.owned = [androidPurchase(acknowledged: true, at: t0)];
+      backend.verifyReturns('pending', removeAds: false);
+      backend.routes['/purchases/entitlements'] = (
+        200,
+        {
+          'entitlements': {'remove_ads': false},
+        },
+      );
+
+      // The resume's run is past the entitlement check when the switch lands.
+      final hold = Completer<void>();
+      var held = false;
+      store.beforeOwned = () async {
+        if (held) return;
+        held = true;
+        await hold.future;
+      };
+      final resume = s.reconcile();
+      await settle();
+      final switched = s.onSessionChanged('other-account');
+      await settle();
+      expect((await entitlements.read()).removeAds, isTrue, reason: 'never off, not even for a moment');
+      store.owned = [
+        androidPurchase(acknowledged: true, at: t0),
+        androidPurchase(productId: ProductIds.plus, token: 'tok-plus', acknowledged: true, at: t0),
+      ];
+      hold.complete();
+      await switched;
+      await resume;
+      final e = await entitlements.read();
+      expect(e.removeAds, isTrue);
+      expect(e.plus, isTrue, reason: 'only the second run could see this one');
+    });
+  });
+
+  group('a refund is noticed on resume', () {
+    final plusPurchase = androidPurchase(productId: ProductIds.plus, token: 'tok-plus', acknowledged: true, at: t0);
+    late List<Entitlement> seen;
+
+    void account({bool removeAds = false, bool plus = false, int status = 200}) =>
+        backend.routes['/purchases/entitlements'] = (
+          status,
+          {
+            'entitlements': {'remove_ads': removeAds || plus, 'plus': plus},
+          },
+        );
+
+    /// A running app whose account owns Plus, verified; [listed] by the store too.
+    Future<PurchaseServiceImpl> ownsPlus({bool listed = true}) async {
+      final s = build();
+      if (listed) store.owned = [plusPurchase];
+      backend.verifyReturns('verified', plus: true);
+      account(plus: true);
+      await s.init();
+      await s.onSessionChanged('user-1');
+      expect((await entitlements.read()).isVerifiedFor(EntitlementKind.plus), isTrue);
+      seen = [];
+      final sub = entitlements.watch().listen(seen.add);
+      addTearDown(sub.cancel);
+      await settle();
+      now = now.add(const Duration(minutes: 11));
+      return s;
+    }
+
+    int asked() => backend.count('/purchases/entitlements');
+
+    test('the store no longer lists it: gone on the next resume', () async {
+      final s = await ownsPlus();
+      store.owned = [];
+      account();
+      await s.reconcile();
+      expect((await entitlements.read()).adsRemoved, isFalse);
+      expect(s.current, isA<StoreReady>());
+    });
+
+    test('the store still lists it (refunded without taking it back): gone, and not granted again', () async {
+      final s = await ownsPlus();
+      account();
+      backend.verifyReturns('refunded', removeAds: false);
+      await s.reconcile();
+      expect((await entitlements.read()).plus, isFalse);
+
+      seen.clear();
+      await s.reconcile();
+      hasSession = false; // offline: the verdict stands
+      await s.reconcile();
+      await settle();
+      expect(seen.where((e) => e.plus), isEmpty, reason: 'no flash of Plus on a resume');
+
+      hasSession = true;
+      backend.verifyReturns('verified', plus: true); // the refund was reversed
+      await s.reconcile();
+      expect((await entitlements.read()).plus, isTrue);
+    });
+
+    test('it belongs to another account: it never goes off, and stays queued for a later refund', () async {
+      final s = await ownsPlus();
+      account(); // the new account has nothing
+      backend.verifyReturns('pending', removeAds: false);
+      await s.onSessionChanged('user-2');
+      now = now.add(const Duration(minutes: 11));
+      await s.reconcile();
+      await settle();
+      expect(seen.every((e) => e.plus), isTrue);
+      expect(pending.entries, hasLength(1));
+
+      backend.verifyReturns('refunded', removeAds: false);
+      await s.reconcile();
+      expect((await entitlements.read()).plus, isFalse);
+    });
+
+    test('quick app switches ask once per 10 minutes', () async {
+      final s = await ownsPlus();
+      final before = asked();
+      await s.reconcile();
+      await s.reconcile();
+      now = now.add(const Duration(minutes: 9));
+      await s.reconcile();
+      expect(asked(), before + 1);
+      now = now.add(const Duration(minutes: 2));
+      await s.reconcile();
+      expect(asked(), before + 2);
+    });
+
+    test('an error changes nothing and is asked again on the next resume', () async {
+      final s = await ownsPlus(listed: false);
+      account(status: 503);
+      final before = asked();
+      await s.reconcile();
+      expect((await entitlements.read()).plus, isTrue);
+      account();
+      await s.reconcile();
+      expect(asked(), before + 2);
+      expect((await entitlements.read()).plus, isFalse);
+    });
+
+    test('no session: not asked', () async {
+      final s = await ownsPlus();
+      final before = asked();
+      hasSession = false;
+      await s.reconcile();
+      expect(asked(), before);
+      expect((await entitlements.read()).plus, isTrue);
+    });
+
+    test('the store cannot be read: nothing is taken away until it can', () async {
+      final s = await ownsPlus(listed: false);
+      account();
+      store.connects = false;
+      await s.reconcile();
+      expect((await entitlements.read()).plus, isTrue);
+      store.connects = true;
+      await s.reconcile();
+      expect((await entitlements.read()).plus, isFalse);
+    });
+
+    test('a product bought on another platform arrives on resume', () async {
+      final s = build();
+      account();
+      await s.init();
+      await s.onSessionChanged('user-1');
+      account(plus: true);
+      now = now.add(const Duration(minutes: 11));
+      await s.reconcile();
+      expect((await entitlements.read()).isVerifiedFor(EntitlementKind.plus), isTrue);
+    });
+
+    test('a purchase in progress is untouched', () async {
+      final s = build();
+      account();
+      backend.verifyReturns('verified', plus: true);
+      await s.init();
+      await s.onSessionChanged('user-1');
+      now = now.add(const Duration(minutes: 11));
+      final before = asked();
+      await s.buy(ProductIds.plus);
+      await s.reconcile();
+      expect(asked(), before);
+      expect(s.current, isA<StorePurchasing>());
+      store.emit(plusPurchase);
+      await settle();
+      expect((await entitlements.read()).plus, isTrue);
+    });
+
+    test('a purchase that lands while the answer is on its way is kept', () async {
+      final s = build();
+      account();
+      backend.verifyReturns('verified', plus: true);
+      await s.init();
+      await s.onSessionChanged('user-1');
+      now = now.add(const Duration(minutes: 11));
+      // The account's (old) answer is in, then the purchase completes.
+      store.beforeOwned = () async {
+        store.beforeOwned = null;
+        store.emit(plusPurchase);
+        await settle();
+      };
+      await s.reconcile();
+      expect((await entitlements.read()).plus, isTrue);
+    });
+  });
+
+  group('the billing service drops while the app is alive', () {
+    test('buying reopens the connection', () async {
+      final s = build();
+      await s.init();
+      store.dropped = true;
+      await s.buy(ProductIds.plus);
+      expect(store.requested, [ProductIds.plus]);
+      expect(s.current, isA<StorePurchasing>());
+    });
+
+    test('while it stays down: an error with the prices kept, and Try again works once it is back', () async {
+      final s = build();
+      await s.init();
+      store
+        ..dropped = true
+        ..connects = false;
+      await s.buy(ProductIds.plus);
+      expect(s.current, isA<StoreError>().having((e) => e.productId, 'productId', ProductIds.plus));
+      expect(s.current.priceOf(ProductIds.plus), r'$2.99');
+      expect(store.requested, isEmpty);
+
+      store.connects = true;
+      await s.buy(ProductIds.plus);
+      expect(store.requested, [ProductIds.plus]);
+    });
+
+    test('resume and restore reopen it too', () async {
+      final s = build();
+      backend.verifyReturns('verified');
+      await s.init();
+      store
+        ..dropped = true
+        ..owned = [androidPurchase()];
+      await s.reconcile();
+      expect((await entitlements.read()).removeAds, isTrue);
+      store.dropped = true;
+      expect(await s.restore(), RestoreOutcome.restored);
+    });
+
+    test('a resume with nothing new leaves the error on screen', () async {
+      final s = build();
+      await s.init();
+      await s.buy(ProductIds.plus);
+      store.fail(const StoreFailure(StoreErrorKind.other, code: 'network_error'));
+      await settle();
+      await s.reconcile();
+      expect(s.current, isA<StoreError>());
+    });
+
+    test('two quick taps open one sheet', () async {
+      final s = build();
+      await s.init();
+      await Future.wait([s.buy(ProductIds.plus), s.buy(ProductIds.plus)]);
+      expect(store.requested, [ProductIds.plus]);
     });
   });
 
@@ -480,7 +822,7 @@ void main() {
     test('an invalid Plus receipt revokes Plus only', () async {
       final s = build();
       await entitlements.markVerified(EntitlementKind.removeAds, at: t0);
-      backend.routes['/purchases/verify'] = (422, {'error': 'invalid purchase token'});
+      backend.verifyReturns('invalid');
       await s.init();
       await s.buy(ProductIds.plus);
       store.emit(androidPurchase(productId: ProductIds.plus, token: 'tok-plus'));
@@ -495,10 +837,7 @@ void main() {
       final s = build();
       backend.verifyReturns('verified');
       await s.init();
-      store.owned = [
-        androidPurchase(token: 'tok-1'),
-        androidPurchase(productId: ProductIds.plus, token: 'tok-plus'),
-      ];
+      store.owned = [androidPurchase(token: 'tok-1'), androidPurchase(productId: ProductIds.plus, token: 'tok-plus')];
       expect(await s.restore(), RestoreOutcome.restored);
       final e = await entitlements.read();
       expect(e.removeAds && e.plus, isTrue);
@@ -507,7 +846,12 @@ void main() {
 
     test('signing in merges Plus from the account', () async {
       final s = build();
-      backend.routes['/purchases/entitlements'] = (200, {'entitlements': {'remove_ads': true, 'plus': true}});
+      backend.routes['/purchases/entitlements'] = (
+        200,
+        {
+          'entitlements': {'remove_ads': true, 'plus': true},
+        },
+      );
       await s.init();
       await s.onSessionChanged('user-1');
       final e = await entitlements.read();
@@ -535,14 +879,15 @@ void main() {
   group('classify', () {
     ApiResult<VerifyResponse> failed(ApiFailure f, int code) => ApiResult.failed(f, statusCode: code);
 
-    test('404 and transient failures are later, 4xx refusals invalid', () {
+    test('no failed answer revokes a paid product; 409 is owned elsewhere', () {
       expect(PurchaseServiceImpl.classify(failed(ApiFailure.validation, 404)), VerifyOutcome.later);
       expect(PurchaseServiceImpl.classify(failed(ApiFailure.serverUnavailable, 503)), VerifyOutcome.later);
       expect(PurchaseServiceImpl.classify(failed(ApiFailure.offlineOrTransport, 0)), VerifyOutcome.later);
       expect(PurchaseServiceImpl.classify(failed(ApiFailure.unauthorized, 401)), VerifyOutcome.later);
       expect(PurchaseServiceImpl.classify(failed(ApiFailure.badResponse, 200)), VerifyOutcome.later);
-      expect(PurchaseServiceImpl.classify(failed(ApiFailure.validation, 422)), VerifyOutcome.invalid);
-      expect(PurchaseServiceImpl.classify(failed(ApiFailure.forbidden, 403)), VerifyOutcome.invalid);
+      expect(PurchaseServiceImpl.classify(failed(ApiFailure.validation, 422)), VerifyOutcome.later);
+      expect(PurchaseServiceImpl.classify(failed(ApiFailure.forbidden, 403)), VerifyOutcome.later);
+      expect(PurchaseServiceImpl.classify(failed(ApiFailure.validation, 409)), VerifyOutcome.boundElsewhere);
     });
 
     test('server states', () {

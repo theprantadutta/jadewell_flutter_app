@@ -95,6 +95,13 @@ void main() {
         applyCase(tester, c);
         await _pumpHome(tester, size: c.size, textScale: c.scale, populated: populated);
         expect(find.byType(HomeScreen), findsOneWidget);
+        // Everything shows at once; only large text on a small phone scrolls.
+        if (c.scale == 1.0) {
+          final list = tester.state<ScrollableState>(
+            find.descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable)).first,
+          );
+          expect(list.position.maxScrollExtent, 0, reason: 'home scrolls');
+        }
         await _scrollThrough(tester);
         expect(tester.takeException(), isNull);
         // Every chapter of the collection.

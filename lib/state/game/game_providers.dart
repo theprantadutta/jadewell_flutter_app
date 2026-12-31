@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'dart:isolate';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/diagnostics/error_sink.dart';
 import '../../engine/engine.dart';
+import '../app_providers.dart' show sharedPreferencesProvider;
 import '../platform_providers.dart';
 import 'game_clock.dart';
 import 'game_view_state.dart';
@@ -52,17 +55,46 @@ final gameSeedSourceProvider = Provider<int Function()>((ref) {
 final headStartBonusProvider = NotifierProvider<HeadStartBonusController, int>(HeadStartBonusController.new);
 
 class HeadStartBonusController extends Notifier<int> {
-  @override
-  int build() => 0;
+  static const _key = 'head_start_bonus';
 
-  void grant(int hints) => state += hints;
+  /// Kept on the device: the video was watched, so closing the app before
+  /// the next board must not lose it. Null in tests without preferences.
+  SharedPreferences? _prefs;
+
+  @override
+  int build() {
+    try {
+      _prefs = ref.read(sharedPreferencesProvider);
+    } on Object {
+      _prefs = null;
+    }
+    return _prefs?.getInt(_key) ?? 0;
+  }
+
+  void grant(int hints) => _set(state + hints);
+
+  void _set(int hints) {
+    state = hints;
+    unawaited(_prefs?.setInt(_key, hints));
+  }
 
   /// Returns the pending bonus and clears it.
   int take() {
     final v = state;
-    if (v != 0) state = 0;
+    if (v != 0) _set(0);
     return v;
   }
+}
+
+/// The player has just finished the first-run tutorial (not skipped it): the
+/// starter board then needs no first-move coach. This launch only.
+final tutorialFinishedProvider = NotifierProvider<TutorialFinished, bool>(TutorialFinished.new);
+
+class TutorialFinished extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void finish() => state = true;
 }
 
 /// The most recent cleared board, read by the cleared screen. Outlives the

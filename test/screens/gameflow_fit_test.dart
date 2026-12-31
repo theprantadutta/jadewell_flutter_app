@@ -4,10 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jadewell_flutter_app/data/models/settings.dart';
 import 'package:jadewell_flutter_app/data/repositories/memory_repositories.dart';
 import 'package:jadewell_flutter_app/engine/engine.dart';
+import 'package:jadewell_flutter_app/platform/ads/ad_service.dart';
 import 'package:jadewell_flutter_app/state/data_providers.dart';
 import 'package:jadewell_flutter_app/state/game/game_providers.dart';
 import 'package:jadewell_flutter_app/state/game/game_view_state.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
+import 'package:jadewell_flutter_app/ui/board/board_view.dart';
 import 'package:jadewell_flutter_app/ui/board/tile/tile_face_spec.dart';
 import 'package:jadewell_flutter_app/ui/l10n/generated/app_localizations.dart';
 import 'package:jadewell_flutter_app/ui/screens/cleared/cleared_screen.dart';
@@ -20,6 +22,7 @@ import 'package:material_ui/material_ui.dart';
 import '../ui/golden_helpers.dart' show loadJwFonts;
 import 'home/screen_harness.dart';
 import 'meta_checks.dart' show harnessLocale, localeSizes, maybeShot, tabletShots, translatedLocales;
+import 'onboarding/tutorial_helpers.dart' show matchPair, settle;
 
 /// The game-flow screens (splash, onboarding, game modals, cleared) must lay
 /// out without overflow on the phone frame (390 × 844) and the tablet
@@ -113,7 +116,7 @@ void main() {
   _forEachConfig((name, size, scale, brightness, locale) {
     testWidgets('game modals fit ($name)', (tester) async {
       final l = _configure(tester, scale, locale);
-      Future<bool> watch() async => true;
+      Future<RewardResult> watch() async => RewardResult.earned;
       final modals = <(Widget, bool)>[
         (PausedCard(time: '1:08:12', meta: l.gamePausedMeta('Butterfly Garden', l.chapterNameCreatures, 144)), false),
         (const NoMovesSheet(tilesLeft: 144, canUndo: true), true),
@@ -206,7 +209,7 @@ void main() {
                   title: l.clearedHeadStartTitle,
                   body: l.clearedHeadStartBody,
                   icon: JwIcons.hint,
-                  watch: () async => false,
+                  watch: () async => RewardResult.unavailable,
                 ),
               ),
             ),
@@ -241,6 +244,11 @@ void main() {
         // The whole beat sheet, then the Head start sheet on top.
         await _settle(tester, ClearedBeats.end + 1200);
         expect(find.text(l.clearedBoardTitle), findsOneWidget);
+        // Everything shows at once; only large text on a small phone scrolls.
+        final scroll = tester.state<ScrollableState>(
+          find.descendant(of: find.byType(ClearedScreen), matching: find.byType(Scrollable)).first,
+        );
+        if (scale == 1.0) expect(scroll.position.maxScrollExtent, 0, reason: '${r.layoutId} scrolls');
         if (_tabletShot(size, scale, locale)) {
           await maybeShot(tester, 'cleared_${r.layoutId}_${brightness.name}', depth: 2, settle: false);
         }
@@ -263,12 +271,20 @@ void main() {
           onboardingFacesProvider.overrideWith((ref) async => faces),
         ],
       );
-      await tester.pumpAndSettle();
-      for (var page = 0; page < 2; page++) {
-        await tester.tap(find.byKey(const ValueKey('onboarding-next')));
-        await tester.pumpAndSettle();
+      await settle(tester);
+      for (final (page, matches) in [1, 3, 2, 0].indexed) {
+        expect(find.textContaining('0${page + 1} / 04'), findsOneWidget);
+        final scroll = tester.state<ScrollableState>(
+          find.descendant(of: find.byType(OnboardingScreen), matching: find.byType(Scrollable)).first,
+        );
+        if (scale == 1.0) expect(scroll.position.maxScrollExtent, 0, reason: 'lesson ${page + 1} scrolls');
+        for (var i = 0; i < matches; i++) {
+          await tester.ensureVisible(find.byType(BoardView));
+          await matchPair(tester);
+        }
+        if (page < 3) await tester.tap(find.byKey(const ValueKey('onboarding-next')));
+        await settle(tester);
       }
-      expect(find.textContaining('03 / 03'), findsOneWidget);
     });
 
     testWidgets('splash fits ($name)', (tester) async {

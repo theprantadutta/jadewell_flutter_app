@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/api/api_result.dart';
@@ -14,19 +15,28 @@ import 'platform_providers.dart';
 /// The player's backend session. Offline-first: the app works without it;
 /// it is established opportunistically and retried on demand.
 class BackendSession {
-  const BackendSession({required this.identity, this.user, this.isNewUser = false, this.lastFailure});
+  const BackendSession({
+    required this.identity,
+    this.user,
+    this.isNewUser = false,
+    this.lastFailure,
+    this.fromCache = false,
+  });
 
   /// Firebase identity (always present once signed in, even offline).
   final AuthIdentity identity;
 
-  /// Backend profile, null until the first successful exchange.
+  /// Backend profile, null until the first successful exchange ever.
   final BackendUser? user;
+
+  /// [user] is the copy from last time; the backend hasn't answered yet.
+  final bool fromCache;
   final bool isNewUser;
 
   /// Why the last backend attempt failed, if it did.
   final ApiFailure? lastFailure;
 
-  bool get isOnline => user != null && lastFailure == null;
+  bool get isOnline => user != null && !fromCache && lastFailure == null;
 }
 
 /// How Settings > Account > Delete account ended.
@@ -53,26 +63,38 @@ class SessionController extends AsyncNotifier<BackendSession> {
   StreamSubscription<AuthIdentity?>? _authSub;
   String? _exchangedUid;
 
+  /// How often a session that isn't online is tried again in the background
+  /// (and once whenever the app returns to the foreground).
+  static const retryEvery = Duration(minutes: 2);
+
   AuthService get _auth => ref.read(authServiceProvider);
 
   @override
   Future<BackendSession> build() async {
     ref.keepAlive();
     _authSub = _auth.changes.listen(_onAuthChanged);
-    ref.onDispose(() => _authSub?.cancel());
+    final lifecycle = AppLifecycleListener(onResume: retryIfOffline);
+    final retry = Timer.periodic(retryEvery, (_) => retryIfOffline());
+    ref.onDispose(() {
+      unawaited(_authSub?.cancel());
+      lifecycle.dispose();
+      retry.cancel();
+    });
 
     final identity = await _auth.ensureSignedIn();
     final store = ref.read(sessionStoreProvider);
+    final cached = store.profileFor(identity.uid);
+    final session = BackendSession(identity: identity, user: cached, fromCache: cached != null);
 
     // A stored token for this same Firebase user: use it and refresh the
     // profile in the background, without blocking start-up.
-    if (store.hasUsableToken) {
+    if (store.hasUsableTokenFor(identity.uid)) {
       _exchangedUid = identity.uid;
       unawaited(Future(refreshProfile));
-      return BackendSession(identity: identity);
+      return session;
     }
     unawaited(Future(() => ensureBackendSession(force: true)));
-    return BackendSession(identity: identity);
+    return session;
   }
 
   /// Exchanges the Firebase token for a backend JWT. Coalesced (one request
@@ -86,40 +108,107 @@ class SessionController extends AsyncNotifier<BackendSession> {
     return _inFlight = _exchange(forceRefreshToken: force).whenComplete(() => _inFlight = null);
   }
 
-  /// Called by the API client on a 401.
-  void onUnauthorized() {
-    unawaited(ref.read(sessionStoreProvider).clear());
-    unawaited(ensureBackendSession());
+  /// Tries again when the last attempt failed (or there never was one).
+  void retryIfOffline() {
+    if (!(state.value?.isOnline ?? false)) unawaited(ensureBackendSession(force: true));
+  }
+
+  /// Called by the API client on a 401 for a request sent with [rejected].
+  /// Returns the token to retry with, or null when there is none.
+  Future<String?> renewToken(String? rejected) async {
+    final store = ref.read(sessionStoreProvider);
+    // A late answer to an old token: the session was renewed meanwhile.
+    if (store.token != null && store.token != rejected) return store.token;
+    if (store.token != null) await store.dropToken();
+    // Asked for something without any session: worth a try right away. A
+    // token refused straight after it was minted would only be refused again.
+    await ensureBackendSession(force: rejected == null);
+    return ref.mounted ? store.token : null;
   }
 
   Future<void> _exchange({bool forceRefreshToken = false}) async {
     _lastExchange = DateTime.now();
-    final identity = _auth.current ?? await _auth.ensureSignedIn();
-    final idToken = await _auth.idToken(forceRefresh: forceRefreshToken);
-    if (idToken == null) return;
+    // Signing in, out or linking while an exchange runs makes its answer
+    // outdated: go again for whoever is signed in now.
+    for (var i = 0; i < 3; i++) {
+      final used = await _exchangeOnce(forceRefreshToken: forceRefreshToken);
+      if (used == null || !ref.mounted) return;
+      final now = _auth.current;
+      if (now == null || (now.uid == used.uid && now.providers.length == used.providers.length)) return;
+    }
+  }
 
-    final result = await ref.read(authApiProvider).exchangeFirebaseToken(idToken);
+  /// One exchange; never throws. Returns the identity it was for, or null
+  /// when nobody could be signed in.
+  Future<AuthIdentity?> _exchangeOnce({required bool forceRefreshToken}) async {
+    final store = ref.read(sessionStoreProvider);
+    AuthIdentity? identity;
+    ApiResult<AuthResult> result;
+    try {
+      identity = _auth.current ?? await _auth.ensureSignedIn();
+      // Never act for this player with another player's token.
+      if (store.token != null && store.firebaseUid != identity.uid) await store.clear();
+      final idToken = await _auth.idToken(forceRefresh: forceRefreshToken);
+      result = idToken == null
+          ? ApiResult.failed(ApiFailure.unauthorized)
+          : await ref.read(authApiProvider).exchangeFirebaseToken(idToken);
+    } on Object catch (e, st) {
+      debugPrint('session: Firebase sign-in or token failed ($e)');
+      if (!ref.mounted) return null;
+      if (identity == null) {
+        _nobodySignedIn(e, st);
+        return null;
+      }
+      final offline = e is AuthException && e.kind == AuthErrorKind.network;
+      result = ApiResult.failed(offline ? ApiFailure.offlineOrTransport : ApiFailure.unauthorized);
+    }
+    if (!ref.mounted) return null;
+    // Outdated: _exchange goes again.
+    if (_auth.current != null && _auth.current!.uid != identity.uid) return identity;
+
     if (!result.isSuccess) {
       debugPrint('session: backend exchange failed (${result.failure!.name}, ${result.statusCode})');
-      state = AsyncData(BackendSession(identity: identity, user: state.value?.user, lastFailure: result.failure));
-      return;
+      _failed(identity, result.failure!);
+      return identity;
     }
     final auth = result.value!;
-    await ref.read(sessionStoreProvider).save(token: auth.accessToken, userId: auth.user.id);
+    await store.save(token: auth.accessToken, userId: auth.user.id, firebaseUid: identity.uid);
+    await store.saveProfile(identity.uid, auth.user);
+    if (!ref.mounted) return null;
     _exchangedUid = identity.uid;
     debugPrint('session: backend user ${auth.user.username} (${auth.user.friendCode}) new=${auth.isNewUser}');
     state = AsyncData(BackendSession(identity: identity, user: auth.user, isNewUser: auth.isNewUser));
+    return identity;
+  }
+
+  /// Not online: keeps the profile already known for this same player.
+  void _failed(AuthIdentity identity, ApiFailure failure) {
+    final last = state.value;
+    final user = last != null && last.identity.uid == identity.uid ? last.user : null;
+    state = AsyncData(BackendSession(identity: identity, user: user, lastFailure: failure));
+  }
+
+  /// Firebase has no user and couldn't make a guest (offline): there is no
+  /// session at all until a retry works.
+  void _nobodySignedIn(Object e, StackTrace st) {
+    _exchangedUid = null;
+    state = AsyncError(e, st);
   }
 
   /// Re-reads `/auth/me` (e.g. after a profile edit); cheaper than a re-exchange.
   Future<void> refreshProfile() async {
+    final uid = _auth.current?.uid;
     final result = await ref.read(authApiProvider).me();
-    final identity = _auth.current!;
+    if (!ref.mounted) return;
+    final identity = _auth.current;
+    // The account changed meanwhile: its own exchange sets the state.
+    if (identity == null || identity.uid != uid) return;
     if (result.isSuccess) {
       state = AsyncData(BackendSession(identity: identity, user: result.value));
+      await ref.read(sessionStoreProvider).saveProfile(identity.uid, result.value!);
     } else if (result.failure != ApiFailure.unauthorized) {
-      // 401 already triggered a re-exchange via onUnauthorized.
-      state = AsyncData(BackendSession(identity: identity, lastFailure: result.failure));
+      // A 401 already went through renewToken, which set the state.
+      _failed(identity, result.failure!);
     }
   }
 
@@ -198,12 +287,22 @@ class SessionController extends AsyncNotifier<BackendSession> {
       // or from the Account screen.
       debugPrint('session: new guest after deletion failed ($e)');
       ref.read(crashReporterProvider).recordNonFatal(e, st, reason: 'session_guest_after_delete');
+      if (_auth.current == null) _nobodySignedIn(e, st);
     }
     return DeleteAccountOutcome.deleted;
   }
 
   Future<void> _afterAuth(Future<AuthIdentity> Function() action) async {
-    await action(); // AuthException propagates to the UI
+    try {
+      await action(); // AuthException propagates to the UI
+    } on Object catch (e, st) {
+      // Signed out, but no new guest (offline): the old session is over.
+      if (_auth.current == null) {
+        await ref.read(sessionStoreProvider).clear();
+        _nobodySignedIn(e, st);
+      }
+      rethrow;
+    }
     await ensureBackendSession(force: true);
   }
 }

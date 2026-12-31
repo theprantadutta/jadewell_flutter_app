@@ -5,8 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jadewell_flutter_app/data/db/app_database.dart';
 import 'package:jadewell_flutter_app/data/db/daos/outbox_dao.dart';
 import 'package:jadewell_flutter_app/data/db/drift_repositories.dart';
+import 'package:jadewell_flutter_app/data/db/watch_utils.dart' show recheckDay;
 import 'package:jadewell_flutter_app/data/models/progress.dart';
 import 'package:jadewell_flutter_app/data/models/settings.dart';
+import 'package:jadewell_flutter_app/data/repositories/repositories.dart' show kDailySaveKey;
 import 'package:jadewell_flutter_app/engine/engine.dart';
 
 GameResult result({
@@ -137,6 +139,31 @@ void main() {
       expect((p.clears, p.bestTimeMs), (0, null));
       expect((await stats.watch().first).gamesPlayed, 0);
       expect(await db.dailyDao.entry('2026-11-16'), isNull);
+    });
+
+    test('the daily has its own save: neither board of a layout touches the other', () async {
+      final repo = DriftProgressRepository(db, clock: clock);
+      await repo.saveGame('turtle', stateJson: {'seed': 1}, elapsedMs: 1, fractionCleared: 0.25);
+      await repo.saveGame(kDailySaveKey, stateJson: {'seed': 42}, elapsedMs: 2, fractionCleared: 0.5);
+      expect((await repo.watchAll().first).keys, ['turtle'], reason: 'the daily is not a layout');
+      await repo.recordResult(result(dailyDate: '2026-11-16'));
+      expect(await repo.loadSavedGame(kDailySaveKey), isNull);
+      expect((await repo.loadSavedGame('turtle'))!.stateJson['seed'], 1);
+      expect((await repo.watchAll().first)['turtle']!.savedFraction, 0.25);
+    });
+
+    test('a day that changed while the phone slept shows as soon as the app is back', () async {
+      final days = <String>[];
+      final sub = DriftDailyRepository(db, const ['turtle'], clock: clock).watchToday().listen((d) => days.add(d.date));
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+      now = now.add(const Duration(days: 1));
+      recheckDay();
+      await pumpEventQueue();
+      expect(days.toSet(), {'2026-11-16', '2026-11-17'});
+      recheckDay();
+      await pumpEventQueue();
+      expect(days.last, '2026-11-17');
     });
 
     test('clears the saved game; stats snapshot is coalesced', () async {
@@ -292,6 +319,24 @@ void main() {
       expect((s.gamesPlayed, s.boardsCleared, s.tilesMatched), (5, 4, 636));
       expect(s.last7Days, [1, 0, 0, 0, 0, 1, 2]);
       expect((await stats.watch().first).gamesPlayed, 5);
+    });
+
+    test('time, help used and dailies over every game', () async {
+      now = DateTime(2026, 11, 16, 12);
+      final repo = DriftProgressRepository(db, clock: clock);
+      await repo.recordResult(result(playedAt: now));
+      await repo.recordResult(result(playedAt: now, outcome: GameOutcome.abandoned, tiles: 60));
+      final one = result(playedAt: now);
+      final s = await DriftStatsRepository(db, clock: clock).read();
+      expect(s.timePlayedMs, 2 * one.timeMs);
+      expect(s.clearTimeMs, one.timeMs);
+      expect(s.averageClearMs, one.timeMs);
+      expect(s.starsEarned, one.stars);
+      expect((s.hintsUsed, s.undos, s.shufflesUsed), (2 * one.hintsUsed, 2 * one.undos, 2 * one.shufflesUsed));
+      expect(s.noHelpClears, one.hintsUsed + one.undos + one.shufflesUsed == 0 ? 1 : 0);
+      expect(s.longestMatchStreak, one.longestStreak);
+      expect(s.dailiesCleared, 0);
+      expect(s.winRate, 50);
     });
   });
 

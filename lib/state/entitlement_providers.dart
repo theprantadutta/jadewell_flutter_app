@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,8 +21,9 @@ export '../data/repositories/entitlement_repository.dart' show Entitlement, Enti
 /// [driftEntitlementRepositoryProvider].
 final entitlementRepositoryProvider = Provider<EntitlementRepository>((ref) => MemoryEntitlementRepository());
 
-final driftEntitlementRepositoryProvider =
-    Provider<EntitlementRepository>((ref) => DriftEntitlementRepository(ref.watch(databaseProvider)));
+final driftEntitlementRepositoryProvider = Provider<EntitlementRepository>(
+  (ref) => DriftEntitlementRepository(ref.watch(databaseProvider)),
+);
 
 final purchasesApiProvider = Provider<PurchasesApi>((ref) => PurchasesApi(ref.watch(apiClientProvider)));
 
@@ -72,9 +74,7 @@ final lowestOfferPriceProvider = Provider<String?>((ref) {
 
 /// The localized Plus price, or null while the store doesn't sell it (the
 /// "Get Plus" links hide then).
-final plusPriceProvider = Provider<String?>(
-  (ref) => _currentStatus(ref).priceOf(ProductIds.plus),
-);
+final plusPriceProvider = Provider<String?>((ref) => _currentStatus(ref).priceOf(ProductIds.plus));
 
 /// The store status now, also before [storeStatusProvider]'s first event
 /// (a one-off `ref.read` from a sheet would otherwise see nothing).
@@ -83,11 +83,16 @@ StoreStatus _currentStatus(Ref ref) =>
 
 // ---- start-up ----
 
+/// Device checks of the Plus paths without a purchase:
+/// `flutter build apk --profile --dart-define=JW_PLUS=true`. Never in release.
+const kForcePlus = !kReleaseMode && bool.fromEnvironment('JW_PLUS');
+
 /// Call once from main.dart after the container exists. Never blocks:
 ///
 /// * connects to the store and reconciles owned purchases (background);
 /// * reconciles again on every resume (pending payments that cleared,
-///   unfinished transactions, a stuck "Verifying…");
+///   unfinished transactions, a stuck "Verifying…"), and checks whether the
+///   free Plus trial ran out meanwhile;
 /// * whenever the backend session is online for a (new) user, merges that
 ///   account's server entitlements and retries pending verifications, and
 ///   syncs the free Plus trial ([PlusTrialController.sync]);
@@ -98,7 +103,12 @@ void startPurchases(ProviderContainer container) {
   final service = container.read(purchaseServiceProvider);
   unawaited(service.init());
 
-  AppLifecycleListener(onResume: () => unawaited(service.reconcile()));
+  AppLifecycleListener(
+    onResume: () {
+      unawaited(service.reconcile());
+      container.read(plusTrialProvider.notifier).onResume();
+    },
+  );
 
   container.listen<AsyncValue<BackendSession>>(sessionProvider, (_, next) {
     final s = next.value;
@@ -108,8 +118,14 @@ void startPurchases(ProviderContainer container) {
     }
   });
 
-  container.listen<bool>(adsOffProvider, (_, off) => container.read(adServiceProvider).setAdsRemoved(off),
-      fireImmediately: true);
-  container.listen<bool>(plusActiveProvider, (_, on) => container.read(adServiceProvider).setPlus(on),
-      fireImmediately: true);
+  container.listen<bool>(
+    adsOffProvider,
+    (_, off) => container.read(adServiceProvider).setAdsRemoved(off || kForcePlus),
+    fireImmediately: true,
+  );
+  container.listen<bool>(
+    plusActiveProvider,
+    (_, on) => container.read(adServiceProvider).setPlus(on || kForcePlus),
+    fireImmediately: true,
+  );
 }

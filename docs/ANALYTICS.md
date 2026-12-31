@@ -10,10 +10,10 @@ Debug/profile builds print what release would send (`analytics: ...` in logcat).
 | Event | Params | When |
 |---|---|---|
 | `app_open` | | Splash, once per launch |
-| `onboarding_step` | `step` | Legacy (app ≤ 1.0.6): each onboarding page shown. No longer sent |
+| `onboarding_step` | `flow`, `step` | First run: each tutorial lesson shown for the first time (see "First run" below) |
 | `onboarding_complete` | `flow`, `step`, `skipped` | First run done (see "First run" below) |
-| `coach_complete` | `layout_id`, `time_ms` | First match on the starter board under the first-move coach |
-| `how_to_play_open` | `source` (`settings`) | Settings → How to play opened (the old onboarding pages) |
+| `coach_complete` | `layout_id`, `time_ms` | First match on the starter board under the first-move coach (not after a finished tutorial) |
+| `how_to_play_open` | `source` (`settings`) | Settings → How to play opened (the tutorial, replayed) |
 | `layout_start` | `layout_id`, `daily`, `tiles`, `lifetime_clears`, `days_since_install`, `resumed` or `restart` | Board dealt, resumed or restarted |
 | `board_cleared` | `layout_id`, `daily`, `tiles`, `lifetime_clears`, `days_since_install`, `time_ms`, `hints`, `undos`, `shuffles`, `stars` | Board cleared |
 | `board_abandon` | `layout_id`, `daily`, `tiles`, `lifetime_clears`, `days_since_install`, `tiles_left`, `time_ms`, `trigger` (`background` / `quit` / `restart`), `deadlocked` (0/1), `hints`, `undos`, `shuffles` | Left mid-board; at most once per attempt (see "Board attempts") |
@@ -23,7 +23,7 @@ Debug/profile builds print what release would send (`analytics: ...` in logcat).
 | `second_chance` | `layout_id`, `kind` (`rewarded` / `plus`) | Second chance paid out |
 | `deadlock_shown` | `layout_id`, `tiles_left` | |
 | `no_moves_choice` | `layout_id`, `choice` (`shuffle` / `undo` / `restart` / `dismissed`), `source` (`auto` = the board deadlocked, `hint`, `shuffle` = the button opened it), `tiles_left` | The player answered the No-moves sheet |
-| `reward_offer` | `layout_id` (all but `streak_repair`), `kind` (`hint` / `shuffle` / `second_chance` / `head_start` / `unlock` / `streak_repair`), `result` (`shown` / `accepted` / `declined` / `unavailable` / `plus`) | See "Reward offers" |
+| `reward_offer` | `layout_id` (all but `streak_repair`), `kind` (`hint` / `shuffle` / `second_chance` / `head_start` / `unlock` / `streak_repair`), `result` (`shown` / `accepted` / `declined` / `unavailable` / `plus` / `limit`: the board's extra help was used up, so a toast showed instead of an offer) | See "Reward offers" |
 | `daily_start` | `layout_id`, `replay` (0/1: today's daily already cleared, an unranked replay), `resumed` (0/1: a saved daily continued) | Daily board opened. Count new daily starts with `resumed = 0` |
 | `daily_complete` | `layout_id`, `time_ms`, `stars`, `streak` (daily streak after this clear; left out if it can't be read) | Daily cleared |
 | `stars_earned` | `layout_id`, `stars` | |
@@ -38,7 +38,7 @@ Debug/profile builds print what release would send (`analytics: ...` in logcat).
 | `account_link_failed` | `provider` (`google` / `apple` / `email`), `kind` (AuthErrorKind: `cancelled`, `credentialInUse`, `emailInUse`, `invalidCredentials`, `weakPassword`, `invalidEmail`, `network`, `unsupported`, `unknown`), `flow` (`link` = adding it to this account, `sign_in` = switching to the existing account) | Linking or switching failed (`cancelled` included) |
 | `sign_out` | | Signed out (back to a new guest) |
 | `account_deleted` | | Account deleted on the server and the device wiped |
-| `settings_changed` | `setting`, `setting_value` (switches `1`/`0`; `theme` `light`/`dark`/`system`; `tile_size` `small`/`medium`/`large`; `language` the language code, or `system` for the device's; none for `reset_progress`) | Settings change. `daily_reminder` is logged once the outcome is known: `setting_value` = whether reminders ended up on (a refused OS dialog gives `0`). Named `setting_value`, not `value`, because GA4 treats `value` as monetary |
+| `settings_changed` | `setting`, `setting_value` (switches `1`/`0`; `theme` `light`/`dark`/`system`; `tile_size` `small`/`medium`/`large`; `language` the language code, or `system` for the device's; `refresh_rate` the Hz as text, or `auto`; none for `reset_progress`) | Settings change. `daily_reminder` is logged once the outcome is known: `setting_value` = whether reminders ended up on (a refused OS dialog gives `0`). Named `setting_value`, not `value`, because GA4 treats `value` as monetary |
 | `iap_view` | `source` (`settings` / `cleared` / `reward_sheet` / `unlock_sheet` / `direct`), `state` (`ready` / `unavailable` / `owned`) | Purchase screen opened (docs/IAP.md) |
 | `iap_start`, `iap_cancel`, `iap_pending` | `product` (`remove_ads` / `plus`) | |
 | `iap_success` | `product`, `verified` (1/0), `value` (double, store price), `currency` | Bought (granted; verified or queued) |
@@ -49,7 +49,8 @@ Debug/profile builds print what release would send (`analytics: ...` in logcat).
 | `ad_shown` | `format`, `placement`, `reason` | |
 | `jw_ad_reward` | `placement`, `format` | |
 | `ad_load_failed` | `format`, `code`, `message`, `attempt` | Each failed load, retries included |
-| `ad_revenue` | `format`, `value_micros`, `currency`, `precision` | AdMob paid event |
+| `ad_load_stats` | `format`, `requested`, `filled`, `failed` | Loads since the last trip to the background, one event per format, sent when the app is backgrounded. `filled` ÷ `requested` is the fill rate |
+| `ad_revenue` | `format`, `placement`, `ad_source` (the network that paid), `value_micros`, `currency`, `precision` | AdMob paid event |
 | `more_games` | `stage`, `source` (`opened` only), `game` (all other stages) | Settings → More games; see "More games" below |
 
 `lifetime_clears` is the number of boards the player has cleared (counting this
@@ -95,8 +96,8 @@ changes.
 `reward_offer` follows each rewarded-video offer: `shown` when it appears,
 then one of `accepted` (the video paid out and the reward was granted),
 `declined` (closed, "Not now", or the "Get Plus" link) or `unavailable` (the
-player chose to watch but the ad failed or paid nothing; the "ad unavailable"
-toast; with Plus: this board's cap of 3 extras is reached). `plus` = granted
+player chose to watch but the ad failed or paid nothing; a toast says
+why). `limit`: this board's 3 extras are used up, so only a toast showed. `plus` = granted
 through Jadewell Plus without a video (docs/ADS.md, "Jadewell Plus").
 
 - `hint`, `shuffle`: the board's video offer sheet, after the free ones are spent.
@@ -112,19 +113,29 @@ through Jadewell Plus without a video (docs/ADS.md, "Jadewell Plus").
   `shuffle_used` `kind = plus` and `second_chance` `kind = plus` give the same
   split for the rewards themselves.
 
-## First run (play first, after 1.0.6)
+## First run (tutorial, then the starter board; after 2.0.0)
 
-A new player (`onboarding_done` unset) goes from the splash straight into the
-starter board (`layout_id = sprout`, 40 tiles, index.json `starter`). No intro
-pages: the board coaches the first move (the first matching free pair glows and
-a "Tap two matching free tiles" tip shows until the first match). The old
-onboarding pages are Settings → How to play.
+A new player (`onboarding_done` unset) goes from the splash to the tutorial
+(`lib/ui/screens/onboarding/`): four short lessons with real tiles to tap
+(1 match a pair, 2 free tiles, 3 flowers and seasons, 4 Hint, Undo and
+Shuffle). Finishing, skipping or backing out of it all open the starter board.
+Settings → How to play replays it and logs only `how_to_play_open`. Practice
+moves log nothing and are never saved.
 
-- `onboarding_complete` is logged when the splash hands over to the starter
-  board, and `onboarding_done` is set then, so leaving the board unfinished
-  never brings the intro back. Params: `flow = play_first`, `skipped = false`,
-  `step = 0` (no intro pages were shown). Older versions sent `step` 1–3 and
-  `skipped` true/false without `flow`; filter on `flow` to separate them.
+- `onboarding_step` (`flow = tutorial`, `step` 1–4): a lesson shown for the
+  first time. Going back to an earlier one logs nothing.
+- `onboarding_complete` (`flow = tutorial`, `step` = the lesson it ended on,
+  `skipped` = true for Skip or Back, false for the last page's Play button).
+  An app closed halfway sends steps but no `onboarding_complete`.
+- `onboarding_done` is set as soon as the tutorial is on screen, so it is never
+  forced twice. If settings can't be read in time the splash goes home and
+  writes nothing.
+- After a finished tutorial the starter board has no first-move coach (glowing
+  pair and "Tap two matching free tiles"), so no `coach_complete` either.
+  After a skip the coach stays.
+- Earlier versions: 1.0.7 to 2.0.0 went straight to the starter board and sent
+  `flow = play_first`, `skipped = false`, `step = 0`. Up to 1.0.6 there were
+  static pages: `step` 1–3 without `flow`. Filter on `flow` to separate them.
 - `coach_complete` marks the first match (`time_ms` = board time to it). It is
   logged at most once per board and only on the starter board for a player with
   `lifetime_clears = 0`.
@@ -224,7 +235,7 @@ Crashlytics in release, debug-print in debug/profile, no-op in tests;
   `sync_drain`, `db_progress` / `db_stats` / `db_daily` / `db_streak_offer`
   (read models), `startup_sign_in` (not when offline),
   `session_guest_after_delete`, `notifications_*`, `splash_settings`,
-  `splash_save_onboarding`, `splash_starter_board`.
+  `tutorial_save_onboarding`, `splash_starter_board`.
 
 ## API headers
 
@@ -235,23 +246,24 @@ Every request carries `X-Install-Id`, `X-App-Version`, `X-App-Build`,
 ## What to look at
 
 1. **First-board funnel** (Explore → Funnel): `first_open` → `onboarding_complete`
-   → `layout_start` → `coach_complete` → `board_cleared` with
+   → `layout_start` → `board_cleared` with
    `lifetime_clears = 1`. This is the number to move first. From the release after 1.0.6 the first
    board is the 40-tile starter (`layout_id = sprout`); from 1.1.1 it is the
    16-tile `seedling`, followed by `sprout`.
 2. **Where boards are left:** `board_abandon` by `layout_id`, `tiles`,
    `tiles_left`, `lifetime_clears`, `deadlocked` and `days_since_install`
    (day 0 = install day); `no_moves_choice` for what players do when stuck.
-3. **Onboarding drop-off:** up to 1.0.6, `onboarding_step` by `step` and
-   `onboarding_complete` by `skipped`; after that there are no intro pages, so
-   look at `coach_complete` vs `board_abandon` on the first board (`sprout`,
-   `seedling` from 1.1.1) instead, and
+3. **Onboarding drop-off:** `onboarding_step` by `step` and
+   `onboarding_complete` by `skipped` and `step`, with `flow = tutorial`.
+   Versions 1.0.7 to 2.0.0 had no intro: look at `coach_complete` vs
+   `board_abandon` on the first board (`sprout`, `seedling` from 1.1.1). Also
    `how_to_play_open` for who wants the rules.
 4. **Retention:** Reports → Retention, and Explore → Cohort by first-session week.
 5. **Ad health:** `ad_load_failed` by `format` × `code` × `message` (code 3 =
    no fill, which is normal for a new app; anything else is a setup problem) and
    by `attempt` (retries inflate the raw count).
-6. **Revenue:** AdMob for money; `ad_revenue` × `format` here for per-user value.
+6. **Revenue:** AdMob for money; `ad_revenue` × `format`, `placement` or `ad_source` here for per-user value and for what each offer earns.
+   Register in GA4: `ad_source` (dimension), `requested`, `filled`, `failed` (metrics).
 
 Closed-testing data is noisy: Play pre-launch devices (`app_clear_data`, US/NL/SG
 traffic) and tester-exchange installs inflate users and deflate engagement.
@@ -389,7 +401,7 @@ event, `more_games`, by `stage`; the screen is `screen_view` `more_games`.
 
 | `stage` | Params | When |
 |---|---|---|
-| `opened` | `source` (`settings`; `direct` if the route is opened any other way) | The screen opened, once per visit |
+| `opened` | `source` (`settings`; `developer` from Meet the developer; `direct` if the route is opened any other way) | The screen opened, once per visit |
 | `shown` | `game` | A card was first built (the list builds cards as they come near the screen), once per game per visit |
 | `tapped` | `game` | The card or its Get button was tapped |
 | `open_failed` | `game` | The store link could not be opened (a toast says so) |

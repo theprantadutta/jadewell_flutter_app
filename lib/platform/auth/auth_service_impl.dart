@@ -37,8 +37,13 @@ class FirebaseAuthServiceImpl implements AuthService {
   }
 
   @override
-  Future<String?> idToken({bool forceRefresh = false}) async =>
-      _auth.currentUser?.getIdToken(forceRefresh);
+  Future<String?> idToken({bool forceRefresh = false}) async {
+    try {
+      return await _auth.currentUser?.getIdToken(forceRefresh);
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(_kind(e.code), e.code);
+    }
+  }
 
   // ---- linking (keeps the guest's uid, so all progress stays) ----
 

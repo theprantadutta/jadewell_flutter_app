@@ -27,14 +27,24 @@ final appVersionProvider = FutureProvider<String>((ref) async {
 /// The backend user id, so social data reloads when the account changes.
 final _backendUserIdProvider = Provider<String?>((ref) => ref.watch(sessionProvider).value?.user?.id);
 
+/// Loads again when the session comes online after [failed] (the user id may
+/// be the same as before, from the cached profile, so it can't tell).
+void _reloadOnceOnline(Ref ref, bool Function() failed) => ref.listen(sessionProvider, (before, now) {
+      final wasOnline = before?.value?.isOnline ?? false;
+      if (!wasOnline && (now.value?.isOnline ?? false) && failed()) ref.invalidateSelf();
+    });
+
 // ---- leaderboards ----
 
 /// A leaderboard tab: the last page that loaded (kept across failures so a
 /// flaky refresh never blanks the list) and the latest failure, if any.
 class LeaderboardView {
-  const LeaderboardView({this.page, this.failure, this.statusCode});
+  const LeaderboardView({this.page, this.period, this.failure, this.statusCode});
 
   final LeaderboardPage? page;
+
+  /// The UTC date or ISO week [page] is for.
+  final String? period;
   final ApiFailure? failure;
   final int? statusCode;
 
@@ -58,7 +68,12 @@ class LeaderboardController extends AsyncNotifier<LeaderboardView> {
   Future<LeaderboardView> build() async {
     ref.keepAlive();
     ref.watch(_backendUserIdProvider);
-    final previous = state.value?.page;
+    _reloadOnceOnline(ref, () => state.value?.failure != null);
+    // The app can stay open past midnight UTC: today's board is another one.
+    ref.listen(dailyProvider.select((d) => d.value?.date), (before, now) {
+      if (before != null && now != null && before != now) ref.invalidateSelf();
+    });
+    final previous = state.value;
     // Just cleared today's daily? Push it to the server first so the board
     // includes it (the outbox otherwise waits for its debounce).
     if (kind != LeaderboardKind.weekly && (ref.read(dailyProvider).value?.clearedToday ?? false)) {
@@ -70,8 +85,11 @@ class LeaderboardController extends AsyncNotifier<LeaderboardView> {
     }
     final now = ref.read(socialClockProvider)().toUtc();
     final r = await ref.read(socialRepositoryProvider).leaderboard(kind, now);
-    if (r.isSuccess) return LeaderboardView(page: r.value);
-    return LeaderboardView(page: previous, failure: r.failure, statusCode: r.statusCode);
+    final period = kind == LeaderboardKind.weekly ? isoWeekKey(now) : utcDateKey(now);
+    if (r.isSuccess) return LeaderboardView(page: r.value, period: period);
+    // Yesterday's page is not today's: only the same period's is kept.
+    final kept = previous?.period == period ? previous?.page : null;
+    return LeaderboardView(page: kept, period: period, failure: r.failure, statusCode: r.statusCode);
   }
 
   Future<void> refresh() async {
@@ -127,6 +145,7 @@ class FriendsController extends AsyncNotifier<FriendsView> {
   Future<FriendsView> build() async {
     ref.keepAlive();
     ref.watch(_backendUserIdProvider);
+    _reloadOnceOnline(ref, () => state.value?.failure != null);
     final previous = state.value;
     final (friends, requests) = await (_repo.friends(), _repo.requests()).wait;
     if (friends.isSuccess && requests.isSuccess) {
@@ -166,9 +185,16 @@ class FriendsController extends AsyncNotifier<FriendsView> {
     return r;
   }
 
+  /// 404/409: the row is out of date (cancelled, already answered, removed on
+  /// the other side), so load the real lists.
+  bool _failed(ApiResult<Object?> r) {
+    if (r.statusCode == 404 || r.statusCode == 409) ref.invalidateSelf();
+    return false;
+  }
+
   Future<bool> accept(FriendRequest request) async {
     final r = await _repo.accept(request.id);
-    if (!r.isSuccess) return false;
+    if (!r.isSuccess) return _failed(r);
     _logFriendAdded('request');
     final v = state.value;
     if (v != null) {
@@ -182,7 +208,7 @@ class FriendsController extends AsyncNotifier<FriendsView> {
 
   Future<bool> decline(FriendRequest request) async {
     final r = await _repo.decline(request.id);
-    if (!r.isSuccess) return false;
+    if (!r.isSuccess) return _failed(r);
     final v = state.value;
     if (v != null) state = AsyncData(v.copyWith(incoming: [for (final x in v.incoming) if (x.id != request.id) x]));
     return true;
@@ -190,7 +216,7 @@ class FriendsController extends AsyncNotifier<FriendsView> {
 
   Future<bool> cancel(FriendRequest request) async {
     final r = await _repo.cancel(request.id);
-    if (!r.isSuccess) return false;
+    if (!r.isSuccess) return _failed(r);
     final v = state.value;
     if (v != null) state = AsyncData(v.copyWith(outgoing: [for (final x in v.outgoing) if (x.id != request.id) x]));
     return true;
@@ -198,7 +224,7 @@ class FriendsController extends AsyncNotifier<FriendsView> {
 
   Future<bool> remove(Friend friend) async {
     final r = await _repo.remove(friend.userId);
-    if (!r.isSuccess) return false;
+    if (!r.isSuccess) return _failed(r);
     final v = state.value;
     if (v != null) state = AsyncData(v.copyWith(friends: [for (final x in v.friends) if (x.userId != friend.userId) x]));
     // The friends board changed.

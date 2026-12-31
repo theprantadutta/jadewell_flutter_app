@@ -87,7 +87,9 @@ class SettingsController extends StreamNotifier<AppSettings> {
   AppSettings get current => state.value ?? const AppSettings();
 
   Future<void> change(AppSettings Function(AppSettings) edit) async {
-    final next = edit(current);
+    // Not loaded yet: read first, or the defaults would overwrite everything.
+    final now = state.value ?? await ref.read(settingsRepositoryProvider).read();
+    final next = edit(state.value ?? now);
     state = AsyncData(next);
     await ref.read(settingsRepositoryProvider).write(next);
   }

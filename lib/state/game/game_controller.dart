@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'dart:math' show min;
 import 'dart:typed_data' show Int8List;
 
 import 'package:flutter/foundation.dart';
@@ -76,6 +77,18 @@ class GameController extends Notifier<GameViewState> {
   bool _inactive = false;
   bool _dirty = false;
   int? _dailySeed;
+
+  /// Head-start hints granted to this board (carried through a restart).
+  int _bonusHints = 0;
+  bool _bonusSpent = false;
+
+  /// The last hinted pair, while the board has not changed since.
+  (int, int)? _lastHint;
+  Timer? _comboTimer;
+
+  /// A dialog of the board is open (set by the screen): coming back to the
+  /// app then resumes the board, or the dialog's buttons would do nothing.
+  bool dialogOpen = false;
   int _lastMatchMs = -kComboWindowMs * 2;
 
   /// This board is the catalogue's starter board.
@@ -151,8 +164,11 @@ class GameController extends Notifier<GameViewState> {
 
       GameState? game;
       var elapsed = 0;
-      if (launch.seed == null && !(launch.daily && dailyCleared)) {
-        final saved = await _repo.loadSavedGame(info.id);
+      if (launch.seed == null) {
+        // A daily started before dailies had their own save is under the
+        // layout's id; the seed check below tells it apart.
+        final saved = await _repo.loadSavedGame(_saveKey(info.id)) ??
+            (launch.daily ? await _repo.loadSavedGame(info.id) : null);
         if (saved != null) {
           try {
             final g = GameState.fromJson(info.layout, saved.stateJson);
@@ -172,12 +188,19 @@ class GameController extends Notifier<GameViewState> {
       _lifetimeClears = await clears;
       if (!ref.mounted) return;
 
-      final bonus = ref.read(headStartBonusProvider.notifier).take();
-      if (bonus > 0) game = cmd.grantHint(game, count: bonus).$1;
+      _bonusHints = ref.read(headStartBonusProvider);
+      if (_bonusHints > 0) game = cmd.grantHint(game, count: _bonusHints).$1;
+      // Spent on a board that has moves; a board left untouched keeps it for
+      // the next one.
+      if (game.moveLog.isNotEmpty) _spendBonus();
 
       _clock.reset(elapsed);
-      // A brand-new player's starter board coaches the first move.
-      _coaching = _starter && (_lifetimeClears ?? 0) == 0 && game.tilesMatched == 0;
+      // A brand-new player's starter board coaches the first move, unless
+      // the tutorial just did.
+      _coaching = _starter &&
+          (_lifetimeClears ?? 0) == 0 &&
+          game.tilesMatched == 0 &&
+          !ref.read(tutorialFinishedProvider);
       state = state.copyWith(
         phase: GamePhase.playing,
         info: info,
@@ -216,6 +239,10 @@ class GameController extends Notifier<GameViewState> {
     }
   }
 
+  /// Where this board is saved: the daily apart from the same layout in the
+  /// collection, so neither overwrites or clears the other.
+  String _saveKey(String layoutId) => launch.daily ? kDailySaveKey : layoutId;
+
   /// Awaits a provider's future while listening to it, so a stream provider
   /// is not paused for lack of listeners (Riverpod 3).
   Future<T> _readFuture<T>(ProviderListenable<Future<T>> future) async {
@@ -245,6 +272,15 @@ class GameController extends Notifier<GameViewState> {
   /// shuffle, never an ad; [HintAvailability.needsReward]: the video offer).
   HintAvailability useHint() {
     if (!_canPlay) return HintAvailability.none;
+    // Nothing changed since the last hint: point at the same pair again
+    // instead of spending another one on it.
+    final last = _lastHint;
+    if (last != null) {
+      state = state.copyWith(hint: () => last);
+      _startHintTimer();
+      _audio.play(Sfx.hint);
+      return HintAvailability.free;
+    }
     final availability = state.hintAvailability;
     if (availability == HintAvailability.free) _applyHint();
     return availability;
@@ -252,16 +288,22 @@ class GameController extends Notifier<GameViewState> {
 
   /// Plays a rewarded video for a hint. Only when a matching pair exists
   /// (otherwise the reward could not resolve); the hint is granted only if
-  /// the ad reports the reward. Returns whether a hint was shown.
-  Future<bool> watchAdForHint() async {
-    if (!_canPlay || state.hintAvailability != HintAvailability.needsReward) return false;
+  /// the ad reports the reward. Returns how it ended ([RewardResult.earned]:
+  /// the hint is showing).
+  Future<RewardResult> watchAdForHint() async {
+    if (!_canPlay || state.hintAvailability != HintAvailability.needsReward) return RewardResult.unavailable;
     final viaPlus = plus;
-    final rewarded = await _playRewarded(RewardBusy.hint, RewardedPlacement.hint);
-    if (!rewarded || !ref.mounted || state.game == null || state.game!.availableMoves.isEmpty) return false;
+    final result = await _playRewarded(RewardBusy.hint, RewardedPlacement.hint);
+    if (!result.granted || !ref.mounted) return result;
+    if (state.game == null || state.game!.availableMoves.isEmpty) return RewardResult.notApplied;
     state = state.copyWith(game: cmd.grantHint(state.game!).$1);
     _applyHint(kind: viaPlus ? 'plus' : 'rewarded');
-    return true;
+    return result;
   }
+
+  /// Set when another extra hint or shuffle would be refused on this board:
+  /// the screen says so instead of offering one.
+  RewardResult? get helpLimit => _ads.boardHelpLimit;
 
   /// The player owns Jadewell Plus: the rewarded offers grant their reward
   /// without a video (the ad service enforces the same per-board cap), with
@@ -296,12 +338,12 @@ class GameController extends Notifier<GameViewState> {
   bool shuffleFromDeadlock() => _shuffle(free: true, rewarded: false);
 
   /// Plays a rewarded video for a shuffle (after the free ones are spent).
-  Future<bool> watchAdForShuffle() async {
-    if (!_canPlay || state.shuffleAvailability != ShuffleAvailability.needsReward) return false;
+  Future<RewardResult> watchAdForShuffle() async {
+    if (!_canPlay || state.shuffleAvailability != ShuffleAvailability.needsReward) return RewardResult.unavailable;
     final viaPlus = plus;
-    final rewarded = await _playRewarded(RewardBusy.shuffle, RewardedPlacement.shuffle);
-    if (!rewarded || !ref.mounted) return false;
-    return _shuffle(free: false, rewarded: true, viaPlus: viaPlus);
+    final result = await _playRewarded(RewardBusy.shuffle, RewardedPlacement.shuffle);
+    if (!result.granted || !ref.mounted) return result;
+    return _shuffle(free: false, rewarded: true, viaPlus: viaPlus) ? result : RewardResult.notApplied;
   }
 
   bool _shuffle({required bool free, required bool rewarded, bool viaPlus = false}) {
@@ -432,42 +474,43 @@ class GameController extends Notifier<GameViewState> {
 
   /// Plays the rewarded interstitial (Plus: none); grants +1 hint and +1
   /// shuffle only if the ad paid out.
-  Future<bool> watchSecondChance() async {
-    if (!_canPlay) return false;
+  Future<RewardResult> watchSecondChance() async {
+    if (!_canPlay) return RewardResult.unavailable;
     final viaPlus = plus;
     state = state.copyWith(busy: () => RewardBusy.secondChance);
     _syncClock();
-    var rewarded = false;
+    var result = RewardResult.unavailable;
     try {
-      rewarded = await _ads.showRewardedInterstitial(RewardedInterstitialPlacement.secondChance);
+      result = await _ads.showRewardedInterstitial(RewardedInterstitialPlacement.secondChance);
     } catch (e, st) {
       debugPrint('game: second chance ad failed: $e');
       _crash.recordNonFatal(e, st, reason: 'ad_second_chance_throw');
     }
-    if (!ref.mounted) return false;
+    if (!ref.mounted) return RewardResult.unavailable;
     state = state.copyWith(busy: () => null);
     _syncClock();
-    if (!rewarded || state.game == null) return false;
+    if (!result.granted) return result;
+    if (state.game == null) return RewardResult.notApplied;
     final withHint = cmd.grantHint(state.game!).$1;
     state = state.copyWith(game: cmd.grantShuffle(withHint).$1);
     _log(AnalyticsEvents.secondChance, {'layout_id': state.info!.id, 'kind': viaPlus ? 'plus' : 'rewarded'});
-    return true;
+    return result;
   }
 
-  Future<bool> _playRewarded(RewardBusy busy, RewardedPlacement placement) async {
+  Future<RewardResult> _playRewarded(RewardBusy busy, RewardedPlacement placement) async {
     state = state.copyWith(busy: () => busy);
     _syncClock();
-    var rewarded = false;
+    var result = RewardResult.unavailable;
     try {
-      rewarded = await _ads.showRewarded(placement);
+      result = await _ads.showRewarded(placement);
     } catch (e, st) {
       debugPrint('game: rewarded ad failed: $e');
       _crash.recordNonFatal(e, st, reason: 'ad_rewarded_throw', keys: {'placement': placement.name});
     }
-    if (!ref.mounted) return false;
+    if (!ref.mounted) return RewardResult.unavailable;
     state = state.copyWith(busy: () => null);
     _syncClock();
-    return rewarded;
+    return result;
   }
 
   /// Deals a fresh board (the daily re-deals the same seed). Spent credits
@@ -483,9 +526,14 @@ class GameController extends Notifier<GameViewState> {
     _saveTimer?.cancel();
     _clearHintTimer();
     _dirty = false;
-    final game = await ref.read(gameDealerProvider)(info.layout, _newSeed(), info.parMs);
+    // Head-start hints not used yet move to the new deal.
+    final carried = min(_bonusHints, state.game?.freeHintsLeft ?? 0);
+    var game = await ref.read(gameDealerProvider)(info.layout, _newSeed(), info.parMs);
     if (!ref.mounted) return;
-    unawaited(_guard(_repo.clearSavedGame(info.id)));
+    _bonusHints = carried;
+    if (carried > 0) game = cmd.grantHint(game, count: carried).$1;
+    _lastHint = null;
+    unawaited(_guard(_repo.clearSavedGame(_saveKey(info.id))));
     _clock.reset();
     _lastMatchMs = -kComboWindowMs * 2;
     state = state.copyWith(
@@ -506,6 +554,7 @@ class GameController extends Notifier<GameViewState> {
       'restart': 1,
       'tiles': info.tileCount,
     });
+    _ads.onBoardStarted(); // a new attempt: its extra help starts over
     _syncClock();
   }
 
@@ -553,6 +602,7 @@ class GameController extends Notifier<GameViewState> {
       case AppLifecycleState.resumed:
         _background = false;
         _inactive = false;
+        if (dialogOpen && state.pauseReason == PauseReason.background) resume();
       case AppLifecycleState.inactive:
       case AppLifecycleState.hidden:
         _inactive = true;
@@ -683,13 +733,16 @@ class GameController extends Notifier<GameViewState> {
         nextCombo = now - _lastMatchMs <= kComboWindowMs ? nextCombo + 1 : 1;
         _lastMatchMs = now;
       } else if (e is HintShown) {
-        hintPair = (e.a, e.b);
+        hintPair = _lastHint = (e.a, e.b);
       }
     }
+    if (events.any((e) => e is Matched || e is Undone || e is Shuffled)) _lastHint = null;
     if (clearHint && state.hint != null) _clearHintTimer();
     if (hintPair != null && hintPair != state.hint) _startHintTimer();
     final coach = _nextCoach(next, matched: events.any((e) => e is Matched));
     state = state.copyWith(game: next, combo: nextCombo, hint: () => hintPair, coach: () => coach);
+    if (next.moveLog.isNotEmpty) _spendBonus();
+    if (nextCombo > 0 && events.any((e) => e is Matched)) _startComboTimer();
     _emit(events, source: source, combo: nextCombo);
     if (!identical(prev, next)) {
       _dirty = true;
@@ -748,6 +801,20 @@ class GameController extends Notifier<GameViewState> {
           break;
       }
     }
+  }
+
+  void _spendBonus() {
+    if (_bonusSpent || _bonusHints == 0) return;
+    _bonusSpent = true;
+    ref.read(headStartBonusProvider.notifier).take();
+  }
+
+  /// The run of quick matches is over once its window has passed.
+  void _startComboTimer() {
+    _comboTimer?.cancel();
+    _comboTimer = Timer(const Duration(milliseconds: kComboWindowMs), () {
+      if (ref.mounted && state.combo != 0) state = state.copyWith(combo: 0);
+    });
   }
 
   void _startHintTimer() {
@@ -856,7 +923,7 @@ class GameController extends Notifier<GameViewState> {
     _dirty = false;
     await _guard(
       _repo.saveGame(
-        info.id,
+        _saveKey(info.id),
         stateJson: game.toJson(),
         elapsedMs: _clock.elapsedMs,
         fractionCleared: game.tilesMatched / game.layout.length,
@@ -912,6 +979,7 @@ class GameController extends Notifier<GameViewState> {
   void _dispose() {
     final pending = _dirty || (_saveTimer?.isActive ?? false);
     _saveTimer?.cancel();
+    _comboTimer?.cancel();
     _clearHintTimer();
     _lifecycle?.dispose();
     _clock.stop();
@@ -921,7 +989,7 @@ class GameController extends Notifier<GameViewState> {
       unawaited(
         _guard(
           _repo.saveGame(
-            s.info!.id,
+            _saveKey(s.info!.id),
             stateJson: game.toJson(),
             elapsedMs: _clock.elapsedMs,
             fractionCleared: game.tilesMatched / game.layout.length,

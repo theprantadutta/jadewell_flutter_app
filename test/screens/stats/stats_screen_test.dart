@@ -5,7 +5,7 @@ import 'package:jadewell_flutter_app/data/repositories/asset_catalogue_repositor
 import 'package:jadewell_flutter_app/state/data_providers.dart';
 import 'package:jadewell_flutter_app/ui/screens/stats/stats_screen.dart';
 import 'package:jadewell_flutter_app/ui/widgets/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Brightness, Size;
+import 'package:material_ui/material_ui.dart' show Brightness, Scrollable, Size, ValueKey;
 
 import '../../ui/golden_helpers.dart' show loadJwFonts;
 import '../home/screen_harness.dart';
@@ -99,6 +99,15 @@ void main() {
     currentStreak: 5,
     bestStreak: 12,
     last7Days: [3, 5, 2, 6, 4, 7, 5],
+    timePlayedMs: 58 * 251000,
+    clearTimeMs: 41 * 275000,
+    starsEarned: 96,
+    noHelpClears: 9,
+    dailiesCleared: 17,
+    longestMatchStreak: 14,
+    hintsUsed: 63,
+    undos: 48,
+    shufflesUsed: 11,
   );
   const times = {
     'pyramid': LayoutProgress(layoutId: 'pyramid', bestTimeMs: 228000, clears: 2, bestStars: 3),
@@ -106,6 +115,23 @@ void main() {
     'crab': LayoutProgress(layoutId: 'crab', bestTimeMs: 375000, clears: 1, bestStars: 2),
     'fortress': LayoutProgress(layoutId: 'fortress', bestTimeMs: 662000, clears: 1, bestStars: 1),
   };
+  testWidgets('more numbers: time, win rate, stars, the collection and how you play', (tester) async {
+    await pumpStats(tester, full, times, catalogue: _real);
+    // Each name on two lines.
+    expect(find.text('Games\nplayed'), findsOneWidget);
+    expect(find.text('Boards\ncleared'), findsOneWidget);
+    expect(find.text('Tiles\nmatched'), findsOneWidget);
+    expect(find.text('4:02:38'), findsOneWidget);
+    expect(find.text('71%'), findsOneWidget);
+    expect(find.text('96'), findsOneWidget);
+    final list = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('stats-chapter-creatures')), 200, scrollable: list);
+    expect(find.text('3 / 4'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Shuffles used'), 200, scrollable: list);
+    expect(find.text('4:35'), findsOneWidget); // the average
+    expect(find.text('14'), findsOneWidget);
+  });
+
   for (final c in overflowCases()) {
     testWidgets('stats layout · ${c.tag}: no overflow', (tester) async {
       applyCase(tester, c);
@@ -118,7 +144,7 @@ void main() {
   }
   for (final b in Brightness.values) {
     testWidgets('stats shots ${b.name}', skip: !shotsEnabled, (tester) async {
-      await pumpStats(tester, full, times, brightness: b, catalogue: _real, size: const Size(390, 1000));
+      await pumpStats(tester, full, times, brightness: b, catalogue: _real, size: const Size(390, 1650));
       await maybeShot(tester, 'stats_${b.name}');
       await resetApp(tester);
       await pumpStats(tester, const PlayerStats(), const {}, brightness: b, catalogue: _real);

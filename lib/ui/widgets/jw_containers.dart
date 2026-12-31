@@ -117,12 +117,14 @@ class JwNote extends StatelessWidget {
 
 /// A brief message in a floating pill.
 class JwToast extends StatelessWidget {
-  const JwToast({super.key, required this.message, this.icon});
+  const JwToast({super.key, required this.message, this.icon, this.maxLines = 1});
 
   final String message;
 
   /// Leading [JwIcons] name.
   final String? icon;
+
+  final int maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -136,7 +138,7 @@ class JwToast extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 38),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 17),
+            padding: EdgeInsets.symmetric(horizontal: 17, vertical: maxLines > 1 ? 9 : 0),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -144,7 +146,7 @@ class JwToast extends StatelessWidget {
                 Flexible(
                   child: Text(
                     message,
-                    maxLines: 1,
+                    maxLines: maxLines,
                     overflow: TextOverflow.ellipsis,
                     style: jw.text.body.copyWith(fontSize: 15),
                   ),

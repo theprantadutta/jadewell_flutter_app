@@ -18,6 +18,16 @@ import 'ad_service.dart';
 /// moves on to the next board first cancels it ([onBoardStarted]).
 const kInterstitialDelay = Duration(milliseconds: 1600);
 
+/// Whether an ad failed to load because there is no connection. The SDKs
+/// document code 2 for that, but Android answers 0 (internal error) with
+/// "Unable to resolve host" when the device is offline.
+@visibleForTesting
+bool isOfflineLoadError(int code, String message) =>
+    code == 2 ||
+    message.contains('Unable to resolve host') ||
+    message.contains('Error while connecting to ad server') ||
+    message.contains('Internet connection appears to be offline');
+
 /// AdMob (docs/ADS.md). Consent first (UMP, then ATT on iOS), fail closed on
 /// `canRequestAds()`, then the SDK and staggered preloads with retry backoff.
 /// The automatic formats go through the pure [AdGate]; opt-in rewarded ads
@@ -29,8 +39,8 @@ class AdServiceImpl implements AdService {
     this.rules = const AdGateRules(),
     int Function()? clock,
     AdActivity? activity,
-  })  : _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch),
-        _activity = activity ?? AdActivity.instance {
+  }) : _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch),
+       _activity = activity ?? AdActivity.instance {
     _activity.addListener(_onActivity);
   }
 
@@ -43,8 +53,14 @@ class AdServiceImpl implements AdService {
   // ---- tunables ----
   static const _consentTimeout = Duration(seconds: 10);
   static const _onDemandWait = Duration(seconds: 5); // a tapped "watch" button waits this long for a fill
+
+  /// UMP's request error for "no connection" (FormError.INTERNET_ERROR /
+  /// UMPRequestErrorCodeNetwork).
+  static int get _consentNetworkError => defaultTargetPlatform == TargetPlatform.iOS ? 3 : 2;
   static const _rewardGrace = Duration(milliseconds: 1000); // earn event arriving after dismiss
   static const _preloadStagger = Duration(milliseconds: 1500);
+  static const _boardSettle = Duration(seconds: 4); // the deal animation, before a board's loads
+  static const _loadLost = Duration(seconds: 60); // no answer by then: the SDK dropped the request
   static const _retryDelays = [
     Duration(seconds: 2),
     Duration(seconds: 10),
@@ -71,7 +87,10 @@ class AdServiceImpl implements AdService {
   Future<void>? _sdkStarting;
   bool _canRequestAds = false;
   bool _consentUpdated = false;
-  bool _consentUpdating = false;
+  Future<void>? _consentUpdating;
+
+  /// The last consent status request failed for lack of a connection.
+  bool _consentOffline = false;
   bool _privacyOptionsRequired = false;
   bool _adsRemoved = false;
   bool _plus = false;
@@ -81,10 +100,23 @@ class AdServiceImpl implements AdService {
 
   final Map<AdFormat, AdWithoutView> _held = {};
   final Map<AdFormat, int> _loadedAtMs = {};
-  final Set<AdFormat> _loading = {};
+
+  /// When each running load was asked for. The SDK may never answer (seen for
+  /// requests caught by the app going to the background), so one older than
+  /// [_loadLost] no longer blocks the next.
+  final Map<AdFormat, int> _loading = {};
+  final Map<AdFormat, String> _placements = {};
+  final Map<AdFormat, _LoadCount> _loadCounts = {};
   final Map<AdFormat, int> _attempts = {};
+
+  /// Formats whose last load failed for lack of a connection.
+  final Set<AdFormat> _networkFailed = {};
   final Map<AdFormat, Timer> _retryTimers = {};
   final List<Timer> _staggerTimers = [];
+  final List<Timer> _boardTimers = [];
+
+  /// Retries that came due in the background, for the next resume.
+  final Set<AdFormat> _retryOnResume = {};
   final StreamController<void> _changed = StreamController<void>.broadcast();
   final math.Random _random = math.Random();
 
@@ -121,7 +153,7 @@ class AdServiceImpl implements AdService {
   /// SDK started and consent allows ad requests.
   bool get _adsEnabled => _sdkReady && _canRequestAds;
 
-  /// Interstitial, app open and automatic rewarded interstitials.
+  /// Interstitial and app open.
   bool get _automaticOn => _adsEnabled && !_adsRemoved;
 
   bool get _foreground {
@@ -140,7 +172,7 @@ class AdServiceImpl implements AdService {
     _adsRemoved = removed;
     if (removed) {
       _cancelPendingInterstitial();
-      for (final f in const [AdFormat.interstitial, AdFormat.appOpen, AdFormat.rewardedInterstitial]) {
+      for (final f in const [AdFormat.interstitial, AdFormat.appOpen]) {
         _retryTimers.remove(f)?.cancel();
         _drop(f);
       }
@@ -159,7 +191,7 @@ class AdServiceImpl implements AdService {
   /// cap (the board plays exactly as hard as with videos); nothing counts
   /// toward the daily ad cap, and no ad event is logged (callers log the
   /// reward with `plus`).
-  bool _grantPlus(String placement, {required bool boardScoped}) {
+  RewardResult _grantPlus(String placement, {required bool boardScoped}) {
     if (boardScoped && _rewardedThisBoard >= rules.rewardedPerBoard) {
       _log(AnalyticsEvents.adGate, {
         'trigger': 'opt_in',
@@ -168,31 +200,33 @@ class AdServiceImpl implements AdService {
         'placement': placement,
         'plus': 1,
       });
-      return false;
+      return RewardResult.boardLimit;
     }
     if (boardScoped) _rewardedThisBoard++;
-    return true;
+    return RewardResult.earned;
   }
 
   @override
   bool get privacyOptionsRequired => _privacyOptionsRequired;
 
   @override
-  Future<void> showPrivacyOptions() async {
-    if (!_supported) return;
+  Future<bool> showPrivacyOptions() async {
+    if (!_supported) return false;
     _suppressNextAppOpen = true;
-    final done = Completer<void>();
+    final done = Completer<bool>();
     try {
       await ConsentForm.showPrivacyOptionsForm((FormError? error) {
         if (error != null) debugPrint('ads: privacy options form failed: ${error.message}');
-        if (!done.isCompleted) done.complete();
+        if (!done.isCompleted) done.complete(error == null);
       });
     } catch (e) {
       debugPrint('ads: privacy options form threw: $e');
-      if (!done.isCompleted) done.complete();
+      if (!done.isCompleted) done.complete(false);
     }
-    await done.future;
+    final shown = await done.future;
+    if (!shown) _suppressNextAppOpen = false;
     await _onConsentChanged();
+    return shown;
   }
 
   @override
@@ -218,83 +252,98 @@ class AdServiceImpl implements AdService {
   }
 
   @override
-  bool isRewardedReady(RewardedPlacement placement) => _plus || _adsEnabled && _fresh(AdFormat.rewarded) != null;
+  bool isRewardedReady(RewardedPlacement placement) =>
+      _plus || _adsEnabled && _formatsFor(placement).any((f) => _fresh(f) != null);
+
+  /// Hints and shuffles come up in the middle of a board, so they use the
+  /// short format, and a full video when no short ad is there; the bigger
+  /// rewards always use a full rewarded video.
+  static List<AdFormat> _formatsFor(RewardedPlacement placement) => switch (placement) {
+    RewardedPlacement.hint || RewardedPlacement.shuffle => const [AdFormat.rewardedInterstitial, AdFormat.rewarded],
+    RewardedPlacement.unlockLayout || RewardedPlacement.streakRepair => const [AdFormat.rewarded],
+  };
 
   @override
-  Future<bool> showRewarded(RewardedPlacement placement) async {
+  RewardResult? get boardHelpLimit {
+    if (_plus) return _rewardedThisBoard >= rules.rewardedPerBoard ? RewardResult.boardLimit : null;
+    return _limit(boardScoped: true);
+  }
+
+  @override
+  Future<RewardResult> showRewarded(RewardedPlacement placement) async {
     final name = _snake(placement.name);
     final boardScoped = placement == RewardedPlacement.hint || placement == RewardedPlacement.shuffle;
     if (_plus) return _grantPlus(name, boardScoped: boardScoped);
-    if (_capped(name, boardScoped: boardScoped)) return false;
+    final limit = _capped(name, boardScoped: boardScoped);
+    if (limit != null) return limit;
     if (!await _readyForOnDemand()) {
       _logUnavailable(name, _notReadyReason());
-      return false;
+      return _notReady();
     }
-    final ad = await _takeOrWait(AdFormat.rewarded) as RewardedAd?;
-    if (ad == null) {
+    final formats = _formatsFor(placement);
+    final ad = await _takeOrWait(formats);
+    if (ad is RewardedInterstitialAd) {
+      return _presentRewarded<RewardedInterstitialAd>(
+        boardScoped: boardScoped,
+        ad: ad,
+        format: AdFormat.rewardedInterstitial,
+        placement: name,
+        reason: 'opt_in',
+        attach: (cb) => ad.fullScreenContentCallback = cb,
+        show: (onEarned) => ad.show(onUserEarnedReward: onEarned),
+      );
+    }
+    if (ad is! RewardedAd) {
       _logUnavailable(name, 'not_loaded');
-      return false;
+      return _notLoaded(formats);
     }
-    return _present<RewardedAd>(
+    return _presentRewarded<RewardedAd>(
       boardScoped: boardScoped,
       ad: ad,
       format: AdFormat.rewarded,
       placement: name,
       reason: 'opt_in',
-      rewarded: true,
       attach: (cb) => ad.fullScreenContentCallback = cb,
       show: (onEarned) => ad.show(onUserEarnedReward: onEarned),
     );
   }
 
   @override
-  Future<bool> showRewardedInterstitial(RewardedInterstitialPlacement placement) async {
+  Future<RewardResult> showRewardedInterstitial(RewardedInterstitialPlacement placement) async {
     final name = _snake(placement.name);
     if (_plus) return _grantPlus(name, boardScoped: false);
-    if (_capped(name, boardScoped: false)) return false;
+    final limit = _capped(name, boardScoped: false);
+    if (limit != null) return limit;
     if (!await _readyForOnDemand()) {
       _logUnavailable(name, _notReadyReason());
-      return false;
+      return _notReady();
     }
     // The player accepted the intro sheet: a rewarded video is an equally
     // fair way to deliver the same reward when no rewarded interstitial filled.
-    var ri = _fresh(AdFormat.rewardedInterstitial);
-    var rv = _fresh(AdFormat.rewarded);
-    if (ri == null && rv == null) {
-      _load(AdFormat.rewardedInterstitial, force: true);
-      _load(AdFormat.rewarded);
-      await _waitFor(() => _fresh(AdFormat.rewardedInterstitial) != null || _fresh(AdFormat.rewarded) != null);
-      ri = _fresh(AdFormat.rewardedInterstitial);
-      rv = _fresh(AdFormat.rewarded);
-    }
-    if (ri is RewardedInterstitialAd) {
-      final ad = ri;
-      _held.remove(AdFormat.rewardedInterstitial);
-      return _present<RewardedInterstitialAd>(
+    const formats = [AdFormat.rewardedInterstitial, AdFormat.rewarded];
+    final ad = await _takeOrWait(formats);
+    if (ad is RewardedInterstitialAd) {
+      return _presentRewarded<RewardedInterstitialAd>(
         ad: ad,
         format: AdFormat.rewardedInterstitial,
         placement: name,
         reason: 'opt_in',
-        rewarded: true,
         attach: (cb) => ad.fullScreenContentCallback = cb,
         show: (onEarned) => ad.show(onUserEarnedReward: onEarned),
       );
     }
-    if (rv is RewardedAd) {
-      final ad = rv;
-      _held.remove(AdFormat.rewarded);
-      return _present<RewardedAd>(
+    if (ad is RewardedAd) {
+      return _presentRewarded<RewardedAd>(
         ad: ad,
         format: AdFormat.rewarded,
         placement: name,
         reason: 'opt_in',
-        rewarded: true,
         attach: (cb) => ad.fullScreenContentCallback = cb,
         show: (onEarned) => ad.show(onUserEarnedReward: onEarned),
       );
     }
     _logUnavailable(name, 'not_loaded');
-    return false;
+    return _notLoaded(formats);
   }
 
   @override
@@ -305,9 +354,20 @@ class AdServiceImpl implements AdService {
       _cancelPendingInterstitial();
       _logGate(AdTrigger.boardCleared, AdGateReason.boardStarted);
     }
-    // Warm the formats this board's clear may need.
-    _maybeLoadInterstitial();
-    _load(AdFormat.rewardedInterstitial);
+    // Warm the formats this board may need, once its tiles have landed (a load
+    // costs frames) and not before a retry that is already due.
+    for (final t in _boardTimers) {
+      t.cancel();
+    }
+    _boardTimers.clear();
+    void warm(int step, AdFormat f, void Function() load) => _boardTimers.add(
+      Timer(_boardSettle + _preloadStagger * step, () {
+        if (!_retryTimers.containsKey(f)) load();
+      }),
+    );
+    warm(0, AdFormat.rewardedInterstitial, () => _load(AdFormat.rewardedInterstitial));
+    warm(1, AdFormat.rewarded, () => _load(AdFormat.rewarded));
+    warm(2, AdFormat.interstitial, _maybeLoadInterstitial);
   }
 
   @override
@@ -316,19 +376,21 @@ class AdServiceImpl implements AdService {
     _ensureCounters();
     _counters = _counters.boardCompleted();
     _save();
-    final decision = AdGate.evaluate(AdGateContext(
-      trigger: AdTrigger.boardCleared,
-      nowMs: _clock(),
-      counters: _counters,
-      adsRemoved: _adsRemoved,
-      adsEnabled: _adsEnabled,
-      hasUnit: AdConfig.hasUnit(AdFormat.interstitial),
-      loaded: _fresh(AdFormat.interstitial) != null,
-      fullScreenShowing: _fullScreenShowing,
-      foreground: _foreground,
-      isDaily: isDaily,
-      rules: rules,
-    ));
+    final decision = AdGate.evaluate(
+      AdGateContext(
+        trigger: AdTrigger.boardCleared,
+        nowMs: _clock(),
+        counters: _counters,
+        adsRemoved: _adsRemoved,
+        adsEnabled: _adsEnabled,
+        hasUnit: AdConfig.hasUnit(AdFormat.interstitial),
+        loaded: _fresh(AdFormat.interstitial) != null,
+        fullScreenShowing: _fullScreenShowing,
+        foreground: _foreground,
+        isDaily: isDaily,
+        rules: rules,
+      ),
+    );
     _logGate(AdTrigger.boardCleared, decision.reason, daily: isDaily);
     if (decision.format == null) {
       _maybeLoadInterstitial();
@@ -355,9 +417,13 @@ class AdServiceImpl implements AdService {
   /// request is time-limited (a player reading the form is not a hang); an
   /// answer arriving after the deadline still applies via [_onConsentChanged].
   /// On timeout/failure `canRequestAds()` falls back to the cached status.
-  Future<void> _updateConsent() async {
-    if (_consentUpdating) return;
-    _consentUpdating = true;
+  ///
+  /// [showForm] false (a board is on screen): only the status is refreshed; a
+  /// required form waits for the next resume off the board.
+  Future<void> _updateConsent({bool showForm = true, Duration timeout = _consentTimeout}) => _consentUpdating ??=
+      _updateConsentUnguarded(showForm: showForm, timeout: timeout).whenComplete(() => _consentUpdating = null);
+
+  Future<void> _updateConsentUnguarded({required bool showForm, required Duration timeout}) async {
     try {
       final answered = Completer<void>();
       final finished = Completer<void>();
@@ -366,34 +432,39 @@ class AdServiceImpl implements AdService {
         ConsentRequestParameters(consentDebugSettings: _debugConsentSettings()),
         () async {
           if (!answered.isCompleted) answered.complete();
-          try {
-            await ConsentForm.loadAndShowConsentFormIfRequired((FormError? error) {
-              if (error != null) debugPrint('ads: consent form: ${error.message}');
-            });
-          } catch (e) {
-            debugPrint('ads: consent form threw: $e');
+          _consentOffline = false;
+          if (showForm) {
+            try {
+              await ConsentForm.loadAndShowConsentFormIfRequired((FormError? error) {
+                if (error != null) debugPrint('ads: consent form: ${error.message}');
+              });
+            } catch (e) {
+              debugPrint('ads: consent form threw: $e');
+            }
+            _consentUpdated = true;
           }
-          _consentUpdated = true;
           if (!finished.isCompleted) finished.complete();
           if (timedOut) unawaited(_onConsentChanged());
         },
         (FormError error) {
           debugPrint('ads: consent update failed: ${error.message}');
+          _consentOffline = error.errorCode == _consentNetworkError;
           if (!answered.isCompleted) answered.complete();
           if (!finished.isCompleted) finished.complete();
         },
       );
-      await answered.future.timeout(_consentTimeout, onTimeout: () {
-        timedOut = true;
-        debugPrint('ads: consent update timed out; using the cached status');
-        if (!finished.isCompleted) finished.complete();
-      });
+      await answered.future.timeout(
+        timeout,
+        onTimeout: () {
+          timedOut = true;
+          debugPrint('ads: consent update timed out; using the cached status');
+          if (!finished.isCompleted) finished.complete();
+        },
+      );
       await finished.future;
       await _refreshPrivacyOptions();
     } catch (e) {
       debugPrint('ads: consent errored: $e');
-    } finally {
-      _consentUpdating = false;
     }
   }
 
@@ -478,27 +549,34 @@ class AdServiceImpl implements AdService {
   }
 
   Future<void> _startSdk() => _sdkStarting ??= () async {
-        try {
-          await MobileAds.instance.updateRequestConfiguration(RequestConfiguration(
-            // A calm family-friendly puzzle game: PG ceiling. Child-directed
-            // treatment stays unspecified (the app is not directed at children).
-            maxAdContentRating: MaxAdContentRating.pg,
-            testDeviceIds: (!kReleaseMode && _debugDeviceId.isNotEmpty) ? [_debugDeviceId] : null,
-          ));
-          await MobileAds.instance.initialize();
-          _sdkReady = true;
-          _preloadAll();
-        } catch (e) {
-          debugPrint('ads: SDK start failed: $e');
-          _sdkStarting = null;
-        }
-      }();
+    try {
+      await MobileAds.instance.updateRequestConfiguration(
+        RequestConfiguration(
+          // A calm family-friendly puzzle game: PG ceiling. Child-directed
+          // treatment stays unspecified (the app is not directed at children).
+          maxAdContentRating: MaxAdContentRating.pg,
+          testDeviceIds: (!kReleaseMode && _debugDeviceId.isNotEmpty) ? [_debugDeviceId] : null,
+        ),
+      );
+      await MobileAds.instance.initialize();
+      _sdkReady = true;
+      _preloadAll();
+    } catch (e) {
+      debugPrint('ads: SDK start failed: $e');
+      _sdkStarting = null;
+    }
+  }();
 
   Future<bool> _readyForOnDemand() async {
     if (!_supported) return false;
     if (!_initStarted) unawaited(init());
     if (!_initDone.isCompleted) {
       await _initDone.future.timeout(_onDemandWait, onTimeout: () {});
+    } else if (!_consentUpdated && !_adsEnabled) {
+      // This session started without a connection, so consent was never
+      // answered: a tapped offer is a good reason to ask again.
+      await _updateConsent(showForm: !_onBoard, timeout: _onDemandWait);
+      await _onConsentChanged();
     }
     return _adsEnabled && !_fullScreenShowing;
   }
@@ -514,8 +592,8 @@ class AdServiceImpl implements AdService {
     }
     _staggerTimers.clear();
     final steps = <void Function()>[
-      () => _load(AdFormat.rewarded),
       () => _load(AdFormat.rewardedInterstitial),
+      () => _load(AdFormat.rewarded),
       _maybeLoadInterstitial,
     ];
     for (var i = 0; i < steps.length; i++) {
@@ -543,9 +621,9 @@ class AdServiceImpl implements AdService {
   }
 
   bool _wanted(AdFormat f) => switch (f) {
-        AdFormat.rewarded => _adsEnabled,
-        _ => _automaticOn,
-      };
+    AdFormat.rewarded || AdFormat.rewardedInterstitial => _adsEnabled,
+    _ => _automaticOn,
+  };
 
   /// The held ad for [f] if it has not expired (an expired one is dropped).
   AdWithoutView? _fresh(AdFormat f) {
@@ -565,20 +643,33 @@ class AdServiceImpl implements AdService {
 
   void _load(AdFormat f, {bool force = false}) {
     if (!_adsEnabled || (!force && !_wanted(f))) return;
-    if (_fresh(f) != null || _loading.contains(f)) return;
+    if (_fresh(f) != null) return;
+    final started = _clock();
+    final running = _loading[f];
+    if (running != null && started - running < _loadLost.inMilliseconds) return;
     final unit = AdConfig.unitId(f);
     if (unit.isEmpty) return;
-    _loading.add(f);
+    _loading[f] = started;
+    final count = _loadCounts.putIfAbsent(f, _LoadCount.new);
+    count.requested++;
     const request = AdRequest();
 
     void loaded(AdWithoutView ad) {
-      _loading.remove(f);
-      ad.onPaidEvent = (ad, valueMicros, precision, currencyCode) => _log(AnalyticsEvents.adRevenue, {
-            'format': f.key,
-            'value_micros': valueMicros.round(),
-            'currency': currencyCode,
-            'precision': precision.name,
-          });
+      count.filled++;
+      if (_loading[f] == started) _loading.remove(f);
+      if (_held.containsKey(f)) {
+        unawaited(ad.dispose()); // a late answer; the load that replaced it was faster
+        return;
+      }
+      ad.onPaidEvent = (paid, valueMicros, precision, currencyCode) => _log(AnalyticsEvents.adRevenue, {
+        'format': f.key,
+        'placement': _placements[f] ?? 'unknown',
+        'ad_source': paid.responseInfo?.loadedAdapterResponseInfo?.adSourceName ?? 'unknown',
+        'value_micros': valueMicros.round(),
+        'currency': currencyCode,
+        'precision': precision.name,
+      });
+      _networkFailed.remove(f);
       _held[f] = ad;
       _loadedAtMs[f] = _clock();
       _attempts[f] = 0;
@@ -587,7 +678,10 @@ class AdServiceImpl implements AdService {
     }
 
     void failed(LoadAdError e) {
+      count.failed++;
+      if (_loading[f] != started) return; // given up on already
       _loading.remove(f);
+      isOfflineLoadError(e.code, e.message) ? _networkFailed.add(f) : _networkFailed.remove(f);
       debugPrint('ads: ${f.key} failed to load (${e.code}): ${e.message}');
       _log(AnalyticsEvents.adLoadFailed, {
         'format': f.key,
@@ -602,30 +696,40 @@ class AdServiceImpl implements AdService {
     try {
       switch (f) {
         case AdFormat.interstitial:
-          unawaited(InterstitialAd.load(
-            adUnitId: unit,
-            request: request,
-            adLoadCallback: InterstitialAdLoadCallback(onAdLoaded: loaded, onAdFailedToLoad: failed),
-          ));
+          unawaited(
+            InterstitialAd.load(
+              adUnitId: unit,
+              request: request,
+              adLoadCallback: InterstitialAdLoadCallback(onAdLoaded: loaded, onAdFailedToLoad: failed),
+            ),
+          );
         case AdFormat.rewarded:
-          unawaited(RewardedAd.load(
-            adUnitId: unit,
-            request: request,
-            rewardedAdLoadCallback: RewardedAdLoadCallback(onAdLoaded: loaded, onAdFailedToLoad: failed),
-          ));
+          unawaited(
+            RewardedAd.load(
+              adUnitId: unit,
+              request: request,
+              rewardedAdLoadCallback: RewardedAdLoadCallback(onAdLoaded: loaded, onAdFailedToLoad: failed),
+            ),
+          );
         case AdFormat.rewardedInterstitial:
-          unawaited(RewardedInterstitialAd.load(
-            adUnitId: unit,
-            request: request,
-            rewardedInterstitialAdLoadCallback:
-                RewardedInterstitialAdLoadCallback(onAdLoaded: loaded, onAdFailedToLoad: failed),
-          ));
+          unawaited(
+            RewardedInterstitialAd.load(
+              adUnitId: unit,
+              request: request,
+              rewardedInterstitialAdLoadCallback: RewardedInterstitialAdLoadCallback(
+                onAdLoaded: loaded,
+                onAdFailedToLoad: failed,
+              ),
+            ),
+          );
         case AdFormat.appOpen:
-          unawaited(AppOpenAd.load(
-            adUnitId: unit,
-            request: request,
-            adLoadCallback: AppOpenAdLoadCallback(onAdLoaded: loaded, onAdFailedToLoad: failed),
-          ));
+          unawaited(
+            AppOpenAd.load(
+              adUnitId: unit,
+              request: request,
+              adLoadCallback: AppOpenAdLoadCallback(onAdLoaded: loaded, onAdFailedToLoad: failed),
+            ),
+          );
       }
     } catch (e) {
       _loading.remove(f);
@@ -646,29 +750,38 @@ class AdServiceImpl implements AdService {
     final d = _retryDelays[attempt] * (0.8 + _random.nextDouble() * 0.6);
     _retryTimers[f] = Timer(d, () {
       _retryTimers.remove(f);
-      _load(f);
+      _foreground ? _load(f) : _retryOnResume.add(f);
     });
   }
 
-  /// The held ad for [f], or one loaded within [_onDemandWait]; removed from
-  /// the pool (the caller shows it).
-  Future<AdWithoutView?> _takeOrWait(AdFormat f) async {
-    if (_fresh(f) == null) {
-      _attempts[f] = 0; // a tap is a good reason to try now
-      _retryTimers.remove(f)?.cancel();
-      _load(f, force: true);
-      await _waitFor(() => _fresh(f) != null);
+  /// The first held ad of [formats], in that order, or whichever loads first
+  /// within [_onDemandWait]; removed from the pool (the caller shows it).
+  Future<AdWithoutView?> _takeOrWait(List<AdFormat> formats) async {
+    bool ready() => formats.any((f) => _fresh(f) != null);
+    if (!ready()) {
+      for (final f in formats) {
+        _attempts[f] = 0; // a tap is a good reason to try now
+        _retryTimers.remove(f)?.cancel();
+        _networkFailed.remove(f);
+        _load(f, force: true);
+      }
+      await _waitFor(ready, giveUp: () => _networkFailed.containsAll(formats));
     }
-    final ad = _fresh(f);
-    if (ad != null) _held.remove(f);
-    return ad;
+    for (final f in formats) {
+      final ad = _fresh(f);
+      if (ad == null) continue;
+      _held.remove(f);
+      return ad;
+    }
+    return null;
   }
 
-  Future<void> _waitFor(bool Function() ready) async {
+  /// [giveUp]: waiting longer cannot help (offline), so answer at once.
+  Future<void> _waitFor(bool Function() ready, {bool Function()? giveUp}) async {
     if (ready()) return;
     final done = Completer<void>();
     final sub = _changed.stream.listen((_) {
-      if (!done.isCompleted && (ready() || !_adsEnabled)) done.complete();
+      if (!done.isCompleted && (ready() || !_adsEnabled || (giveUp?.call() ?? false))) done.complete();
     });
     try {
       await done.future.timeout(_onDemandWait, onTimeout: () {});
@@ -699,6 +812,39 @@ class AdServiceImpl implements AdService {
     if (!shown) _logGate(AdTrigger.boardCleared, AdGateReason.showFailed, daily: isDaily);
   }
 
+  /// Why ads are not running, for the player.
+  RewardResult _notReady() => !_adsEnabled && _consentOffline ? RewardResult.offline : RewardResult.unavailable;
+
+  /// Why nothing loaded, for the player.
+  RewardResult _notLoaded(List<AdFormat> formats) =>
+      formats.any(_networkFailed.contains) ? RewardResult.offline : RewardResult.unavailable;
+
+  /// [_present] for a rewarded format, with the reason when it paid nothing.
+  Future<RewardResult> _presentRewarded<T extends AdWithoutView>({
+    required T ad,
+    required AdFormat format,
+    required String placement,
+    required String reason,
+    required void Function(FullScreenContentCallback<T> callback) attach,
+    required Future<void> Function(OnUserEarnedRewardCallback onEarned) show,
+    bool boardScoped = false,
+  }) async {
+    var opened = false;
+    final earned = await _present<T>(
+      ad: ad,
+      format: format,
+      placement: placement,
+      reason: reason,
+      attach: attach,
+      show: show,
+      rewarded: true,
+      boardScoped: boardScoped,
+      onShown: () => opened = true,
+    );
+    if (earned) return RewardResult.earned;
+    return opened ? RewardResult.closedEarly : RewardResult.unavailable;
+  }
+
   /// Shows [ad] and completes once it is gone. For [rewarded] formats the
   /// result is whether the SDK's reward callback fired (granted once; an earn
   /// event that lands after the dismiss is honoured within [_rewardGrace]).
@@ -712,6 +858,7 @@ class AdServiceImpl implements AdService {
     required Future<void> Function(OnUserEarnedRewardCallback onEarned) show,
     bool rewarded = false,
     bool boardScoped = false,
+    void Function()? onShown,
   }) async {
     final done = Completer<bool>();
     var shown = false;
@@ -744,40 +891,44 @@ class AdServiceImpl implements AdService {
       }
     }
 
-    attach(FullScreenContentCallback<T>(
-      onAdShowedFullScreenContent: (_) {
-        shown = true;
-        final now = _clock();
-        _counters = switch (format) {
-          AdFormat.interstitial => _counters.interstitialShown(now),
-          _ when rewarded => _counters.rewardedShown(now),
-          _ => _counters.fullScreenShown(now),
-        };
-        if (boardScoped) _rewardedThisBoard++;
-        if (format == AdFormat.appOpen) _lastAppOpenMs = now;
-        _save();
-        _log(AnalyticsEvents.adShown, {'format': format.key, 'placement': placement, 'reason': reason});
-      },
-      onAdDismissedFullScreenContent: (ad) {
-        dismissed = true;
-        gone(ad);
-        if (!rewarded || earned) {
-          finish(true);
-        } else {
-          Timer(_rewardGrace, () {
-            if (!earned) _log(AnalyticsEvents.adDismissedNoReward, {'placement': placement, 'format': format.key});
-            finish(earned);
-          });
-        }
-      },
-      onAdFailedToShowFullScreenContent: (ad, error) {
-        debugPrint('ads: ${format.key} failed to show (${error.code}): ${error.message}');
-        _logShowFailed(format, placement, error.code);
-        gone(ad);
-        finish(rewarded ? earned : shown);
-      },
-    ));
+    attach(
+      FullScreenContentCallback<T>(
+        onAdShowedFullScreenContent: (_) {
+          shown = true;
+          onShown?.call();
+          final now = _clock();
+          _counters = switch (format) {
+            AdFormat.interstitial => _counters.interstitialShown(now),
+            _ when rewarded => _counters.rewardedShown(now),
+            _ => _counters.fullScreenShown(now),
+          };
+          if (boardScoped) _rewardedThisBoard++;
+          if (format == AdFormat.appOpen) _lastAppOpenMs = now;
+          _save();
+          _log(AnalyticsEvents.adShown, {'format': format.key, 'placement': placement, 'reason': reason});
+        },
+        onAdDismissedFullScreenContent: (ad) {
+          dismissed = true;
+          gone(ad);
+          if (!rewarded || earned) {
+            finish(true);
+          } else {
+            Timer(_rewardGrace, () {
+              if (!earned) _log(AnalyticsEvents.adDismissedNoReward, {'placement': placement, 'format': format.key});
+              finish(earned);
+            });
+          }
+        },
+        onAdFailedToShowFullScreenContent: (ad, error) {
+          debugPrint('ads: ${format.key} failed to show (${error.code}): ${error.message}');
+          _logShowFailed(format, placement, error.code);
+          gone(ad);
+          finish(rewarded ? earned : shown);
+        },
+      ),
+    );
 
+    _placements[format] = placement;
     _fullScreenShowing = true;
     _activity.showing();
     try {
@@ -804,6 +955,7 @@ class AdServiceImpl implements AdService {
         // full-screen ads also pause the activity.
         if (_fullScreenShowing || _backgroundedAtMs != null) return;
         _backgroundedAtMs = _clock();
+        _logLoadCounts();
       case AppLifecycleState.resumed:
         unawaited(_onResumed());
       case AppLifecycleState.detached:
@@ -818,6 +970,9 @@ class AdServiceImpl implements AdService {
     _backgroundedAtMs = null;
     final suppressed = _suppressNextAppOpen;
     _suppressNextAppOpen = false;
+    final due = {..._retryOnResume};
+    _retryOnResume.clear();
+    due.forEach(_load);
     if (away == null || _fullScreenShowing) return;
 
     // A launch without network never got a consent answer; ask again, but
@@ -828,21 +983,23 @@ class AdServiceImpl implements AdService {
     }
 
     _ensureCounters();
-    final decision = AdGate.evaluate(AdGateContext(
-      trigger: AdTrigger.appResumed,
-      nowMs: _clock(),
-      counters: _counters,
-      adsRemoved: _adsRemoved,
-      adsEnabled: _adsEnabled,
-      hasUnit: AdConfig.hasUnit(AdFormat.appOpen),
-      loaded: _fresh(AdFormat.appOpen) != null,
-      fullScreenShowing: _fullScreenShowing,
-      backgroundedAtMs: away,
-      suppressed: suppressed,
-      lastAppOpenMs: _lastAppOpenMs,
-      boardActive: _onBoard,
-      rules: rules,
-    ));
+    final decision = AdGate.evaluate(
+      AdGateContext(
+        trigger: AdTrigger.appResumed,
+        nowMs: _clock(),
+        counters: _counters,
+        adsRemoved: _adsRemoved,
+        adsEnabled: _adsEnabled,
+        hasUnit: AdConfig.hasUnit(AdFormat.appOpen),
+        loaded: _fresh(AdFormat.appOpen) != null,
+        fullScreenShowing: _fullScreenShowing,
+        backgroundedAtMs: away,
+        suppressed: suppressed,
+        lastAppOpenMs: _lastAppOpenMs,
+        boardActive: _onBoard,
+        rules: rules,
+      ),
+    );
     // Quick app switches are the common case and say nothing; skip them.
     if (decision.reason != AdGateReason.shortAway) _logGate(AdTrigger.appResumed, decision.reason);
 
@@ -865,6 +1022,7 @@ class AdServiceImpl implements AdService {
     if (_counters.completedBoards >= rules.freeBoards) _load(AdFormat.appOpen);
     // Anything that failed while we were away gets another chance.
     _load(AdFormat.rewarded);
+    _load(AdFormat.rewardedInterstitial);
   }
 
   // ================================================================= helpers
@@ -898,9 +1056,21 @@ class AdServiceImpl implements AdService {
   }
 
   /// The opt-in caps (AdGate.rewardedCap). Logs `ad_gate` (reason `cap`)
-  /// and `ad_unavailable` (reason `capped`) when one is hit; the caller
-  /// then gets the same false as for an ad that did not load.
-  bool _capped(String placement, {required bool boardScoped}) {
+  /// and `ad_unavailable` (reason `capped`) when one is hit.
+  RewardResult? _capped(String placement, {required bool boardScoped}) {
+    final limit = _limit(boardScoped: boardScoped);
+    if (limit == null) return null;
+    _log(AnalyticsEvents.adGate, {
+      'trigger': 'opt_in',
+      'reason': AdGateReason.cap,
+      'scope': limit == RewardResult.boardLimit ? 'board' : 'day',
+      'placement': placement,
+    });
+    _logUnavailable(placement, 'capped');
+    return limit;
+  }
+
+  RewardResult? _limit({required bool boardScoped}) {
     _ensureCounters();
     final cap = AdGate.rewardedCap(
       boardScoped: boardScoped,
@@ -909,10 +1079,11 @@ class AdServiceImpl implements AdService {
       nowMs: _clock(),
       rules: rules,
     );
-    if (cap == null) return false;
-    _log(AnalyticsEvents.adGate, {'trigger': 'opt_in', 'reason': AdGateReason.cap, 'scope': cap, 'placement': placement});
-    _logUnavailable(placement, 'capped');
-    return true;
+    return switch (cap) {
+      null => null,
+      'board' => RewardResult.boardLimit,
+      _ => RewardResult.dayLimit,
+    };
   }
 
   /// Why an on-demand request could not even start.
@@ -926,25 +1097,38 @@ class AdServiceImpl implements AdService {
   void _logShowFailed(AdFormat format, String placement, int code) =>
       _log(AnalyticsEvents.adShowFailed, {'format': format.key, 'placement': placement, 'code': code});
 
-  void _logGate(AdTrigger trigger, String reason, {bool? daily}) => _log(AnalyticsEvents.adGate, {
-        'trigger': trigger.key,
-        'reason': reason,
-        if (daily != null) 'daily': daily ? 1 : 0,
+  /// Requests and fills since the last trip to the background, per format:
+  /// `ad_load_failed` alone can't tell a bad fill rate from many requests.
+  void _logLoadCounts() {
+    for (final MapEntry(key: f, value: c) in _loadCounts.entries) {
+      _log(AnalyticsEvents.adLoadStats, {
+        'format': f.key,
+        'requested': c.requested,
+        'filled': c.filled,
+        'failed': c.failed,
       });
+    }
+    _loadCounts.clear();
+  }
+
+  void _logGate(AdTrigger trigger, String reason, {bool? daily}) => _log(AnalyticsEvents.adGate, {
+    'trigger': trigger.key,
+    'reason': reason,
+    if (daily != null) 'daily': daily ? 1 : 0,
+  });
 
   void _log(String event, Map<String, Object> params) {
     unawaited(_analytics.log(event, params).catchError((Object e) => debugPrint('ads: analytics failed: $e')));
   }
 
-  static String _snake(String camel) =>
-      camel.replaceAllMapped(RegExp('[A-Z]'), (m) => '_${m.group(0)!.toLowerCase()}');
+  static String _snake(String camel) => camel.replaceAllMapped(RegExp('[A-Z]'), (m) => '_${m.group(0)!.toLowerCase()}');
 
   /// Releases timers, listeners and held ads.
   void dispose() {
     _activity.removeListener(_onActivity);
     _lifecycle?.dispose();
     _cancelPendingInterstitial();
-    for (final t in [..._retryTimers.values, ..._staggerTimers]) {
+    for (final t in [..._retryTimers.values, ..._staggerTimers, ..._boardTimers]) {
       t.cancel();
     }
     for (final f in AdFormat.values) {
@@ -952,4 +1136,10 @@ class AdServiceImpl implements AdService {
     }
     unawaited(_changed.close());
   }
+}
+
+class _LoadCount {
+  int requested = 0;
+  int filled = 0;
+  int failed = 0;
 }

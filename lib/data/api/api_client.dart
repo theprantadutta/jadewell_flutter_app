@@ -9,13 +9,14 @@ import 'api_result.dart';
 import 'install_identity.dart';
 
 /// Thin HTTP client for the Jadewell API. Never blocks gameplay: callers get
-/// an [ApiResult] and decide; nothing here retries (the sync engine does).
+/// an [ApiResult] and decide. The only retry here is one after a 401, once
+/// [renewToken] got a new session; anything else is up to the sync engine.
 class ApiClient {
   ApiClient({
     required this.baseUrl,
     required this.identity,
     required this.tokenProvider,
-    this.onUnauthorized,
+    this.renewToken,
     this.extraHeaders,
     this.errors = const NoOpErrorSink(),
     http.Client? httpClient,
@@ -29,8 +30,9 @@ class ApiClient {
   /// Returns the current backend JWT, or null.
   final String? Function() tokenProvider;
 
-  /// Called on any 401 so the session layer can re-mint the JWT.
-  final void Function()? onUnauthorized;
+  /// Called when an authenticated request gets a 401, with the JWT it was
+  /// sent with (null if none). Returns the token to try again with, or null.
+  final Future<String?> Function(String? rejected)? renewToken;
 
   /// Headers read on every request (values that change while the app runs,
   /// e.g. `X-Reminders`), after [InstallIdentity.headers].
@@ -60,8 +62,27 @@ class ApiClient {
     Object? body,
     bool authenticated = true,
   }) async {
-    final uri = Uri.parse('$baseUrl$path');
     final token = authenticated ? tokenProvider() : null;
+    final result = await _sendOnce(method, path, body: body, token: token);
+    if (!authenticated || result.failure != ApiFailure.unauthorized) return result;
+    // A 401 did nothing on the server, so any method is safe to send again.
+    final String? renewed;
+    try {
+      renewed = await renewToken?.call(token);
+    } on Object catch (e, st) {
+      errors.recordNonFatal(e, st, reason: 'api_renew_token');
+      return result;
+    }
+    return renewed == null || renewed == token ? result : _sendOnce(method, path, body: body, token: renewed);
+  }
+
+  Future<ApiResult<Map<String, dynamic>>> _sendOnce(
+    String method,
+    String path, {
+    required Object? body,
+    required String? token,
+  }) async {
+    final uri = Uri.parse('$baseUrl$path');
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'Accept': 'application/json',
@@ -75,7 +96,6 @@ class ApiClient {
       final streamed = await _http.send(request).timeout(timeout);
       final response = await http.Response.fromStream(streamed).timeout(timeout);
       final result = ApiFailureClassifier.decodeObject(response);
-      if (result.failure == ApiFailure.unauthorized && authenticated) onUnauthorized?.call();
       if (result.failure == ApiFailure.serverUnavailable || result.failure == ApiFailure.badResponse) {
         errors.recordNonFatal(
           ApiCallException(method, path, result.failure!, result.statusCode),

@@ -52,8 +52,10 @@ class SyncDrainReport {
 /// * 401: kept unchanged (the API client re-mints the session).
 /// * 400/409/422 for a single item: dropped (logged). For a batch, each
 ///   item is resent alone to find the bad one.
-/// * Transport errors, timeouts, 429, 5xx, 403, unparsable 2xx: attempts
-///   +1, next try after [backoffFor] (exponential, capped at [maxBackoff]).
+/// * Offline and timeouts: kept unchanged, so they go out with the next
+///   trigger once there is a connection.
+/// * 429, 5xx, 403, unparsable 2xx: attempts +1, next try after
+///   [backoffFor] (exponential, capped at [maxBackoff]).
 ///
 /// Triggers: [debounce] after an enqueue (bounded by [maxDefer]), every
 /// [periodic], and [drainNow] (app pause/resume, session online). Runs only
@@ -191,6 +193,10 @@ class SyncEngine {
       return false;
     }
     if (res.failure == ApiFailure.unauthorized) return false;
+    if (res.failure == ApiFailure.offlineOrTransport || res.failure == ApiFailure.timeout) {
+      report.retried += items.length;
+      return false;
+    }
     if (res.failure == ApiFailure.validation) {
       if (items.length == 1) {
         _log('sync: dropping ${items.single.kind} ${items.single.id}: rejected (${res.statusCode} ${res.message ?? ''})');
@@ -206,7 +212,7 @@ class SyncEngine {
       }
       return true;
     }
-    // Transient (or forbidden / unparsable): back off per item.
+    // The server is in trouble (or forbidden / unparsable): back off per item.
     for (final r in items) {
       await _outbox.markFailed(r, now.add(backoffFor(r.attempts + 1)));
     }

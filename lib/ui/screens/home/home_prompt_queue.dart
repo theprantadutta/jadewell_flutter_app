@@ -7,8 +7,8 @@ import '../../../state/reminder_controller.dart';
 import '../../../state/store_listing_controller.dart';
 import '../../../state/update_policy.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../widgets/widgets.dart';
 import '../reminder/reminder_primer_sheet.dart';
-import '../settings/screen_chrome.dart';
 import 'plus_trial_ended_sheet.dart';
 import 'update_offer_dialog.dart';
 

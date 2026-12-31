@@ -1,8 +1,10 @@
 # More games (cross-promotion)
 
-Settings → Support → **More games** opens a list of the owner's other games,
-one card each (icon, name, a translated one-liner, a Get button; the whole card
-opens the store page too). Same pattern as Snake Classic's MORE GAMES screen
+Settings → Support → **More games** (also Meet the developer → More games).
+**Space Shooter Classic** (Cosmo Strike until Dec 2026; same store ids, same
+analytics id `cosmo_strike`) has the big spot: a live picture of the game drawn
+from its own pixels (`shooter_scene.dart`), its line and "Get it free". The
+other games follow as icon tiles. It all fits one screen without scrolling. Same pattern as Snake Classic's MORE GAMES screen
 (snake-classic repo, `CLAUDE.md` "More games cross-promotion (8.1)").
 
 - Catalogue: `CrossPromo.games` in `lib/data/models/cross_promo.dart`.
@@ -27,7 +29,7 @@ never listed. A game shows only on the store where it is live.
 | Game | Google Play | App Store | Where the id was confirmed |
 |---|---|---|---|
 | Snake Classic | `com.pranta.snakeclassic` | `6779621362` | snake-classic `android/app/build.gradle*` applicationId; App Store id in its `README.md` and backend `wwwroot/marketing.html` |
-| Cosmo Strike | `com.pranta.cosmostrike` | `6824382793` | Snake's `cross_promo.dart`; cosmo-strike docs; AdMob app list |
+| Space Shooter Classic (was Cosmo Strike) | `com.pranta.cosmostrike` | `6824382793` | Snake's `cross_promo.dart`; cosmo-strike docs; AdMob app list |
 | Sunstone | `com.pranta.sunstone` | `6818707768` | Snake's list; Sunstone docs (App Store Connect app id) |
 | Pourfect | `com.pranta.pourfect` | `6824137375` | Snake's list; Pourfect docs; AdMob app list |
 | Screw Out | `com.pranta.screwout` | `6825659147` | Snake's list (Play); App Store from the AdMob app list (live as "Screw Out: Blueprint Puzzle"), same id as screw-out `docs/MACOS_NOTES.md` |

@@ -38,6 +38,20 @@ class _Recorder implements AnalyticsService {
 }
 
 void main() {
+  test('an ad that failed for lack of a connection is told apart', () {
+    // As the Galaxy A24 reports it with wifi and mobile data off.
+    expect(
+      isOfflineLoadError(
+        0,
+        'Error while connecting to ad server: Unable to resolve host "googleads.g.doubleclick.net": '
+        'No address associated with hostname',
+      ),
+      isTrue,
+    );
+    expect(isOfflineLoadError(2, 'Network error'), isTrue);
+    expect(isOfflineLoadError(3, 'No fill.'), isFalse);
+  });
+
   group('app open never covers a board', () {
     test('a board on screen blocks it, logged as board_active', () {
       expect(_resume().format, AdFormat.appOpen);
@@ -103,8 +117,9 @@ void main() {
         activity: AdActivity(),
       );
       addTearDown(ads.dispose);
-      expect(await ads.showRewarded(RewardedPlacement.hint), isFalse);
-      expect(await ads.showRewardedInterstitial(RewardedInterstitialPlacement.headStart), isFalse);
+      expect(ads.boardHelpLimit, RewardResult.dayLimit);
+      expect(await ads.showRewarded(RewardedPlacement.hint), RewardResult.dayLimit);
+      expect(await ads.showRewardedInterstitial(RewardedInterstitialPlacement.headStart), RewardResult.dayLimit);
       await Future<void>.delayed(Duration.zero);
       bool has(String name, Map<String, Object> params) =>
           analytics.events.any((e) => e.$1 == name && mapEquals(e.$2, params));
@@ -129,18 +144,20 @@ void main() {
       )..setPlus(true);
       addTearDown(ads.dispose);
       expect(ads.plus, isTrue);
-      expect(await ads.showRewarded(RewardedPlacement.unlockLayout), isTrue);
-      expect(await ads.showRewarded(RewardedPlacement.streakRepair), isTrue);
-      expect(await ads.showRewardedInterstitial(RewardedInterstitialPlacement.headStart), isTrue);
-      expect(await ads.showRewardedInterstitial(RewardedInterstitialPlacement.secondChance), isTrue);
+      expect(await ads.showRewarded(RewardedPlacement.unlockLayout), RewardResult.earned);
+      expect(await ads.showRewarded(RewardedPlacement.streakRepair), RewardResult.earned);
+      expect(await ads.showRewardedInterstitial(RewardedInterstitialPlacement.headStart), RewardResult.earned);
+      expect(await ads.showRewardedInterstitial(RewardedInterstitialPlacement.secondChance), RewardResult.earned);
 
       ads.onBoardStarted();
+      expect(ads.boardHelpLimit, isNull);
       for (var i = 0; i < 3; i++) {
-        expect(await ads.showRewarded(i.isEven ? RewardedPlacement.hint : RewardedPlacement.shuffle), isTrue);
+        expect(await ads.showRewarded(i.isEven ? RewardedPlacement.hint : RewardedPlacement.shuffle), RewardResult.earned);
       }
-      expect(await ads.showRewarded(RewardedPlacement.hint), isFalse, reason: 'same 3 per board as with videos');
+      expect(ads.boardHelpLimit, RewardResult.boardLimit);
+      expect(await ads.showRewarded(RewardedPlacement.hint), RewardResult.boardLimit, reason: 'same 3 per board as with videos');
       ads.onBoardStarted();
-      expect(await ads.showRewarded(RewardedPlacement.hint), isTrue, reason: 'a new board attempt resets it');
+      expect(await ads.showRewarded(RewardedPlacement.hint), RewardResult.earned, reason: 'a new board attempt resets it');
 
       await Future<void>.delayed(Duration.zero);
       expect(analytics.events.where((e) => e.$1 == AnalyticsEvents.adShown), isEmpty);

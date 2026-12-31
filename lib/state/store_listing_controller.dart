@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/models/progress.dart';
 import '../platform/analytics/analytics_service.dart';
-import '../platform/display/display_service.dart';
 import '../platform/store_listing/store_listing_service.dart';
 import 'app_providers.dart';
 import 'data_providers.dart';
@@ -331,10 +330,3 @@ class ReviewPrompter {
     return true;
   }
 }
-
-// ───────────────────────────── Display ─────────────────────────────
-
-/// The display's rates, for Settings. Re-read with `ref.invalidate`.
-final displayRatesProvider = FutureProvider.autoDispose<DisplayRates?>(
-  (ref) => ref.watch(displayServiceProvider).read(),
-);

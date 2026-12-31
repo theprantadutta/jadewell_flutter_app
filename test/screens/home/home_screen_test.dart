@@ -35,6 +35,7 @@ Future<(RecordingAnalytics, InstantAdService, MemoryProgressRepository)> _pump(
   Size size = const Size(390, 844),
   bool plus = false,
   bool collection = false,
+  DailyStatus daily = const DailyStatus(date: '2026-11-15', layoutId: 'lotus', seed: 7),
 }) async {
   final repo = MemoryProgressRepository();
   await seed(repo);
@@ -48,9 +49,7 @@ Future<(RecordingAnalytics, InstantAdService, MemoryProgressRepository)> _pump(
     overrides: [
       catalogueRepositoryProvider.overrideWithValue(FakeCatalogueRepository(testCatalogue())),
       progressRepositoryProvider.overrideWithValue(repo),
-      dailyProvider.overrideWith(
-        (ref) => Stream.value(const DailyStatus(date: '2026-11-15', layoutId: 'lotus', seed: 7)),
-      ),
+      dailyProvider.overrideWith((ref) => Stream.value(daily)),
       analyticsProvider.overrideWithValue(analytics),
       adServiceProvider.overrideWithValue(ads),
       purchaseServiceProvider.overrideWithValue(FakePurchaseService()),
@@ -73,29 +72,65 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('home: the daily and the next boards of the chapter', (tester) async {
+  testWidgets('home: the next board first, then the daily and every chapter', (tester) async {
     await _pump(tester, seed: (repo) => repo.recordResult(_clear('pyramid', 228000, 2)));
-    expect(find.text('Lotus'), findsOneWidget);
-    expect(find.textContaining('DAILY PUZZLE'), findsOneWidget);
-    expect(find.text('Classics'), findsOneWidget);
-    // From the first board not cleared.
-    expect(find.byKey(const ValueKey('layout-card-pyramid')), findsNothing);
-    expect(find.byKey(const ValueKey('layout-card-turtle')), findsOneWidget);
-    await tester.tap(find.text('Play daily'));
+    // The first open board not cleared yet.
+    expect(find.text('Turtle'), findsOneWidget);
+    expect(find.text('Daily puzzle'), findsOneWidget);
+    expect(find.textContaining('Lotus · Ends in'), findsOneWidget);
+    for (final c in ['classics', 'creatures', 'wonders']) {
+      expect(find.byKey(ValueKey('chapter-card-$c')), findsOneWidget);
+    }
+    expect(find.text('1 / 4'), findsOneWidget);
+    await tester.tap(find.text('Play'));
+    await tester.pumpAndSettle();
+    expect(find.text('route:/game/turtle'), findsOneWidget);
+  });
+
+  testWidgets('home: the daily card opens the daily', (tester) async {
+    await _pump(tester, seed: (repo) => repo.recordResult(_clear('pyramid', 228000, 2)));
+    await tester.tap(find.byKey(const ValueKey('home-daily')));
     await tester.pumpAndSettle();
     expect(find.text('route:/daily'), findsOneWidget);
   });
 
-  testWidgets('All layouts opens the collection in place; back returns home', (tester) async {
+  testWidgets('home: a cleared daily says so, with the time to the next one', (tester) async {
+    await _pump(
+      tester,
+      seed: (repo) => repo.recordResult(_clear('pyramid', 228000, 2)),
+      daily: const DailyStatus(
+        date: '2026-11-15',
+        layoutId: 'lotus',
+        seed: 7,
+        firstClearMs: 191000,
+        firstClearStars: 3,
+        streak: 5,
+      ),
+    );
+    expect(find.textContaining('3:11 · next in'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
+  });
+
+  testWidgets('home: an unfinished board is resumed before a new one', (tester) async {
+    await _pump(
+      tester,
+      seed: (repo) async {
+        await repo.recordResult(_clear('pyramid', 228000, 2));
+        await repo.saveGame('bridge', stateJson: const {}, elapsedMs: 1000, fractionCleared: 0.4);
+      },
+    );
+    expect(find.text('Bridge'), findsOneWidget);
+    expect(find.textContaining('40% · '), findsOneWidget);
+    await tester.tap(find.text('Resume'));
+    await tester.pumpAndSettle();
+    expect(find.text('route:/game/bridge'), findsOneWidget);
+  });
+
+  testWidgets('home: a chapter card opens the collection on that chapter', (tester) async {
     await _pump(tester, seed: (repo) => repo.recordResult(_clear('pyramid', 228000, 2)));
-    await tester.tap(find.text('All layouts'));
+    await tester.tap(find.byKey(const ValueKey('chapter-card-wonders')));
     await tester.pumpAndSettle();
-    expect(find.text('Collection'), findsOneWidget);
-    expect(find.byKey(const ValueKey('layout-card-pyramid')), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Play daily'), findsOneWidget);
-    expect(find.text('Collection'), findsNothing);
+    expect(find.byKey(const ValueKey('locked-chapter-wonders')), findsOneWidget);
   });
 
   testWidgets('cleared, resume, new and locked card states', (tester) async {
@@ -150,7 +185,7 @@ void main() {
   testWidgets('after the starter board: the daily, and a Warm-up row in the collection', (tester) async {
     await _pump(tester, seed: (repo) => repo.recordResult(_clear('sprout', 52000, 3)));
     expect(find.text('START HERE'), findsNothing);
-    expect(find.text('Play daily'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-daily')), findsOneWidget);
     await tester.tap(find.text('All layouts'));
     await tester.pumpAndSettle();
     // The starter counts towards no chapter and no star total.
@@ -181,7 +216,7 @@ void main() {
   });
 
   testWidgets('open card pushes the game route', (tester) async {
-    await _pump(tester, seed: (repo) => repo.recordResult(_clear('pyramid', 1000, 1)));
+    await _pump(tester, seed: (repo) => repo.recordResult(_clear('pyramid', 1000, 1)), collection: true);
     final card = find.byKey(const ValueKey('layout-card-turtle'));
     await tester.ensureVisible(card);
     await tester.tap(card);

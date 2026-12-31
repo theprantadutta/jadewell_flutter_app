@@ -6,6 +6,7 @@ import 'screens/account/account_screen.dart';
 import 'screens/cleared/cleared_screen.dart';
 import 'screens/daily/daily_screen.dart';
 import 'screens/dev_gallery/dev_gallery_screen.dart';
+import 'screens/developer/developer_screen.dart';
 import 'screens/friends/friends_screen.dart';
 import 'screens/game/game_screen.dart';
 import 'screens/home/home_screen.dart';
@@ -24,8 +25,11 @@ import 'screens/store/store_screen.dart';
 abstract final class AppRoutes {
   static const splash = '/';
 
-  /// The old onboarding pages, now Settings → How to play.
+  /// The tutorial, replayed from Settings → How to play.
   static const howToPlay = '/how-to-play';
+
+  /// The tutorial on first run; it ends on the starter board [layoutId].
+  static String firstRunTutorial(String layoutId) => '$howToPlay?board=$layoutId';
   static const home = '/home';
 
   /// Home, opened on the collection.
@@ -49,6 +53,7 @@ abstract final class AppRoutes {
   /// `more_games` `opened`.
   static const language = '/settings/language';
   static const moreGames = '/more-games';
+  static const developer = '/developer';
   static String moreGamesFrom(String source) => '$moreGames?source=$source';
   static const devGallery = '/dev/gallery';
 }
@@ -61,7 +66,11 @@ GoRouter createAppRouter({List<NavigatorObserver> observers = const []}) => GoRo
   observers: observers,
   routes: [
     GoRoute(path: AppRoutes.splash, name: 'splash', pageBuilder: (_, s) => _fade(s, const SplashScreen())),
-    GoRoute(path: AppRoutes.howToPlay, name: 'howToPlay', builder: (_, _) => const OnboardingScreen()),
+    GoRoute(
+      path: AppRoutes.howToPlay,
+      name: 'howToPlay',
+      builder: (_, s) => OnboardingScreen(firstBoard: s.uri.queryParameters['board']),
+    ),
     GoRoute(
       path: AppRoutes.home,
       name: 'home',
@@ -91,6 +100,11 @@ GoRouter createAppRouter({List<NavigatorObserver> observers = const []}) => GoRo
       path: AppRoutes.store,
       name: 'store',
       builder: (_, s) => StoreScreen(source: s.uri.queryParameters['source'] ?? 'direct'),
+    ),
+    GoRoute(
+      path: AppRoutes.developer,
+      name: 'developer',
+      builder: (_, s) => DeveloperScreen(version: s.extra as String?),
     ),
     GoRoute(path: AppRoutes.account, name: 'account', builder: (_, _) => const AccountScreen()),
     GoRoute(path: AppRoutes.friends, name: 'friends', builder: (_, _) => const FriendsScreen()),

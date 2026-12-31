@@ -53,7 +53,7 @@ lib/
     theme/               jw_tokens.dart (generated, untouched), JwTheme ThemeExtension, ClayDecoration + picture cache
     widgets/             clay buttons, chips, pills, toggles, segmented, list groups, sheets, dialogs, toasts, tool knobs, silhouettes
     board/               BoardView, TileWidget, TileFacePainter (from tile-faces.json), animations driven by GameEvents
-    screens/             splash, how to play×3 (the old onboarding), home/layout select, game, cleared, daily, leaderboard, stats, settings, store, friends, account
+    screens/             splash, how to play (the tutorial: first run and Settings), home/layout select, game, cleared, daily, leaderboard, stats, settings, store, friends, account
     motion/              JwMotion helpers, reduce-motion resolver
     l10n/                ARB files (app_en.arb is the template, 14 translations) → generated AppLocalizations
   platform/

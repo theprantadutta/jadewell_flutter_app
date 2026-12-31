@@ -42,8 +42,15 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     // you just posted (or anyone else's) shows up. The cached page stays
     // visible meanwhile.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.invalidate(leaderboardProvider(_tab));
+      if (mounted) _refreshTab();
     });
+  }
+
+  /// Loads [_tab] again unless it is loading already.
+  void _refreshTab() {
+    if (!ref.read(leaderboardProvider(_tab)).isLoading) ref.invalidate(leaderboardProvider(_tab));
+    // Whether there are friends at all decides what an empty tab says.
+    if (_tab == LeaderboardKind.friends && !ref.read(friendsProvider).isLoading) ref.invalidate(friendsProvider);
   }
 
   Widget _slide(Widget child, Animation<double> animation) {
@@ -87,10 +94,13 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
               },
               selected: _tab,
               onHaptic: haptic,
-              onChanged: (t) => setState(() {
-                _way = t.index > _tab.index ? 1 : -1;
-                _tab = t;
-              }),
+              onChanged: (t) {
+                setState(() {
+                  _way = t.index > _tab.index ? 1 : -1;
+                  _tab = t;
+                });
+                _refreshTab();
+              },
             ),
           ),
           Padding(
@@ -136,8 +146,17 @@ class _TabBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final v = view.value;
-    final loading = v == null;
-    Future<void> refresh() => ref.read(leaderboardProvider(kind).notifier).refresh();
+    // An empty Friends tab: nobody added yet, or nobody finished today?
+    final friends = kind == LeaderboardKind.friends ? ref.watch(friendsProvider) : null;
+    final loading = v == null || (friends != null && friends.value == null && friends.isLoading);
+    Future<void> refresh() async {
+      await ref.read(leaderboardProvider(kind).notifier).refresh();
+      if (!context.mounted) return;
+      final failure = ref.read(leaderboardProvider(kind)).value?.failure;
+      if (failure == null) return;
+      final offline = failure == ApiFailure.offlineOrTransport || failure == ApiFailure.timeout;
+      showJwToast(context, offline ? l.commonOffline : l.authErrorUnknown, icon: JwIcons.info);
+    }
 
     return JwSkeletonSwitcher(
       loading: loading,
@@ -145,9 +164,11 @@ class _TabBody extends ConsumerWidget {
       builder: (context) {
         final page = v!.page;
         final others = page?.entries.where((e) => !e.isMe).length ?? 0;
+        final list = friends?.value;
 
-        // Friends tab with nobody to compare against.
-        if (kind == LeaderboardKind.friends && (page != null || v.isUnavailable) && others == 0) {
+        // Friends tab with nobody to compare against. Friends who haven't
+        // finished today's board are not "no friends".
+        if (list != null && list.loaded && list.friends.isEmpty && (page != null || v.isUnavailable) && others == 0) {
           return JwMomentPage(
             child: JwMoment(
               title: l.leaderboardNoFriendsTitle,
@@ -160,17 +181,18 @@ class _TabBody extends ConsumerWidget {
         }
 
         if (page == null || page.isEmpty) {
-          final offline =
-              !v.isUnavailable &&
-              (v.failure == ApiFailure.offlineOrTransport ||
-                  v.failure == ApiFailure.timeout ||
-                  v.failure == ApiFailure.serverUnavailable);
-          if (offline) {
+          // Never claim "no times yet" for a board that didn't load.
+          if (v.failure != null && !v.isUnavailable) {
+            final offline =
+                v.failure == ApiFailure.offlineOrTransport ||
+                v.failure == ApiFailure.timeout ||
+                v.failure == ApiFailure.serverUnavailable;
             return JwMomentPage(
               child: JwMoment(
-                title: l.commonOfflineTitle,
-                body: l.leaderboardOfflineBody,
+                title: offline ? l.commonOfflineTitle : l.leaderboardTitle,
+                body: offline ? l.leaderboardOfflineBody : l.authErrorUnknown,
                 actionLabel: l.commonRetry,
+                busy: view.isLoading,
                 onHaptic: onHaptic,
                 onAction: () => unawaited(refresh()),
               ),

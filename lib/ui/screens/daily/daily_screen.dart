@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/models/catalogue.dart';
 import '../../../data/models/progress.dart';
+import '../../../data/repositories/social_repository.dart';
 import '../../../state/data_providers.dart';
 import '../../../state/platform_providers.dart';
+import '../../../state/social_providers.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../l10n/locale_text.dart';
 import '../../router.dart';
@@ -161,7 +163,28 @@ class _TopThree extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    final rows = ref.watch(dailyTopThreeProvider).value ?? const <DailyTopEntry>[];
+    final top = ref.watch(dailyTopThreeProvider);
+    if (top.isLoading && (top.hasError || !top.hasValue)) {
+      return const JwSkeletonScope(child: JwSkeletonBox(height: 57));
+    }
+    if (top.hasError) {
+      final error = top.error;
+      final offline = error is DailyTopThreeUnavailable && error.offline;
+      return JwListGroup(
+        children: [
+          JwListRow(
+            key: const ValueKey('daily-top-retry'),
+            icon: JwIcons.trophy,
+            title: offline ? l.commonOfflineTitle : l.leaderboardTitle,
+            subtitle: offline ? l.leaderboardOfflineBody : l.authErrorUnknown,
+            trailing: JwIcon(JwIcons.replay, color: context.jw.textMuted),
+            onHaptic: ref.watch(hapticsProvider).selection,
+            onTap: () => ref.invalidate(leaderboardProvider(LeaderboardKind.daily)),
+          ),
+        ],
+      );
+    }
+    final rows = top.value ?? const <DailyTopEntry>[];
     return JwListGroup(
       children: [
         if (rows.isEmpty) JwListRow(icon: JwIcons.trophy, title: l.dailyBeFirst, subtitle: l.dailyBeFirstBody),

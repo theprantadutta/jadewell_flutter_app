@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jadewell_flutter_app/data/models/catalogue.dart';
 import 'package:jadewell_flutter_app/data/models/settings.dart';
@@ -10,14 +12,25 @@ import 'package:material_ui/material_ui.dart';
 
 import '../home/screen_harness.dart';
 
+class _StuckSettings extends MemorySettingsRepository {
+  int writes = 0;
+  @override
+  Stream<AppSettings> watch() => const Stream.empty();
+  @override
+  Future<AppSettings> read() => Completer<AppSettings>().future;
+  @override
+  Future<void> write(AppSettings settings) async => writes++;
+}
+
 void main() {
   Future<(RecordingAnalytics, MemorySettingsRepository)> pump(
     WidgetTester tester,
     AppSettings settings, {
     Catalogue? catalogue,
+    MemorySettingsRepository? repo,
   }) async {
     final analytics = RecordingAnalytics();
-    final repo = MemorySettingsRepository(settings);
+    repo ??= MemorySettingsRepository(settings);
     await pumpScreen(
       tester,
       initial: '/',
@@ -41,18 +54,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('first run: wordmark, app_open once, then straight into the starter board', (tester) async {
+  testWidgets('first run: wordmark, app_open once, then the tutorial', (tester) async {
     final (analytics, repo) = await pump(tester, const AppSettings());
     expect(find.text('Jadewell'), findsOneWidget);
     expect(find.text('MAHJONG SOLITAIRE'), findsOneWidget);
     await finish(tester);
-    expect(find.text('route:/game/sprout'), findsOneWidget);
+    expect(find.text('route:/how-to-play?board=sprout'), findsOneWidget);
     expect(analytics.names.where((n) => n == AnalyticsEvents.appOpen), hasLength(1));
-    // First run is done once the board is reached: the next launch goes home.
-    expect((await repo.read()).onboardingDone, isTrue);
-    final done = analytics.events.singleWhere((e) => e.$1 == AnalyticsEvents.onboardingComplete);
-    expect(done.$2, {'flow': 'play_first', 'skipped': false, 'step': 0});
-    expect(analytics.names, isNot(contains(AnalyticsEvents.onboardingStep)));
+    // The tutorial marks first run as done once it is on screen, not the splash.
+    expect((await repo.read()).onboardingDone, isFalse);
+    expect(analytics.names, isNot(contains(AnalyticsEvents.onboardingComplete)));
   });
 
   testWidgets('returning player goes home, no first-run events', (tester) async {
@@ -72,6 +83,16 @@ void main() {
     await finish(tester);
     expect(find.text('home'), findsOneWidget);
     expect((await repo.read()).onboardingDone, isFalse);
+    expect(analytics.names, isNot(contains(AnalyticsEvents.onboardingComplete)));
+  });
+
+  testWidgets('settings that never load go home and write nothing', (tester) async {
+    final repo = _StuckSettings();
+    final (analytics, _) = await pump(tester, const AppSettings(), repo: repo);
+    await tester.pump(SplashScreen.settingsTimeout);
+    await finish(tester);
+    expect(find.text('home'), findsOneWidget);
+    expect(repo.writes, 0);
     expect(analytics.names, isNot(contains(AnalyticsEvents.onboardingComplete)));
   });
 

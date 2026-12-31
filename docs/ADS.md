@@ -1,6 +1,6 @@
 # Ads (AdMob)
 
-AdMob only: **no mediation** for now (no `gma_mediation_*` packages; the owner's AppLovin account is disabled and Unity/Liftoff are not set up for Jadewell). **No banners**, anywhere. Rules from the brief §9 and `ARCHITECTURE.md` §7.
+AdMob with **bidding only** (exchanges set up in the AdMob console, docs/AD_MEDIATION.md): no `gma_mediation_*` packages, and no Unity, Liftoff or AppLovin (owner decision). **No banners**, anywhere. Rules from the brief §9 and `ARCHITECTURE.md` §7.
 
 ## Setup on a fresh clone
 
@@ -48,7 +48,7 @@ Wiring: `main.dart` overrides `adServiceProvider` with `AdServiceImpl` in every 
 
 ## Consent
 
-1. UMP: `requestConsentInfoUpdate` → `loadAndShowConsentFormIfRequired`. Only the status request has a 10 s timeout (a player reading the form is not a hang); on timeout or error `canRequestAds()` uses the status cached from earlier runs. A late answer still applies. A launch without network asks again on a later resume (never while a board is in progress).
+1. UMP: `requestConsentInfoUpdate` → `loadAndShowConsentFormIfRequired`. Only the status request has a 10 s timeout (a player reading the form is not a hang); on timeout or error `canRequestAds()` uses the status cached from earlier runs. A late answer still applies. A launch without network asks again on a later resume (never while a board is in progress) and when the player taps a rewarded offer (on a board only the status is refreshed, no form); if that fails for lack of a connection the player is told they are offline.
 2. iOS only: ATT `requestTrackingAuthorization` if `notDetermined` (a no-op when the UMP IDFA explainer already asked).
 3. **Fail closed**: no ad request unless `canRequestAds()` is true; a platform error means no ads this session. `MobileAds.initialize()` runs only then.
 4. `RequestConfiguration`: `maxAdContentRating = PG` (calm, family-friendly puzzle game); child-directed treatment left unspecified (the app is not directed at children).
@@ -60,7 +60,8 @@ UMP messages (GDPR, US states, and the IDFA explainer for iOS) are configured in
 
 | Format | Placement | Behaviour |
 |---|---|---|
-| Rewarded | Extra hint (after the free ones), extra shuffle, unlock a layout, streak repair | Opt-in button. Waits up to 5 s for a fill when none is loaded. Resolves **true only from `onUserEarnedReward`**, once, after the ad is dismissed (an earn event arriving after the dismiss is honoured for 1 s). Works with Remove ads. With Plus: granted at once without an ad. The game clock pauses because `GameController` awaits the ad in a busy state. |
+| Rewarded | Unlock a layout, streak repair | Opt-in button. Waits up to 5 s for a fill when none is loaded. Resolves **true only from `onUserEarnedReward`**, once, after the ad is dismissed (an earn event arriving after the dismiss is honoured for 1 s). Works with Remove ads. With Plus: granted at once without an ad. The game clock pauses because `GameController` awaits the ad in a busy state. |
+| Rewarded interstitial (short) | **Extra hint and extra shuffle** (owner's decision, 2026-12-31: a short ad mid-board, and a full rewarded video when no short ad is loaded; the offer dialog is the intro with its way out). Opt-in, works with Remove ads |  Same contract as Rewarded, and the same 5 s wait. |
 | Rewarded interstitial | "Head start" on the cleared screen (intro sheet with Skip, built by the caller); "Second chance" placement exists in the interface | Same reward contract. Falls back to a rewarded video when no rewarded interstitial is loaded (the player accepted the intro). Not offered with Remove ads alone or after an interstitial; offered to Plus owners as a free perk (no ad). |
 | Interstitial | After a **completed** board only | Gate below. Decided the moment the board clears; shown **1.6 s later** so it lands on the cleared screen (the game hands over about 1.3 s after the last match), never over the board's final animation. If the player starts the next board first, it is cancelled (`board_started`). |
 | App open | On resume | Gate below. Requested on resume (held for the next qualifying return), never at start-up and never from the background. |
@@ -120,7 +121,9 @@ per local day and never in the player's first 5 boards.
 
 ## Loading
 
-Preloads after init, staggered 1.5 s apart (rewarded, rewarded interstitial, interstitial; requesting all at once exhausts WebView JS engines). The interstitial is requested only when the next clear could show it. Failed loads retry with jittered backoff (2 s, 10 s, 45 s, 3 min, 10 min); a tap on a watch button retries at once. Held ads expire (1 h; app open 4 h) and are replaced. Every shown ad is replaced right after it closes (app open: on the next resume).
+Lessons from Snake Classic, in place here: a load the SDK never answers stops counting after 60 s (one lost answer would leave Hint and Shuffle without an ad until a restart); a retry that comes due in the background waits for the resume; a board's own loads start 4 s in, after the deal animation, and never jump a retry already due.
+
+Preloads after init, staggered 1.5 s apart (rewarded interstitial, rewarded, interstitial; requesting all at once exhausts WebView JS engines). The interstitial is requested only when the next clear could show it. Failed loads retry with jittered backoff (2 s, 10 s, 45 s, 3 min, 10 min); a tap on a watch button retries at once. Held ads expire (1 h; app open 4 h) and are replaced. Every shown ad is replaced right after it closes (app open: on the next resume).
 
 ## Analytics (no PII)
 
@@ -152,7 +155,7 @@ google.com, pub-9242904787767394, DIRECT, f08c47fec0942fa0
 
 ## Mediation
 
-Intentionally not added. If it is added later, read the owner's mediation notes first (shared across the owner's apps), add the `gma_mediation_*` adapters, map them in AdMob, add the partners' SKAdNetwork ids to `Info.plist` and their lines to app-ads.txt.
+Bidding exchanges only, set up in the AdMob console; the app needs no adapter for them. Status and the mediation groups: docs/AD_MEDIATION.md. Unity, Liftoff and AppLovin are not used here (owner decision, 2026-12-15).
 
 ## Ad safety (2026-12)
 
@@ -176,7 +179,7 @@ Home and every other screen are covered too: the app root wraps every route in a
 | `board` | rewarded hints + shuffles since the last `onBoardStarted` (a fresh, resumed or restarted board) | 3 |
 | `day` | every opt-in rewarded ad (hint, shuffle, unlock, streak repair, head start, second chance), per local day, persisted (`ads.rewarded_day`, `ads.rewarded_today`) | 20 |
 
-A capped request returns false at once, exactly like an ad that did not load, so the UI needs no change; it logs `ad_gate` (`trigger` `opt_in`, `reason` `cap`, `scope`, `placement`) and `ad_unavailable` (`reason` `capped`).
+Every rewarded call returns a `RewardResult` (`earned`, `boardLimit`, `dayLimit`, `offline`, `unavailable`, `closedEarly`, `notApplied`), and `showRewardToast` tells the player which one it was. A rewarded button must never end without either the reward or a toast. On a board, `boardHelpLimit` is asked first, so a used-up Hint or Shuffle says so instead of offering a video. A capped request logs `ad_gate` (`trigger` `opt_in`, `reason` `cap`, `scope`, `placement`) and `ad_unavailable` (`reason` `capped`).
 
 **Analytics** added: `ad_show_failed`, `ad_unavailable`, `ad_dismissed_no_reward`, `ad_consent` (docs/ANALYTICS.md, "Ad safety").
 
@@ -184,5 +187,5 @@ A capped request returns false at once, exactly like an ad that did not load, so
 
 1. Play 4+ boards so an interstitial is due; on the clear, tap rapidly where Next sits while the cleared screen comes up: nothing happens until the ad is up. Close the ad and tap at once: ignored for ~0.7 s, then Next works.
 2. Without an interstitial due, Next works ~1.5 s after the cleared screen appears.
-3. Use rewarded hints: the 4th on one board shows the usual "no video" outcome; logcat shows `ad_gate … reason: cap`.
+3. Use rewarded hints: the 4th on one board shows a toast that this board's extra help is used up, and no offer; logcat shows `ad_gate … reason: cap`.
 4. Mid-board, background the app for 30+ min (or shorten `appOpenMinAway` locally): no app open ad over the board; `ad_gate reason: board_active`.

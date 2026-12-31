@@ -9,7 +9,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../theme/jw_theme.dart';
 import '../../widgets/widgets.dart';
 import '../settings/screen_chrome.dart';
-import 'account_screen.dart' show authErrorMessage, logAccountLinkFailed;
+import 'account_screen.dart' show authErrorKind, authErrorMessage, logAccountLinkFailed;
 
 enum EmailSheetOutcome { linked, signedIn }
 
@@ -62,6 +62,7 @@ class _EmailSheetState extends ConsumerState<EmailSheet> {
     final l = AppLocalizations.of(context);
     final session = ref.read(sessionProvider.notifier);
     final analytics = ref.read(analyticsProvider);
+    final crash = ref.read(crashReporterProvider);
     final email = _email.text.trim();
     setState(() {
       _busy = true;
@@ -75,18 +76,19 @@ class _EmailSheetState extends ConsumerState<EmailSheet> {
         await session.linkEmail(email, _password.text);
         if (mounted) Navigator.of(context).pop(EmailSheetOutcome.linked);
       }
-    } on AuthException catch (e) {
-      logAccountLinkFailed(analytics, 'email', e.kind, flow: _signIn ? 'sign_in' : 'link');
+    } on Object catch (e, st) {
+      final kind = authErrorKind(crash, e, st);
+      logAccountLinkFailed(analytics, 'email', kind, flow: _signIn ? 'sign_in' : 'link');
       if (!mounted) return;
       setState(() {
         _busy = false;
-        if (!_signIn && (e.kind == AuthErrorKind.emailInUse || e.kind == AuthErrorKind.credentialInUse)) {
+        if (!_signIn && (kind == AuthErrorKind.emailInUse || kind == AuthErrorKind.credentialInUse)) {
           // The address already has an account: flip to sign in, with the
           // warning that this guest's progress won't come along.
           _signIn = true;
           _notice = l.emailInUseSwitch;
         } else {
-          _notice = authErrorMessage(l, e.kind);
+          _notice = authErrorMessage(l, kind);
         }
         _noticeIsError = true;
       });
@@ -96,6 +98,7 @@ class _EmailSheetState extends ConsumerState<EmailSheet> {
   Future<void> _forgot() async {
     if (_busy || !_validate(passwordToo: false)) return;
     final l = AppLocalizations.of(context);
+    final crash = ref.read(crashReporterProvider);
     setState(() => _busy = true);
     try {
       await ref.read(authServiceProvider).sendPasswordReset(_email.text.trim());
@@ -104,10 +107,11 @@ class _EmailSheetState extends ConsumerState<EmailSheet> {
         _notice = l.emailResetSent;
         _noticeIsError = false;
       });
-    } on AuthException catch (e) {
+    } on Object catch (e, st) {
+      final kind = authErrorKind(crash, e, st);
       if (!mounted) return;
       setState(() {
-        _notice = authErrorMessage(l, e.kind);
+        _notice = authErrorMessage(l, kind);
         _noticeIsError = true;
       });
     } finally {

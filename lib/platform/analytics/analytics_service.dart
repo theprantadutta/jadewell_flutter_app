@@ -82,7 +82,8 @@ abstract final class AnalyticsEvents {
   static const adShown = 'ad_shown'; // format, placement, reason
   static const adReward = 'jw_ad_reward'; // placement, format
   static const adLoadFailed = 'ad_load_failed'; // format, code, message, attempt
-  static const adRevenue = 'ad_revenue'; // format, value_micros, currency, precision
+  static const adRevenue = 'ad_revenue'; // format, placement, ad_source, value_micros, currency, precision
+  static const adLoadStats = 'ad_load_stats'; // format, requested, filled, failed
 
   // In-app updates (Play, Android). One event, docs/ANALYTICS.md.
   static const appUpdate = 'app_update'; // stage, result

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../platform/ads/ad_service.dart' show RewardResult;
 import '../../l10n/generated/app_localizations.dart';
 import '../../theme/jw_theme.dart';
 import '../../widgets/widgets.dart';
@@ -137,8 +138,9 @@ class RewardOfferSheet extends StatefulWidget {
   /// What the reward is ([JwIcons] name).
   final String icon;
 
-  /// Plays the ad and applies the reward; resolves to whether it was granted.
-  final Future<bool> Function() watch;
+  /// Plays the ad and applies the reward. The sheet closes with the result
+  /// (null when dismissed); the caller shows it (`showRewardToast`).
+  final Future<RewardResult> Function() watch;
 
   /// Jadewell Plus: the action button says this instead of "Watch video"
   /// (no video plays; [watch] grants at once). Null = the video offer.
@@ -201,14 +203,17 @@ class _RewardOfferSheetState extends State<RewardOfferSheet> {
 
 /// Back / predictive back: "Leave this board?" (the board is saved).
 class QuitDialog extends StatelessWidget {
-  const QuitDialog({super.key});
+  const QuitDialog({super.key, this.daily = false});
+
+  /// The daily waits on the Daily screen, not in the collection.
+  final bool daily;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return JwDialog(
       title: l.gameQuitTitle,
-      body: l.gameQuitBody,
+      body: daily ? l.gameQuitDailyBody : l.gameQuitBody,
       actions: [
         JwButton.primary(label: l.gameQuitLeave, expand: true, onPressed: () => Navigator.of(context).pop(true)),
         JwButton.tertiary(label: l.gameQuitStay, expand: true, onPressed: () => Navigator.of(context).pop(false)),
@@ -218,7 +223,7 @@ class QuitDialog extends StatelessWidget {
 }
 
 /// Intro for a rewarded interstitial (Google policy): states the reward, a
-/// 5 s countdown, and Skip. Pops true only if the ad paid out.
+/// 5 s countdown, and Skip. Pops the [RewardResult], or null on Skip.
 class RewardedIntroSheet extends StatefulWidget {
   const RewardedIntroSheet({
     super.key,
@@ -232,7 +237,7 @@ class RewardedIntroSheet extends StatefulWidget {
   final String body;
   final String icon;
 
-  final Future<bool> Function() watch;
+  final Future<RewardResult> Function() watch;
 
   @override
   State<RewardedIntroSheet> createState() => _RewardedIntroSheetState();
@@ -275,25 +280,30 @@ class _RewardedIntroSheetState extends State<RewardedIntroSheet> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return JwDialog(
-      leading: JwDisc(icon: widget.icon),
-      title: widget.title,
-      body: widget.body,
-      actions: [
-        JwButton.primary(
-          label: '${l.clearedHeadStartWatch} · $_left',
-          icon: JwIcons.video,
-          expand: true,
-          busy: _loading,
-          semanticLabel: '${l.clearedHeadStartWatch}, ${l.clearedHeadStartCountdown(_left)}',
-          onPressed: _watch,
-        ),
-        JwButton.tertiary(
-          label: l.clearedHeadStartSkip,
-          expand: true,
-          onPressed: _loading ? null : () => Navigator.of(context).pop(false),
-        ),
-      ],
+    // Never closed while the video loads: it would then play over whatever
+    // comes next.
+    return PopScope(
+      canPop: !_loading,
+      child: JwDialog(
+        leading: JwDisc(icon: widget.icon),
+        title: widget.title,
+        body: widget.body,
+        actions: [
+          JwButton.primary(
+            label: '${l.clearedHeadStartWatch} · $_left',
+            icon: JwIcons.video,
+            expand: true,
+            busy: _loading,
+            semanticLabel: '${l.clearedHeadStartWatch}, ${l.clearedHeadStartCountdown(_left)}',
+            onPressed: _watch,
+          ),
+          JwButton.tertiary(
+            label: l.clearedHeadStartSkip,
+            expand: true,
+            onPressed: _loading ? null : () => Navigator.of(context).pop(),
+          ),
+        ],
+      ),
     );
   }
 }

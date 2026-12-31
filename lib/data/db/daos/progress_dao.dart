@@ -5,6 +5,22 @@ import '../tables.dart';
 
 part 'progress_dao.g.dart';
 
+class ResultDetails {
+  const ResultDetails({
+    required this.timeMs,
+    required this.clearTimeMs,
+    required this.starsEarned,
+    required this.noHelpClears,
+    required this.dailiesCleared,
+    required this.longestStreak,
+    required this.hintsUsed,
+    required this.undos,
+    required this.shufflesUsed,
+  });
+
+  final int timeMs, clearTimeMs, starsEarned, noHelpClears, dailiesCleared, longestStreak, hintsUsed, undos, shufflesUsed;
+}
+
 /// Aggregates over `game_results`.
 class ResultTotals {
   const ResultTotals({required this.gamesPlayed, required this.boardsCleared, required this.tilesMatched});
@@ -63,6 +79,35 @@ class ProgressDao extends DatabaseAccessor<AppDatabase> with _$ProgressDaoMixin 
       gamesPlayed: row.read(count) ?? 0,
       boardsCleared: row.read(cleared) ?? 0,
       tilesMatched: row.read(tiles) ?? 0,
+    );
+  }
+
+  /// The rest of the Statistics screen's numbers, over every game.
+  Future<ResultDetails> details() async {
+    final g = gameResultsTable;
+    final cleared = g.outcome.equals('cleared');
+    final time = g.timeMs.sum();
+    final clearTime = g.timeMs.sum(filter: cleared);
+    final stars = g.stars.sum(filter: cleared);
+    final noHelp = g.id.count(
+      filter: cleared & g.hintsUsed.equals(0) & g.undos.equals(0) & g.shufflesUsed.equals(0),
+    );
+    final dailies = g.dailyDate.count(distinct: true, filter: cleared);
+    final streak = g.longestStreak.max();
+    final hints = g.hintsUsed.sum(), undos = g.undos.sum(), shuffles = g.shufflesUsed.sum();
+    final row = await (selectOnly(g)
+          ..addColumns([time, clearTime, stars, noHelp, dailies, streak, hints, undos, shuffles]))
+        .getSingle();
+    return ResultDetails(
+      timeMs: row.read(time) ?? 0,
+      clearTimeMs: row.read(clearTime) ?? 0,
+      starsEarned: row.read(stars) ?? 0,
+      noHelpClears: row.read(noHelp) ?? 0,
+      dailiesCleared: row.read(dailies) ?? 0,
+      longestStreak: row.read(streak) ?? 0,
+      hintsUsed: row.read(hints) ?? 0,
+      undos: row.read(undos) ?? 0,
+      shufflesUsed: row.read(shuffles) ?? 0,
     );
   }
 

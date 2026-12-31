@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show Scrollable, ScrollableState;
+import 'package:flutter/widgets.dart' show Scrollable, ScrollableState, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:jadewell_flutter_app/data/models/settings.dart';
 import 'package:jadewell_flutter_app/data/repositories/memory_repositories.dart';
 import 'package:jadewell_flutter_app/platform/ads/ad_service.dart';
@@ -112,24 +115,108 @@ void main() {
     });
   }
 
-  testWidgets('high refresh rate: shown on a 120 Hz screen, off by default, persists', (tester) async {
-    final display = _FakeDisplay(const DisplayRates(current: 60, max: 120, supported: [60, 120]));
-    await pump(tester, display: display);
-    expect(find.text('High refresh rate'), findsOneWidget);
-    expect(find.textContaining('Up to 120 Hz'), findsOneWidget);
-    final t = tester.widget<JwToggle>(toggleFor('High refresh rate'));
-    expect(t.value, isFalse);
-    t.onChanged!(true);
+  Finder option(int choice) => find.byKey(ValueKey('refresh-rate-$choice'));
+  final refreshRow = find.byKey(const ValueKey('settings-refresh-rate'));
+  bool chosen(WidgetTester tester, int choice) => tester.widget<JwListRow>(option(choice)).trailing != null;
+  Future<void> openRates(WidgetTester tester) async {
+    await tester.tap(refreshRow);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('refresh rate: offers the screen\'s own rates, asks for the pick, saves it and stays open', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final display = _FakeDisplay(const DisplayRates(current: 60, max: 120, supported: [48, 59.94, 60, 90, 120]));
+    await pump(tester, display: display, prefs: prefs, size: const Size(390, 1600));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: refreshRow, matching: find.text('60 Hz')), findsOneWidget);
+    expect(find.text('Automatic · Your phone decides'), findsOneWidget);
+    await openRates(tester);
+    for (final c in [0, 60, 90, 120]) {
+      expect(option(c), findsOneWidget, reason: '$c');
+      expect(chosen(tester, c), c == 0, reason: '$c');
+    }
+    expect(option(48), findsNothing);
+    expect(find.text('Saves battery'), findsOneWidget);
+    expect(find.text('Smoothest'), findsOneWidget);
+    expect(find.text('Running at 60 Hz now.'), findsOneWidget);
+
+    await tester.tap(option(90));
     await tester.pump(const Duration(seconds: 1));
-    expect((await repo.read()).highRefreshRate, isTrue);
-    expect(analytics.events.last.$2, {'setting': 'high_refresh_rate', 'setting_value': 1});
+    await tester.pumpAndSettle();
+    expect(display.requests, [(90, false)]);
+    expect(chosen(tester, 90), isTrue);
+    expect(find.text('Running at 90 Hz now.'), findsOneWidget);
+    expect(prefs.getInt('refresh_rate_hz'), 90);
+    expect(analytics.events.last.$2, {'setting': 'refresh_rate', 'setting_value': '90'});
+
+    await tester.tap(option(120));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(option(0));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(display.requests, [(90, false), (120, true), (null, false)]);
+    expect(analytics.events.last.$2, {'setting': 'refresh_rate', 'setting_value': 'auto'});
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(option(0), findsNothing);
   });
 
-  testWidgets('high refresh rate: hidden on a 60 Hz screen and where it cannot be controlled', (tester) async {
+  testWidgets('refresh rate: a phone that ignores the pick is named, with a way to its settings', (tester) async {
+    final display = _FakeDisplay(const DisplayRates(current: 60, max: 120, supported: [60, 120]), follows: false);
+    await pump(tester, display: display, size: const Size(390, 1600));
+    await tester.pumpAndSettle();
+    final button = find.byKey(const ValueKey('refresh-rate-open-settings'));
+    await openRates(tester);
+    expect(button, findsNothing); // nothing was asked for yet
+    await tester.tap(option(120));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(button, findsNothing); // the switch may still land
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    // In the dialog and under the row.
+    expect(find.textContaining('Your phone is keeping Jadewell at 60 Hz'), findsNWidgets(2));
+    await tester.tap(button);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(display.opened, 1);
+    expect(find.text("Couldn't open the display settings."), findsNothing);
+    display.canOpen = false;
+    await tester.tap(button);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text("Couldn't open the display settings."), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+
+    // Set to High in the phone's settings: the note leaves by itself.
+    display.push(const DisplayRates(current: 120, max: 120, supported: [60, 120]));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Your phone is keeping'), findsNothing);
+    expect(find.text('Running at 120 Hz now.'), findsOneWidget);
+    expect(button, findsNothing);
+  });
+
+  testWidgets('refresh rate: battery saver and heat are named instead, without the button', (tester) async {
+    SharedPreferences.setMockInitialValues({'refresh_rate_hz': 120});
+    final prefs = await SharedPreferences.getInstance();
+    final display = _FakeDisplay(const DisplayRates(current: 60, max: 120, supported: [60, 120], lowPower: true));
+    await pump(tester, display: display, prefs: prefs, size: const Size(390, 1600));
+    await tester.pumpAndSettle();
+    await openRates(tester);
+    expect(find.textContaining('Battery saver is on'), findsNWidgets(2));
+    display.push(const DisplayRates(current: 60, max: 120, supported: [60, 120], hot: true));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Your phone is hot'), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('refresh-rate-open-settings')), findsNothing);
+  });
+
+  testWidgets('refresh rate: hidden on a single-rate screen and where it cannot be controlled', (tester) async {
     await pump(tester, display: _FakeDisplay(const DisplayRates(current: 60, max: 60, supported: [60])));
-    expect(find.text('High refresh rate'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(refreshRow, findsNothing);
     await pump(tester); // NoOpDisplay: iOS, web, tests
-    expect(find.text('High refresh rate'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(refreshRow, findsNothing);
   });
 
   testWidgets('daily reminder: switching on without permission opens the primer; Turn on asks the OS; off persists', (
@@ -324,6 +411,54 @@ void main() {
     });
   }
 
+  testWidgets('App updates: a spinner while Play is asked, and a second tap does nothing', (tester) async {
+    final store = _SlowStore(const UpdateCheck(state: UpdateState.upToDate));
+    await pump(tester, store: store, size: const Size(390, 1600));
+    final row = find.byKey(const ValueKey('settings-updates'));
+    await tester.tap(row);
+    await tester.pump();
+    expect(find.descendant(of: row, matching: find.byType(JwSpinner)), findsOneWidget);
+    await tester.tap(row);
+    await tester.pump();
+    expect(store.calls.where((c) => c == 'check'), hasLength(1));
+    store.answer.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(JwSpinner), findsNothing);
+    expect(find.text('You have the latest version.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('App updates: a restart that never happens ends in a message', (tester) async {
+    final store = _SlowStore(const UpdateCheck(state: UpdateState.downloaded))..answer.complete();
+    await pump(tester, store: store, size: const Size(390, 1600));
+    await tester.tap(find.byKey(const ValueKey('settings-updates')));
+    await tester.pump(const Duration(seconds: 1));
+    expect(store.calls, contains('complete'));
+    expect(find.byType(JwSpinner), findsOneWidget);
+    await tester.pump(const Duration(seconds: 12));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(JwSpinner), findsNothing);
+    expect(find.textContaining("The update couldn't be installed"), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('leaving right after a switch: nothing touches the closed screen', (tester) async {
+    SharedPreferences.setMockInitialValues({ReminderController.osDeniedKey: true});
+    final prefs = await SharedPreferences.getInstance();
+    final notifications = _SlowNotifications();
+    await pump(tester, size: const Size(390, 1600), notifications: notifications, prefs: prefs);
+    final context = tester.element(find.byType(SettingsScreen));
+    tester.widget<JwToggle>(toggleFor('Daily reminder')).onChanged!(true);
+    context.go('/home');
+    await tester.pumpAndSettle();
+    expect(context.mounted, isFalse);
+    notifications.answer.complete();
+    await tester.pump(const Duration(seconds: 1));
+    expect(notifications.requests, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('support: no More games row on web / desktop', (tester) async {
     await pump(tester, size: const Size(390, 1600), storePlatform: null);
     expect(find.text('More games'), findsNothing);
@@ -425,7 +560,8 @@ void main() {
 
   testWidgets('footer shows the version', (tester) async {
     await pump(tester, brightness: Brightness.dark);
-    await tester.scrollUntilVisible(find.textContaining('pranta.dev', findRichText: true), 200);
+    await tester.scrollUntilVisible(find.textContaining('1.0.0 (1)', findRichText: true), 200);
+    expect(find.textContaining('pranta.dev', findRichText: true), findsNothing);
     expect(find.textContaining('1.0.0 (1)', findRichText: true), findsOneWidget);
   });
 
@@ -433,7 +569,15 @@ void main() {
     testWidgets('settings layout · ${c.tag}: no overflow', (tester) async {
       applyCase(tester, c);
       // With the Daily reminder row and its caption (Android/iOS).
-      await pump(tester, size: c.size, notifications: FakeNotifications());
+      // The longest refresh rate caption: the phone holds the rate down.
+      SharedPreferences.setMockInitialValues({'refresh_rate_hz': 120});
+      await pump(
+        tester,
+        size: c.size,
+        notifications: FakeNotifications(),
+        prefs: await SharedPreferences.getInstance(),
+        display: _FakeDisplay(const DisplayRates(current: 60, max: 120, supported: [60, 90, 120]), follows: false),
+      );
       await tester.pumpAndSettle();
       await expectNoOverflow(tester);
       // The tile face size sheet (the overflow scan left the list scrolled).
@@ -449,6 +593,22 @@ void main() {
       await tester.pumpAndSettle();
       await expectNoOverflow(tester);
     });
+    testWidgets('refresh rate dialog · ${c.tag}: no overflow', (tester) async {
+      applyCase(tester, c);
+      SharedPreferences.setMockInitialValues({'refresh_rate_hz': 120});
+      await pump(
+        tester,
+        size: c.size,
+        prefs: await SharedPreferences.getInstance(),
+        display: _FakeDisplay(const DisplayRates(current: 60, max: 120, supported: [60, 90, 120]), follows: false),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(refreshRow, 100, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await openRates(tester);
+      expect(find.byKey(const ValueKey('refresh-rate-open-settings')), findsOneWidget);
+      await expectNoOverflow(tester);
+    });
   }
   for (final b in Brightness.values) {
     testWidgets('settings shots ${b.name}', skip: !shotsEnabled, (tester) async {
@@ -459,19 +619,85 @@ void main() {
       await tester.pumpAndSettle();
       await maybeShot(tester, 'settings_tile_size_${b.name}');
     });
+    testWidgets('refresh rate shots ${b.name}', skip: !shotsEnabled, (tester) async {
+      SharedPreferences.setMockInitialValues({'refresh_rate_hz': 120});
+      await pump(
+        tester,
+        brightness: b,
+        size: const Size(390, 1150),
+        prefs: await SharedPreferences.getInstance(),
+        display: _FakeDisplay(const DisplayRates(current: 60, max: 120, supported: [60, 90, 120]), follows: false),
+      );
+      await tester.pumpAndSettle();
+      await maybeShot(tester, 'settings_refresh_row_${b.name}');
+      await openRates(tester);
+      await maybeShot(tester, 'settings_refresh_rate_${b.name}');
+    });
   }
 }
 
-class _FakeDisplay implements DisplayService {
-  _FakeDisplay(this.rates);
+/// Play answers the check when [answer] completes, and never the restart (as
+/// the real plugin).
+class _SlowStore extends FakeStore {
+  _SlowStore(super.check);
 
-  final DisplayRates rates;
-  final requests = <bool>[];
+  final answer = Completer<void>();
+
+  @override
+  Future<UpdateCheck> checkForUpdate() async {
+    calls.add('check');
+    await answer.future;
+    return check;
+  }
+
+  @override
+  Future<void> completeFlexibleUpdate() {
+    calls.add('complete');
+    return Completer<void>().future;
+  }
+}
+
+/// The OS permission dialog stays open until [answer] completes.
+class _SlowNotifications extends FakeNotifications {
+  _SlowNotifications() : super(grantOnRequest: false);
+
+  final answer = Completer<void>();
+
+  @override
+  Future<bool> requestPermission() async {
+    await answer.future;
+    return super.requestPermission();
+  }
+}
+
+/// A screen that switches to the rate asked for, unless the phone ignores apps.
+class _FakeDisplay implements DisplayService {
+  _FakeDisplay(this.rates, {this.follows = true});
+
+  DisplayRates rates;
+  final bool follows;
+  bool canOpen = true;
+  int opened = 0;
+  final requests = <(int?, bool)>[];
+  final _changes = StreamController<DisplayRates>.broadcast();
+
+  void push(DisplayRates r) => _changes.add(rates = r);
 
   @override
   bool get canControl => true;
   @override
   Future<DisplayRates?> read() async => rates;
   @override
-  Future<void> setHighRefreshRate(bool enabled) async => requests.add(enabled);
+  Stream<DisplayRates> get changes => _changes.stream;
+  @override
+  Future<void> request(int? hz, {bool highest = false}) async {
+    requests.add((hz, highest));
+    if (follows) rates = DisplayRates(current: (hz ?? 60).toDouble(), max: rates.max, supported: rates.supported);
+  }
+
+  @override
+  Future<bool> openSettings() async {
+    opened++;
+    return canOpen;
+  }
 }

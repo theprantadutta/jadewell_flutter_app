@@ -27,6 +27,8 @@ import '../../theme/jw_tablet_scale.dart';
 import '../../theme/jw_theme.dart';
 import '../../theme/jw_tokens.dart';
 import '../../widgets/ad_tap_guard.dart';
+import '../../widgets/fit_middle.dart';
+import '../../widgets/reward_toast.dart';
 import '../../widgets/widgets.dart';
 import '../game/game_modals.dart';
 import '../home/layout_labels.dart';
@@ -239,15 +241,14 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
       }),
     );
     log('shown');
-    var watched = false;
-    Future<bool> watch() async {
-      watched = true;
-      final ok = await ads.showRewardedInterstitial(RewardedInterstitialPlacement.headStart);
-      if (ok) ref.read(headStartBonusProvider.notifier).grant(kHeadStartHints);
-      return ok;
+    final bonus = ref.read(headStartBonusProvider.notifier);
+    Future<RewardResult> watch() async {
+      final result = await ads.showRewardedInterstitial(RewardedInterstitialPlacement.headStart);
+      if (result.granted) bonus.grant(kHeadStartHints);
+      return result;
     }
 
-    final granted = await showJwModal<bool>(
+    final result = await showJwModal<RewardResult>(
       context,
       builder: (ctx) {
         final l = AppLocalizations.of(ctx);
@@ -267,8 +268,15 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
               );
       },
     );
-    log((granted ?? false) ? (plus ? 'plus' : 'accepted') : (watched ? 'unavailable' : 'declined'));
-    if ((granted ?? false) && mounted) _showToast(AppLocalizations.of(context).clearedHeadStartGranted);
+    log(switch (result) {
+      null => 'declined',
+      RewardResult.earned => plus ? 'plus' : 'accepted',
+      _ => 'unavailable',
+    });
+    if (result == null || !mounted) return;
+    result.granted
+        ? _showToast(AppLocalizations.of(context).clearedHeadStartGranted)
+        : showRewardToast(context, result);
   }
 
   void _showToast(String message, {String icon = JwIcons.hint}) {
@@ -312,41 +320,48 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
     );
     if (_fadeIn != null) content = FadeTransition(opacity: _fadeIn!, child: content);
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: jw.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-      child: Material(
-        type: MaterialType.transparency,
-        child: ColoredBox(
-          color: jw.surface,
-          child: PondBackground(
-            decor: PondDecor.water,
-            child: DefaultTextStyle(
-              style: jw.text.body,
-              child: SafeArea(
-                // Holds every tap while an interstitial is due or on screen
-                // and just after it closes (the skip tap included).
-                child: AdTapGuard(
-                  child: Listener(
-                    behavior: HitTestBehavior.translucent,
-                    onPointerDown: (_) => _skip(),
-                    child: Stack(
-                      children: [
-                        Positioned.fill(child: content),
-                        // Top, so it never covers the actions.
-                        Positioned(
-                          left: 16,
-                          right: 16,
-                          top: 8,
-                          child: Center(
-                            child: AnimatedSwitcher(
-                              duration: JwMotion.quick,
-                              child: _toast == null
-                                  ? const SizedBox.shrink()
-                                  : JwToast(key: ValueKey(_toast), message: _toast!, icon: _toastIcon),
+    // The board was replaced by this screen: Back goes home, not out of the app.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) context.go(AppRoutes.home);
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: jw.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: Material(
+          type: MaterialType.transparency,
+          child: ColoredBox(
+            color: jw.surface,
+            child: PondBackground(
+              decor: PondDecor.water,
+              child: DefaultTextStyle(
+                style: jw.text.body,
+                child: SafeArea(
+                  // Holds every tap while an interstitial is due or on screen
+                  // and just after it closes (the skip tap included).
+                  child: AdTapGuard(
+                    child: Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerDown: (_) => _skip(),
+                      child: Stack(
+                        children: [
+                          Positioned.fill(child: content),
+                          // Top, so it never covers the actions.
+                          Positioned(
+                            left: 16,
+                            right: 16,
+                            top: 8,
+                            child: Center(
+                              child: AnimatedSwitcher(
+                                duration: JwMotion.quick,
+                                child: _toast == null
+                                    ? const SizedBox.shrink()
+                                    : JwToast(key: ValueKey(_toast), message: _toast!, icon: _toastIcon),
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -431,22 +446,32 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
               child: LayoutBuilder(
                 builder: (context, box) => SingleChildScrollView(
                   physics: const ClampingScrollPhysics(),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(height: box.maxHeight > 560 ? 22 : 8),
-                      _title(context, r, daily),
-                      _pond(context, r),
-                      _time(context, r),
-                      const SizedBox(height: 18),
-                      Padding(padding: const EdgeInsets.symmetric(horizontal: 22), child: _stats(context, r)),
-                      if (below.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
-                          child: _fadeUp(_p(ClearedBeats.progress, 600), JwListGroup(children: below)),
-                        ),
-                      const SizedBox(height: 24),
-                    ],
+                  // The koi give way first, so everything shows at once;
+                  // it scrolls only when even small koi don't fit.
+                  child: FitMiddle(
+                    height: box.maxHeight,
+                    top: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(height: box.maxHeight > 560 ? 22 : 8),
+                        _title(context, r, daily),
+                      ],
+                    ),
+                    middle: _pond(context, r),
+                    bottom: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _time(context, r),
+                        const SizedBox(height: 18),
+                        Padding(padding: const EdgeInsets.symmetric(horizontal: 22), child: _stats(context, r)),
+                        if (below.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
+                            child: _fadeUp(_p(ClearedBeats.progress, 600), JwListGroup(children: below)),
+                          ),
+                        const SizedBox(height: 24),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -579,6 +604,7 @@ class _ClearedScreenState extends ConsumerState<ClearedScreen> with TickerProvid
   Widget _pond(BuildContext context, ClearedResult r) {
     final l = AppLocalizations.of(context);
     return Center(
+      heightFactor: 1,
       child: ConstrainedBox(
         // Smaller on a tablet, so the chapter's progress shows above the buttons.
         constraints: BoxConstraints(maxWidth: JwTabletScale.isTablet(context) ? 370 : 520),

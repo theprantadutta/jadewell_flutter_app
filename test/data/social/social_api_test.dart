@@ -68,6 +68,13 @@ void main() {
       expect(FriendCodes.normalize('Play with me: https://jadewell.pranta.dev/f/jw-7k3p9q?x=1'), 'JW-7K3P9Q');
     });
 
+    test('a half-typed code is not taken for a whole one', () {
+      expect(FriendCodes.normalize('JW-7K3P'), isNull);
+      expect(FriendCodes.normalize('jw 7k3p'), isNull);
+      expect(FriendCodes.normalize('https://jadewell.pranta.dev/f/JW-7K3P'), isNull);
+      expect(FriendCodes.normalize('JW-JW7K3P'), 'JW-JW7K3P', reason: 'a code may itself start with JW');
+    });
+
     test('rejects what cannot be a code', () {
       expect(FriendCodes.normalize(null), isNull);
       expect(FriendCodes.normalize(''), isNull);

@@ -50,6 +50,19 @@ python3 tool/shots/language_tour.py <serial> <folder>   # needs a JW_LANGUAGE_TO
 should appear in that console. `profile.sh`, `splash.sh` and `language_tour.py` use `adb`, so they're Android only, and
 the native splash timing (`SplashPerf.kt`) has no iOS twin.
 
+### Demo mode is not a release test
+
+It has no ads, no store and no saved data. Before a release also run the real
+app (a profile build uses Google's test ads) on a phone and a tablet:
+
+- Hint, Shuffle, second chance, head start, unlock and streak repair: the
+  video plays and the reward arrives.
+- The same with the per-board limit reached, offline, and with the video
+  closed early: each shows a toast that says why. Nothing fails silently.
+- Leave the app with a dialog open, come back, and use its buttons.
+- The phone's own Back on every screen: it never closes the app from inside.
+- Once more with `--dart-define=JW_PLUS=true` (Plus on, never in release).
+
 ## 2. Screenshots with sample data
 
 `test/store_shots_test.dart` draws the real screens as pictures. No device, account or server is needed.
