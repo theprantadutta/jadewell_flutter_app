@@ -1,0 +1,128 @@
+<en-US>
+• Learn by playing: a short new tutorial, also under Settings > How to play
+• A new Home with your next board, the daily puzzle and every chapter
+• Swipe between chapters, and see much more in Statistics
+• Choose your screen's refresh rate
+• Hints and shuffles after a video now work reliably, with a clear message if a video can't load
+• Many fixes and smoother screens
+</en-US>
+<es-419>
+• Aprende jugando: un nuevo tutorial breve, también en Ajustes > Cómo jugar
+• Nuevo inicio con tu próximo tablero, el reto diario y todos los capítulos
+• Desliza entre capítulos y mira muchas más estadísticas
+• Elige la frecuencia de actualización de la pantalla
+• Las pistas y mezclas tras un video ahora funcionan bien, con un aviso claro si el video no carga
+• Muchas correcciones
+</es-419>
+<es-ES>
+• Aprende jugando: un nuevo tutorial breve, también en Ajustes > Cómo jugar
+• Nuevo inicio con tu próximo tablero, el reto diario y todos los capítulos
+• Desliza entre capítulos y mira muchas más estadísticas
+• Elige la frecuencia de actualización de la pantalla
+• Las pistas y mezclas tras un vídeo ahora funcionan bien, con un aviso claro si el vídeo no carga
+• Muchas correcciones
+</es-ES>
+<pt-BR>
+• Aprenda jogando: um novo tutorial curto, também em Configurações > Como jogar
+• Novo início com seu próximo tabuleiro, o desafio diário e todos os capítulos
+• Deslize entre capítulos e veja muito mais estatísticas
+• Escolha a taxa de atualização da tela
+• Dicas e embaralhadas após um vídeo agora funcionam bem, com um aviso claro se o vídeo não carregar
+• Muitas correções
+</pt-BR>
+<de-DE>
+• Spielend lernen: eine kurze neue Anleitung, auch in den Einstellungen unter „So wird gespielt“
+• Neue Startseite mit deinem nächsten Brett, dem Tagesrätsel und allen Kapiteln
+• Zwischen Kapiteln wischen und viel mehr Statistiken sehen
+• Bildwiederholrate selbst wählen
+• Tipps und Mischen nach einem Video klappen jetzt zuverlässig, mit klarem Hinweis, wenn ein Video nicht lädt
+• Viele Korrekturen
+</de-DE>
+<fr-FR>
+• Apprenez en jouant : un nouveau tutoriel court, aussi dans les réglages
+• Nouvel accueil avec votre prochain plateau, le défi du jour et tous les chapitres
+• Glissez d’un chapitre à l’autre et découvrez bien plus de statistiques
+• Choisissez la fréquence de rafraîchissement
+• Les indices et mélanges après une vidéo fonctionnent bien, avec un message clair si elle ne se charge pas
+• Nombreuses corrections
+</fr-FR>
+<it-IT>
+• Impara giocando: un nuovo breve tutorial, anche nelle impostazioni
+• Nuova Home con il prossimo tabellone, la sfida del giorno e tutti i capitoli
+• Scorri tra i capitoli e guarda molte più statistiche
+• Scegli la frequenza di aggiornamento dello schermo
+• Indizi e mescolate dopo un video ora funzionano bene, con un messaggio chiaro se il video non si carica
+• Tante correzioni
+</it-IT>
+<id>
+• Belajar sambil bermain: tutorial singkat baru, juga ada di Pengaturan
+• Beranda baru dengan papan berikutnya, teka-teki harian, dan semua bab
+• Geser antarbab dan lihat statistik yang jauh lebih lengkap
+• Pilih refresh rate layarmu
+• Petunjuk dan acak setelah video kini berjalan baik, dengan pesan jelas jika video gagal dimuat
+• Banyak perbaikan
+</id>
+<pl-PL>
+• Ucz się, grając: nowy krótki samouczek, dostępny też w ustawieniach
+• Nowy ekran główny z następną planszą, zagadką dnia i wszystkimi rozdziałami
+• Przesuwaj między rozdziałami i zobacz znacznie więcej statystyk
+• Wybierz częstotliwość odświeżania ekranu
+• Podpowiedzi i tasowania po filmie działają już niezawodnie, a gdy film się nie wczyta, zobaczysz jasny komunikat
+• Wiele poprawek
+</pl-PL>
+<tr-TR>
+• Oynayarak öğren: Ayarlar'dan da açılan kısa, yeni bir eğitim
+• Sıradaki tahtan, günlük bulmaca ve tüm bölümlerle yeni ana ekran
+• Bölümler arasında kaydır, çok daha fazla istatistik gör
+• Ekranının yenileme hızını seç
+• Videodan sonraki ipuçları ve karıştırmalar artık sorunsuz çalışıyor; video yüklenmezse açık bir mesaj görürsün
+• Birçok düzeltme
+</tr-TR>
+<ru-RU>
+• Учитесь играя: новое короткое обучение, доступное и в настройках
+• Новый главный экран: следующий расклад, задание дня и все главы
+• Листайте главы и смотрите больше статистики
+• Выбирайте частоту обновления экрана
+• Подсказки и перемешивания после видео теперь работают надёжно, а если видео не загрузится, вы увидите понятное сообщение
+• Много исправлений
+</ru-RU>
+<ar>
+• تعلّم وأنت تلعب: شرح جديد قصير، متوفر أيضًا في الإعدادات
+• شاشة رئيسية جديدة تضم لوحتك التالية ولغز اليوم وكل الفصول
+• اسحب للتنقل بين الفصول، وشاهد إحصاءات أكثر بكثير
+• اختر معدل تحديث الشاشة
+• التلميحات والخلط بعد الفيديو تعمل الآن بشكل موثوق، مع رسالة واضحة إذا تعذّر تحميل الفيديو
+• إصلاحات كثيرة
+</ar>
+<hi-IN>
+• खेलते हुए सीखें: नया छोटा ट्यूटोरियल, सेटिंग में भी उपलब्ध
+• नया होम: आपका अगला बोर्ड, रोज़ की पहेली और सभी अध्याय
+• अध्यायों के बीच स्वाइप करें और कहीं ज़्यादा आँकड़े देखें
+• स्क्रीन की रिफ़्रेश रेट चुनें
+• वीडियो के बाद हिंट और शफ़ल अब ठीक से मिलते हैं, और वीडियो लोड न होने पर साफ़ संदेश दिखता है
+• कई सुधार
+</hi-IN>
+<bn-BD>
+• খেলতে খেলতে শিখুন: নতুন ছোট টিউটোরিয়াল, সেটিংসেও আছে
+• নতুন হোম: আপনার পরের বোর্ড, দৈনিক ধাঁধা আর সব অধ্যায়
+• সোয়াইপ করে অধ্যায় বদলান, আরও অনেক পরিসংখ্যান দেখুন
+• স্ক্রিনের রিফ্রেশ রেট বেছে নিন
+• ভিডিওর পরে হিন্ট ও শাফল এখন ঠিকমতো কাজ করে, ভিডিও লোড না হলে স্পষ্ট বার্তা দেখাবে
+• অনেক সংশোধন
+</bn-BD>
+<ja-JP>
+• 遊びながら学べる短いチュートリアルを追加。設定からも見られます
+• ホームを一新。次の盤面、デイリーパズル、すべての章がひと目でわかります
+• スワイプで章を切り替え。統計も大幅に充実
+• 画面のリフレッシュレートを選べます
+• 動画視聴後のヒントとシャッフルが確実に動作し、動画を読み込めないときはお知らせします
+• そのほか多数の修正
+</ja-JP>
+<ko-KR>
+• 플레이하며 배우는 짧은 새 튜토리얼, 설정에서도 볼 수 있어요
+• 다음 보드, 일일 퍼즐, 모든 챕터가 한눈에 보이는 새 홈
+• 챕터를 밀어서 넘기고 훨씬 많은 통계를 확인하세요
+• 화면 주사율을 선택할 수 있어요
+• 동영상 시청 후 힌트와 섞기가 안정적으로 작동하고, 동영상을 불러오지 못하면 알려 드려요
+• 다양한 오류 수정
+</ko-KR>
