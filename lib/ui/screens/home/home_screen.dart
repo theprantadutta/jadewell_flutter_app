@@ -462,6 +462,8 @@ class _DailyCard extends ConsumerWidget {
               title: l.homeDailyPuzzle,
               // The check says it is cleared; the time alone keeps this one line.
               subtitle: '${done ? formatClock(daily.firstClearMs!) : state} · $when',
+              subtitleOneLine: true,
+              subtitleShort: when,
               trailing: streak == null
                   ? null
                   : Row(

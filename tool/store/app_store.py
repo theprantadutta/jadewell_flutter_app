@@ -19,42 +19,44 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 STORE = ROOT / "docs" / "store"
 SITE = "https://legal.pranta.dev/jadewell"
+# Release notes lines that are only true on Android, by version (counted from 0).
+ANDROID_ONLY = {"2.1.0": {3}}  # the refresh rate setting
 LATIN = "Mahjong Solitaire: Jadewell"
 
-# App Store locale: (Play locale, app language, name, subtitle, keywords, iPad line of What's New)
+# App Store locale: (Play locale, app language, name, subtitle, keywords)
 TEXTS = {
     "en-US": ("en-US", "en", LATIN, "Classic Tile Match, Offline",
-              "majong,majhong,free,games,seniors,puzzle,big,tiles,zen,koi,garden,relaxing,pairs,board,daily,brain", "New layouts for iPad"),
+              "majong,majhong,free,games,seniors,puzzle,big,tiles,zen,koi,garden,relaxing,pairs,board,daily,brain"),
     "es-MX": ("es-419", "es", LATIN, "Solitario clásico sin internet",
-              "majong,gratis,juegos,fichas,grandes,adultos,mayores,zen,koi,jardín,rompecabezas,relajante,parejas", "Nuevos diseños para iPad"),
+              "majong,gratis,juegos,fichas,grandes,adultos,mayores,zen,koi,jardín,rompecabezas,relajante,parejas"),
     "es-ES": ("es-ES", "es", LATIN, "Solitario clásico sin internet",
-              "majong,gratis,juegos,fichas,grandes,adultos,mayores,zen,koi,jardín,rompecabezas,relajante,parejas", "Nuevos diseños para iPad"),
+              "majong,gratis,juegos,fichas,grandes,adultos,mayores,zen,koi,jardín,rompecabezas,relajante,parejas"),
     "pt-BR": ("pt-BR", "pt", LATIN, "Paciência clássica offline",
-              "majong,gratis,jogos,peças,grandes,idosos,zen,koi,carpas,jardim,quebra-cabeça,relaxante,pares,diário", "Novos layouts para iPad"),
+              "majong,gratis,jogos,peças,grandes,idosos,zen,koi,carpas,jardim,quebra-cabeça,relaxante,pares,diário"),
     "de-DE": ("de-DE", "de", LATIN, "Klassisches Solitär, offline",
-              "majong,kostenlos,spiele,steine,große,senioren,zen,koi,garten,puzzle,rätsel,entspannung,paare,täglich", "Neue Ansichten für das iPad"),
+              "majong,kostenlos,spiele,steine,große,senioren,zen,koi,garten,puzzle,rätsel,entspannung,paare,täglich"),
     "fr-FR": ("fr-FR", "fr", LATIN, "Tuiles classiques, hors ligne",
-              "majong,gratuit,jeu,jeux,senior,adulte,grandes,zen,koi,jardin,puzzle,réflexion,relaxant,paires", "Nouvelles mises en page pour iPad"),
+              "majong,gratuit,jeu,jeux,senior,adulte,grandes,zen,koi,jardin,puzzle,réflexion,relaxant,paires"),
     "it": ("it-IT", "it", LATIN, "Solitario classico offline",
-           "majong,gratis,giochi,classic,tessere,grandi,anziani,zen,koi,giardino,puzzle,rompicapo,rilassante", "Nuovi layout per iPad"),
+           "majong,gratis,giochi,classic,tessere,grandi,anziani,zen,koi,giardino,puzzle,rompicapo,rilassante"),
     "id": ("id", "id", LATIN, "Game Cocok Ubin, Offline",
-           "majong,gratis,klasik,puzzle,santai,zen,koi,taman,pasangan,teka,teki,harian,otak,tenang,besar,susun", "Tata letak baru untuk iPad"),
+           "majong,gratis,klasik,puzzle,santai,zen,koi,taman,pasangan,teka,teki,harian,otak,tenang,besar,susun"),
     "pl": ("pl-PL", "pl", LATIN, "Klasyczny pasjans offline",
-           "majong,madżong,classic,darmowe,gry,kafelki,duże,seniorów,zen,koi,ogród,logiczna,relaks,pary", "Nowe układy ekranu na iPada"),
+           "majong,madżong,classic,darmowe,gry,kafelki,duże,seniorów,zen,koi,ogród,logiczna,relaks,pary"),
     "tr": ("tr-TR", "tr", LATIN, "Klasik Taş Eşleştirme Oyunu",
-           "majong,ücretsiz,internetsiz,offline,bulmaca,zen,koi,bahçe,rahatlatıcı,çift,günlük,zeka,büyük,sakin", "iPad için yeni ekran düzenleri"),
+           "majong,ücretsiz,internetsiz,offline,bulmaca,zen,koi,bahçe,rahatlatıcı,çift,günlük,zeka,büyük,sakin"),
     "ru": ("ru-RU", "ru", "Маджонг пасьянс: Jadewell", "Классический, без интернета",
-           "mahjong,solitaire,бесплатно,игры,головоломка,плитки,крупные,дзен,кои,сад,пары,логика,отдых,сложный", "Новый вид для iPad"),
+           "mahjong,solitaire,бесплатно,игры,головоломка,плитки,крупные,дзен,кои,сад,пары,логика,отдых,сложный"),
     "ar-SA": ("ar", "ar", "ما جونغ سوليتير: Jadewell", "لعبة ألغاز كلاسيكية بدون نت",
-              "ماجونغ,ماهجونغ,mahjong,solitaire,مجانية,أحجار,كبيرة,أزواج,استرخاء,هادئة,كوي,حديقة,يومية,ذكاء,صينية", "تصميمات جديدة لأجهزة iPad"),
+              "ماجونغ,ماهجونغ,mahjong,solitaire,مجانية,أحجار,كبيرة,أزواج,استرخاء,هادئة,كوي,حديقة,يومية,ذكاء,صينية"),
     "hi": ("hi-IN", "hi", LATIN, "ऑफ़लाइन क्लासिक टाइल गेम",
-           "माहजोंग,majong,free,offline,game,classic,tile,match,puzzle,zen,koi,garden,relax,पहेली,मुफ़्त,दिमाग", "iPad के लिए नए लेआउट"),
+           "माहजोंग,majong,free,offline,game,classic,tile,match,puzzle,zen,koi,garden,relax,पहेली,मुफ़्त,दिमाग"),
     "bn-BD": ("bn-BD", "bn", LATIN, "অফলাইন ক্লাসিক টাইল গেম",
-              "মাহজং,majong,free,offline,game,classic,tile,match,puzzle,zen,koi,garden,relax,ধাঁধা,ফ্রি,মাথা", "iPad-এর জন্য নতুন লেআউট"),
+              "মাহজং,majong,free,offline,game,classic,tile,match,puzzle,zen,koi,garden,relax,ধাঁধা,ফ্রি,মাথা"),
     "ja": ("ja-JP", "ja", "麻雀ソリティアパズル: Jadewell", "オフラインで遊べる牌合わせ",
-           "無料,ゲーム,マージャン,mahjong,solitaire,ソロ,一人用,脳トレ,暇つぶし,シニア,大きい,クラシック,癒し,鯉,庭,毎日,頭の体操", "iPad向けの新しいレイアウト"),
+           "無料,ゲーム,マージャン,mahjong,solitaire,ソロ,一人用,脳トレ,暇つぶし,シニア,大きい,クラシック,癒し,鯉,庭,毎日,頭の体操"),
     "ko": ("ko-KR", "ko", "마작 솔리테어: Jadewell", "오프라인 클래식 짝맞추기 퍼즐",
-           "무료,게임,mahjong,solitaire,타일,큰,패,시니어,두뇌,힐링,잉어,정원,매일,혼자,연꽃,보드,젠,휴식", "iPad를 위한 새 레이아웃"),
+           "무료,게임,mahjong,solitaire,타일,큰,패,시니어,두뇌,힐링,잉어,정원,매일,혼자,연꽃,보드,젠,휴식"),
 }
 
 
@@ -62,11 +64,12 @@ def main():
     play = json.loads((STORE / "play_listing.json").read_text(encoding="utf8"))
     version = re.search(r"^version: ([\d.]+)", (ROOT / "pubspec.yaml").read_text(encoding="utf8"), re.M)[1]
     notes = dict(re.findall(r"<([\w-]+)>\n(.*?)\n</", (STORE / f"release_notes_{version}.txt").read_text(encoding="utf8"), re.S))
+    # "Jadewell has a whole new look!", already translated.
+    looks = dict(re.findall(r"<([\w-]+)>\n(.*?)\n</", (STORE / "release_notes_2.0.0.txt").read_text(encoding="utf8"), re.S))
     out, bad = {}, []
-    for locale, (source, language, name, subtitle, keywords, ipad) in TEXTS.items():
+    for locale, (source, language, name, subtitle, keywords) in TEXTS.items():
         app = json.loads((ROOT / f"lib/ui/l10n/app_{language}.arb").read_text(encoding="utf8"))
-        news = notes[source].split("\n")
-        news[3] = f"• {ipad}"  # the Play notes say "tablets" there
+        news = [n for i, n in enumerate(notes[source].split("\n")) if i not in ANDROID_ONLY.get(version, ())]
         full = "\n\n".join([
             play[source]["full"].strip(),
             f"{app['plusTrialButton'].rstrip('.')}. {app['plusTrialNote']}",
@@ -74,7 +77,7 @@ def main():
         ])
         out[locale] = {
             "name": name, "subtitle": subtitle, "keywords": keywords,
-            "promo": f"{news[0]} {play[source]['short']}", "description": full, "whats_new": "\n".join(news),
+            "promo": f"{looks[source].split(chr(10))[0]} {play[source]['short']}", "description": full, "whats_new": "\n".join(news),
         }
         for key, limit in (("name", 30), ("subtitle", 30), ("keywords", 100), ("promo", 170), ("description", 4000), ("whats_new", 4000)):
             if len(out[locale][key]) > limit:

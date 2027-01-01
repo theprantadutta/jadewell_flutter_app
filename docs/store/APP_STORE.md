@@ -62,7 +62,7 @@ needed in Firebase for deletion to work.
 - Review notes extended with the two new products and where to find them (Settings › Remove ads & Plus).
 - The backend must serve `POST /api/v1/purchases/trial` before release (migration PlusTrial already applied).
 
-## Version 2.0.0 (build 12, sent for review 2026-12-29)
+## Version 2.0.0 (build 12, sent for review 2026-12-29, live since)
 
 - 16 listings, all filled in: English (U.S.), Spanish (Mexico and Spain), Portuguese (Brazil), German, French, Italian,
   Indonesian, Polish, Turkish, Russian, Arabic, Hindi, Bangla, Japanese, Korean. Each has its own name, subtitle,
@@ -76,6 +76,13 @@ needed in Firebase for deletion to work.
   button that reads "Saved" (App Information) or stays greyed out (version page) means it worked. A new language shows
   the English pictures until it has its own.
 - Goes live by itself once Apple approves it. Still to do: the 60 fps check on a real iPhone or iPad.
+
+## Version 2.1.0 (build 13, sent for review 2027-01-01)
+
+- New "What's New" and description in all 16 listings. Names, subtitles, keywords and promo texts are unchanged.
+- The pictures are still the 2.0.0 ones, by the owner's choice, so they show the old Home.
+- The notes leave out the refresh rate line: that setting is Android only (`ANDROID_ONLY` in `tool/store/app_store.py`).
+- Still to do: the 60 fps check on a real iPhone or iPad.
 
 ## Firebase (iOS)
 
@@ -99,10 +106,10 @@ Kept in `~/Certificates & Documents/Apple Signing/` (not in this public repo):
 ## Building the IPA for Transporter
 
 ```sh
-flutter build ipa --release --export-options-plist=<ExportOptions.plist>
+flutter build ipa --release --export-options-plist=ios/ExportOptions.plist
 ```
 
-ExportOptions: `method` app-store-connect, `signingStyle` manual, `teamID` 9M6X7M798T,
+`ios/ExportOptions.plist` (no secrets in it): `method` app-store-connect, `signingStyle` manual, `teamID` 9M6X7M798T,
 `signingCertificate` "Apple Distribution", `provisioningProfiles` { com.pranta.jadewell: "Jadewell App Store" }.
 Output: `build/ios/ipa/Jadewell.ipa`. `ITSAppUsesNonExemptEncryption` is `false` in Info.plist,
 so no export-compliance question per build.

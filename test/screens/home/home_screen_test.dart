@@ -7,6 +7,7 @@ import 'package:jadewell_flutter_app/state/data_providers.dart';
 import 'package:jadewell_flutter_app/state/entitlement_providers.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
 import 'package:jadewell_flutter_app/ui/screens/home/home_screen.dart';
+import 'package:jadewell_flutter_app/ui/theme/jw_theme.dart';
 import 'package:jadewell_flutter_app/ui/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -86,6 +87,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('route:/game/turtle'), findsOneWidget);
   });
+
+  for (final width in [360.0, 390.0]) {
+    testWidgets('the countdown never changes the height of its row at $width', (tester) async {
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Future<Size> row(String time, {String name = 'Lotus'}) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildJwThemeData(Brightness.light),
+            home: Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: JwListRow(
+                  title: 'Daily puzzle',
+                  leading: const JwDisc(icon: JwIcons.check),
+                  subtitle: '$name · Ends in $time',
+                  subtitleOneLine: true,
+                  subtitleShort: 'Ends in $time',
+                  trailing: const SizedBox(width: 40),
+                  chevron: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        return tester.getSize(find.byType(JwListRow));
+      }
+
+      final short = await row('0:00:01');
+      expect(await row('23:58:58'), short);
+      expect(await row('23:58:58', name: 'A very long board name here'), short);
+      expect(find.text('Ends in 23:58:58'), findsOneWidget);
+    });
+  }
 
   testWidgets('home: the daily card opens the daily', (tester) async {
     await _pump(tester, seed: (repo) => repo.recordResult(_clear('pyramid', 228000, 2)));

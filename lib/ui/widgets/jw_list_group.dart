@@ -65,6 +65,8 @@ class JwListRow extends StatefulWidget {
     this.icon,
     this.leading,
     this.subtitle,
+    this.subtitleOneLine = false,
+    this.subtitleShort,
     this.value,
     this.trailing,
     this.chevron = false,
@@ -84,6 +86,13 @@ class JwListRow extends StatefulWidget {
   /// Replaces the [icon] disc (an avatar, a rank).
   final Widget? leading;
   final String? subtitle;
+
+  /// Keeps the [subtitle] on one line, a little smaller when it has to be, so
+  /// the row's height never changes with it (a countdown).
+  final bool subtitleOneLine;
+
+  /// Replaces a one-line [subtitle] that would have to get much smaller to fit.
+  final String? subtitleShort;
   final String? value;
   final Widget? trailing;
   final bool chevron;
@@ -120,7 +129,15 @@ class _JwListRowState extends State<JwListRow> {
         Text(widget.title, style: titleStyle),
         if (widget.subtitle != null) ...[
           const SizedBox(height: 2),
-          Text(widget.subtitle!, style: jw.text.callout.copyWith(color: jw.textMuted)),
+          if (widget.subtitleOneLine)
+            _oneLine(
+              jw.text.callout.copyWith(
+                color: jw.textMuted,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            )
+          else
+            Text(widget.subtitle!, style: jw.text.callout.copyWith(color: jw.textMuted)),
         ],
       ],
     );
@@ -174,6 +191,21 @@ class _JwListRowState extends State<JwListRow> {
           child: content,
         ),
       ),
+    );
+  }
+
+  Widget _oneLine(TextStyle style) {
+    const smallest = 0.85;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final short = widget.subtitleShort;
+        final tight = short != null && _measure(context, widget.subtitle!, style).line * smallest > box.maxWidth;
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(tight ? short : widget.subtitle!, maxLines: 1, style: style),
+        );
+      },
     );
   }
 
