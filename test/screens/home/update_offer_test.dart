@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jadewell_flutter_app/data/api/app_release_api.dart';
 import 'package:jadewell_flutter_app/data/models/progress.dart';
 import 'package:jadewell_flutter_app/data/repositories/memory_repositories.dart';
 import 'package:jadewell_flutter_app/platform/store_listing/store_listing_service.dart';
 import 'package:jadewell_flutter_app/state/app_providers.dart';
 import 'package:jadewell_flutter_app/state/data_providers.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
+import 'package:jadewell_flutter_app/state/social_providers.dart' show appVersionProvider;
 import 'package:jadewell_flutter_app/state/store_listing_controller.dart';
 import 'package:jadewell_flutter_app/ui/screens/home/home_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,7 +44,12 @@ void main() {
   ];
 
   /// Home after one clear, so the reminder primer would be next in line.
-  Future<void> pump(WidgetTester tester, FakeStore store, {Size size = const Size(390, 844)}) async {
+  Future<void> pump(
+    WidgetTester tester,
+    FakeStore store, {
+    Size size = const Size(390, 844),
+    AppRelease? release,
+  }) async {
     final repo = MemoryProgressRepository();
     await repo.recordResult(
       GameResult(
@@ -78,6 +85,8 @@ void main() {
         notificationServiceProvider.overrideWithValue(notifications),
         storeListingProvider.overrideWithValue(store),
         updateChecksEnabledProvider.overrideWithValue(true),
+        appReleaseProvider.overrideWithValue((_) async => release),
+        appVersionProvider.overrideWith((_) => '2.1.0 (13)'),
       ],
     );
     await tester.pump();
@@ -175,6 +184,45 @@ void main() {
     expect(store.calls, ['check', 'complete']);
     expect(find.text(title), findsNothing);
     expect(stages(), ['auto_completed']);
+  });
+
+  group('below the minimum version', () {
+    final tooOld = AppRelease(
+      latestVersion: '2.2.0',
+      minimumVersion: '2.2.0',
+      storeUrl: Uri.parse('https://apps.apple.com/app/id1'),
+      enabled: true,
+    );
+
+    testWidgets('nothing closes the dialog; a store that does not open says so', (tester) async {
+      final store = FakeStore(UpdateCheck.unknown, releasePlatform: 'ios')..storeOpens = false;
+      await pump(tester, store, release: tooOld);
+      await settle(tester);
+      expect(find.text('Time to update'), findsOneWidget);
+      expect(find.text('Later'), findsNothing);
+
+      await tester.tapAt(const Offset(8, 8));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Time to update'), findsOneWidget);
+
+      await tester.tap(find.text('Update now'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(store.calls, ['store https://apps.apple.com/app/id1']);
+      expect(find.textContaining("The store didn't open"), findsOneWidget);
+      expect(find.text('Time to update'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+
+    for (final c in overflowCases()) {
+      testWidgets('${c.tag}: no overflow', (tester) async {
+        applyCase(tester, c);
+        await pump(tester, FakeStore(UpdateCheck.unknown), size: c.size, release: tooOld);
+        await settle(tester);
+        expect(find.text(caseL10n(c).updateRequiredTitle), findsOneWidget);
+        await expectNoOverflow(tester);
+      });
+    }
   });
 
   for (final c in overflowCases()) {

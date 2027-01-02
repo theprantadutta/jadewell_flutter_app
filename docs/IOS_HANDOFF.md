@@ -110,7 +110,7 @@ scene. It never takes touches and removes itself after 8 s whatever happens.
 
 ## Daily reminder (local notifications)
 
-`flutter_local_notifications` schedules a local reminder chain when the app goes to the background (policy in `lib/state/reminder_policy.dart`). No push, no APNs, no Info.plist keys and no background mode are needed. Done on Windows: `AppDelegate.swift` sets `UNUserNotificationCenter.current().delegate` (the plugin's setup step); the plugin is initialised with every `request*Permission` flag off, so iOS never asks at launch. Only the reminder primer ("Never miss a daily board" → "Turn on reminders", opened on Home or by Settings → Daily reminder) and the Settings switch after an earlier refusal call `requestPermissions(alert, sound)`. Reminders share one thread (`threadIdentifier: jadewell.daily_reminder`), so Notification Center groups them. Verify on the Mac:
+`flutter_local_notifications` schedules a local reminder chain when the app goes to the background (policy in `lib/state/reminder_policy.dart`). The reminder itself needs no push, APNs or background mode (server pushes: last section). Done on Windows: `AppDelegate.swift` sets `UNUserNotificationCenter.current().delegate` (the plugin's setup step); the plugin is initialised with every `request*Permission` flag off, so iOS never asks at launch. Only the reminder primer ("Never miss a daily board" → "Turn on reminders", opened on Home or by Settings → Daily reminder) and the Settings switch after an earlier refusal call `requestPermissions(alert, sound)`. Reminders share one thread (`threadIdentifier: jadewell.daily_reminder`), so Notification Center groups them. Verify on the Mac:
 
 - [ ] Fresh install: no notification permission alert at launch or during onboarding
 - [ ] Clear the first board (the Sprout warm-up), go back to Home: ~1 s later the "Never miss a daily board" primer opens (never on the cleared screen). Not now → no iOS alert. Turn on reminders → the iOS alert; Allow → toast "Daily reminder is on"; Don't Allow → nothing more, Home never asks again, and Settings → Daily reminder stays off and switching it on shows "Notifications are off for Jadewell…" (iOS never re-shows the alert)
@@ -119,3 +119,21 @@ scene. It never takes touches and removes itself after 8 s whatever happens.
 - [ ] Tap the reminder with the app suspended (on Home): the Daily screen opens; with the app killed: the app launches to Home. Both log `reminder_open`
 - [ ] Reminder shows the Jadewell app icon, title/body from `app_en.arb` (`reminder*` keys); no badge is set
 - [ ] Settings → Daily reminder off → nothing arrives after backgrounding (`Settings → Notifications → Jadewell` in iOS still lists the app)
+
+## Push notifications and app updates (2027-01-02)
+
+Written on Windows, never run on a device with iOS. Server side: backend `docs/ARCHITECTURE.md` §7.1 and §7.2.
+
+Done: `aps-environment` in `Runner.entitlements`; `FirebaseMessagingAutoInitEnabled` = false and `FirebaseMessagingInstallationIdEnabled` = true in `Info.plist`; `FirebasePushService` switches messaging on only after the player allowed notifications, waits up to 5 s for Apple's token, registers, and the app sends the Firebase installation ID to the backend.
+
+- [ ] Firebase Console > Project settings > Cloud Messaging > iOS app: upload the team-wide APNs key `D3QR552KKZ` (`docs/store/APP_STORE.md`, "Signing and keys"). Nothing arrives on iOS without it
+- [ ] The App ID has Push Notifications on, and the "Jadewell App Store" provisioning profile contains `aps-environment` (download it again if not)
+- [ ] `pod install` / Swift packages resolve with firebase_messaging, and `flutter build ipa` passes
+- [ ] Fresh install: no permission alert at launch. Turn on notifications through the primer, then from the dashboard (Notifications > a draft > Send test) send one to this player: it arrives with a sound, the right date and the Jadewell icon
+- [ ] Tap it with the app killed, in the background on Home, and on a board: Friends or Daily opens in the first two; a board is never left
+- [ ] App open: no banner and no sound; the notification is in Notification Center
+- [ ] The daily reminder and its taps still work next to pushes (both use the notification centre delegate)
+- [ ] Settings > Notifications: three switches; News alone on leaves the other two off
+- [ ] App updates: on the dashboard raise iOS "latest" above the installed version (release build): Home offers the update and opens the App Store. Put it back. Never raise the minimum just to test: it blocks real players
+- [ ] Settings > Rate Jadewell and Share now show on iOS and open the right page (App Store id set in `main.dart`)
+- [ ] App Privacy labels: add notification data (device ID for app functionality, linked to the user) and publish with this version

@@ -37,4 +37,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(onTop(), isFalse);
   });
+
+  testWidgets('a push tap waits for Home, never leaves a board, and opens its screen elsewhere', (tester) async {
+    final router = GoRouter(
+      routes: [
+        for (final p in [
+          '/',
+          '/how-to-play',
+          '/home',
+          '/settings',
+          '/friends',
+          '/daily/play',
+          '/game/:id',
+          '/cleared/:id',
+        ])
+          GoRoute(path: p, builder: (_, _) => const SizedBox()),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Router.withConfig(config: router),
+      ),
+    );
+    const wait = PushTapAction.wait, drop = PushTapAction.drop, open = PushTapAction.open;
+    for (final (at, expected) in [
+      ('/', wait),
+      ('/how-to-play?board=sprout', wait),
+      ('/home', open),
+      ('/settings', open),
+      ('/friends', drop), // there already
+      ('/daily/play', drop),
+      ('/game/turtle', drop),
+      ('/cleared/turtle', drop),
+    ]) {
+      router.go(at);
+      await tester.pumpAndSettle();
+      expect(pushTapAction(router.routerDelegate.currentConfiguration, '/friends'), expected, reason: at);
+    }
+  });
 }

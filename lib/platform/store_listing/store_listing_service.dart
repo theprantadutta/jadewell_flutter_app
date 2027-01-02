@@ -49,6 +49,13 @@ abstract interface class StoreListingService {
   /// Android: in-app updates are possible on this platform.
   bool get supportsUpdates;
 
+  /// `android` or `ios`: which row of the dashboard's App releases is this
+  /// app's. Null where there is no store.
+  String? get releasePlatform;
+
+  /// Opens the store page named by that row. False when it couldn't.
+  Future<bool> openUpdatePage(Uri url);
+
   Future<UpdateCheck> checkForUpdate();
 
   /// Full-screen Play update; the app restarts into the new version.
@@ -81,6 +88,10 @@ class NoOpStoreListing implements StoreListingService {
   const NoOpStoreListing();
   @override
   bool get supportsUpdates => false;
+  @override
+  String? get releasePlatform => null;
+  @override
+  Future<bool> openUpdatePage(Uri url) async => false;
   @override
   Future<UpdateCheck> checkForUpdate() async => UpdateCheck.unknown;
   @override

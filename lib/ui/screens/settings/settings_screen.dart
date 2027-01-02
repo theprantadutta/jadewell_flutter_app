@@ -13,6 +13,7 @@ import '../../../state/cross_promo_providers.dart';
 import '../../../state/data_providers.dart';
 import '../../../state/entitlement_providers.dart';
 import '../../../state/platform_providers.dart';
+import '../../../state/push_controller.dart';
 import '../../../state/refresh_rate_controller.dart';
 import '../../../state/reminder_controller.dart';
 import '../../../state/session_controller.dart';
@@ -63,6 +64,7 @@ class SettingsScreen extends ConsumerWidget {
     final haptic = ref.watch(hapticsProvider).selection;
     final notifications = ref.watch(notificationServiceProvider);
     final reminderPermitted = ref.watch(reminderPermissionProvider).value ?? false;
+    final push = ref.watch(pushSwitchesProvider);
     final hasMoreGames = ref.watch(promotedGamesProvider).isNotEmpty;
 
     // `setting_value`: the new choice (enum name, or 1/0 for a switch); never PII.
@@ -244,6 +246,18 @@ class SettingsScreen extends ConsumerWidget {
                   }),
                   subtitle: l.settingsDailyReminderHint,
                 ),
+                for (final (key, icon, title, hint, on) in [
+                  ('push_friends', JwIcons.heart, l.settingsFriends, l.settingsPushFriendsHint, push.friends),
+                  ('push_news', JwIcons.sparkle, l.settingsPushNews, l.settingsPushNewsHint, push.news),
+                ])
+                  if (ref.watch(pushServiceProvider).isSupported)
+                    JwListRow(
+                      key: ValueKey('settings-$key'),
+                      icon: icon,
+                      title: title,
+                      subtitle: hint,
+                      trailing: toggle(title, on && reminderPermitted, (v) => _setPush(context, ref, key, v)),
+                    ),
               ],
             ),
           ],
@@ -342,7 +356,7 @@ class SettingsScreen extends ConsumerWidget {
                   onHaptic: haptic,
                   onTap: () => context.push(AppRoutes.moreGamesFrom('settings')),
                 ),
-              if (store.supportsUpdates) _UpdatesRow(onHaptic: haptic),
+              if (store.releasePlatform != null) _UpdatesRow(onHaptic: haptic),
             ],
           ),
           JwSectionTitle(l.settingsGroupLegal),
@@ -390,6 +404,33 @@ class SettingsScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  /// Friends / News. Without the OS permission every switch shows off; a yes
+  /// to the OS then turns on only the one that was tapped.
+  Future<void> _setPush(BuildContext context, WidgetRef ref, String key, bool on) async {
+    final l = AppLocalizations.of(context);
+    final friends = key == 'push_friends';
+    final container = ProviderScope.containerOf(context, listen: false);
+    final notifications = container.read(notificationServiceProvider);
+    final switches = container.read(pushSwitchesProvider.notifier);
+    var granted = true;
+    if (on && !await notifications.hasPermission()) {
+      granted = await notifications.requestPermission();
+      if (granted) {
+        switches.set(friends: friends, news: !friends);
+        await container.read(settingsProvider.notifier).change((s) => s.copyWith(dailyReminder: false));
+      }
+      container.invalidate(reminderPermissionProvider);
+    }
+    if (granted) friends ? switches.set(friends: on) : switches.set(news: on);
+    unawaited(
+      container.read(analyticsProvider).log(AnalyticsEvents.settingsChanged, {
+        'setting': key,
+        'setting_value': on && granted ? 1 : 0,
+      }),
+    );
+    if (!granted && context.mounted) showJwToast(context, l.settingsDailyReminderBlocked);
   }
 
   static String _tileSizeLabel(AppLocalizations l, TileSizePreference t) => switch (t) {
@@ -503,7 +544,11 @@ class _UpdatesRowState extends ConsumerState<_UpdatesRow> {
     final l = AppLocalizations.of(context);
     final msg = switch (result) {
       ManualUpdateResult.upToDate => l.settingsUpdateLatestToast,
-      ManualUpdateResult.unavailable => l.settingsUpdateUnavailableToast,
+      ManualUpdateResult.unavailable =>
+        ref.read(storeListingProvider).supportsUpdates
+            ? l.settingsUpdateUnavailableToast
+            : l.settingsUpdateCheckFailedToast,
+      ManualUpdateResult.storeFailed => l.updateStoreFailed,
       ManualUpdateResult.started => switch (ref.read(appUpdateProvider)) {
         UpdateState.downloading => l.settingsUpdateDownloadingToast,
         // The restart didn't happen.

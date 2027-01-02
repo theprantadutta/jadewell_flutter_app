@@ -16,8 +16,9 @@ class LocalReminder {
 
 /// Local notifications (the daily-board reminder, `ReminderController`).
 ///
-/// No server push: everything is scheduled on the device, so guest players
-/// get it too. Never asks for permission by itself: only
+/// The reminder is scheduled on the device. Server pushes come in through
+/// `PushService`; this class shows the ones that arrive while the app is in
+/// front, and owns their Android channel. Never asks for permission by itself: only
 /// [requestPermission] shows the OS dialog, and only the reminder pre-prompt
 /// and Settings → Daily reminder call it.
 abstract interface class NotificationService {
@@ -37,6 +38,12 @@ abstract interface class NotificationService {
 
   /// Replaces every pending reminder in [ids] with [reminders].
   Future<void> schedule(List<LocalReminder> reminders, {required Iterable<int> ids});
+
+  /// Shows a notification now, without sound or banner.
+  Future<void> showQuietly({required int id, required String title, required String body, required String payload});
+
+  /// Android: creates (or renames) the channel the backend's pushes name.
+  Future<void> preparePushChannel();
 
   /// Cancels pending and shown notifications with these ids.
   Future<void> cancel(Iterable<int> ids);
@@ -62,6 +69,15 @@ class NoOpNotifications implements NotificationService {
   Future<bool> requestPermission() async => false;
   @override
   Future<void> schedule(List<LocalReminder> reminders, {required Iterable<int> ids}) async {}
+  @override
+  Future<void> showQuietly({
+    required int id,
+    required String title,
+    required String body,
+    required String payload,
+  }) async {}
+  @override
+  Future<void> preparePushChannel() async {}
   @override
   Future<void> cancel(Iterable<int> ids) async {}
   @override

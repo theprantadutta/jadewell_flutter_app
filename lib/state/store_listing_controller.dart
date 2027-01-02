@@ -4,12 +4,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/api/app_release_api.dart';
 import '../data/models/progress.dart';
 import '../platform/analytics/analytics_service.dart';
 import '../platform/store_listing/store_listing_service.dart';
 import 'app_providers.dart';
+import 'app_release_policy.dart';
 import 'data_providers.dart';
 import 'platform_providers.dart';
+import 'social_providers.dart' show appVersionProvider;
 import 'update_policy.dart';
 
 // ───────────────────────────── Updates ─────────────────────────────
@@ -32,11 +35,26 @@ enum ManualUpdateResult {
 
   /// Play couldn't answer: not a Play install, no Play Store, or offline.
   unavailable,
+
+  /// A newer version exists but the store page didn't open.
+  storeFailed,
 }
+
+/// The dashboard's App releases row for a platform; null when unreadable.
+final appReleaseProvider = Provider<Future<AppRelease?> Function(String platform)>(
+  (ref) => (platform) => AppReleaseApi(ref.read(apiClientProvider)).get(platform),
+);
 
 final appUpdateProvider = NotifierProvider<AppUpdateController, UpdateState>(AppUpdateController.new);
 
-/// Play in-app updates (Android), decided by [UpdatePolicy].
+/// App updates, decided by [UpdatePolicy] (Play) and [releaseStatus] (the
+/// dashboard's App releases page).
+///
+/// * Android: Play in-app updates for every normal release. The dashboard
+///   only sets the minimum version.
+/// * iOS: the App Store tells an app nothing, so the dashboard's "latest
+///   version" makes the same offer, and Update now opens the App Store.
+/// * Both: below the minimum, Home shows a dialog that only an update closes.
 ///
 /// Home runs [checkOnHome] once per session, after its first frame (never
 /// during start-up, a board, or on resume; full-screen ads resume the app
@@ -55,6 +73,8 @@ class AppUpdateController extends Notifier<UpdateState> {
   static const checkTimeout = Duration(seconds: 5);
 
   Future<UpdateAction>? _homeCheck;
+  AppRelease? _release;
+  bool _required = false;
   bool _offerPending = false;
   bool _prompted = false;
 
@@ -62,6 +82,12 @@ class AppUpdateController extends Notifier<UpdateState> {
 
   @override
   UpdateState build() => UpdateState.unknown;
+
+  /// Update now leaves for the store page (iOS) instead of updating in place.
+  bool get opensStore => !_store.supportsUpdates;
+
+  /// This version may no longer be played; nothing should open over Home.
+  bool get updateRequired => _required;
 
   /// An update prompt (the offer, or Play's urgent screen) was put in front
   /// of the player this session: Home's other one-time questions wait.
@@ -76,9 +102,23 @@ class AppUpdateController extends Notifier<UpdateState> {
   Future<UpdateAction> checkOnHome() => _homeCheck ??= _runHomeCheck();
 
   Future<UpdateAction> _runHomeCheck() async {
-    if (!ref.read(updateChecksEnabledProvider) || !_store.supportsUpdates) return UpdateAction.none;
+    if (!ref.read(updateChecksEnabledProvider) || _store.releasePlatform == null) return UpdateAction.none;
     try {
-      final check = await _store.checkForUpdate().timeout(checkTimeout);
+      // Both at once: Play's answer is not worth waiting for when the
+      // dashboard says this version is out of use.
+      final status = _releaseStatus();
+      final playCheck = _store.supportsUpdates
+          ? _store.checkForUpdate().timeout(checkTimeout, onTimeout: () => UpdateCheck.unknown)
+          : null;
+      playCheck?.ignore();
+      final standing = await status;
+      if (!ref.mounted) return UpdateAction.none;
+      if (standing == ReleaseStatus.required) {
+        _required = _prompted = true;
+        _log('required');
+        return UpdateAction.required;
+      }
+      final check = playCheck == null ? _storeCheck(standing) : await playCheck;
       if (!ref.mounted) return UpdateAction.none;
       state = check.state;
       final prefs = ref.read(sharedPreferencesProvider);
@@ -89,7 +129,7 @@ class AppUpdateController extends Notifier<UpdateState> {
         now: DateTime.now(),
       );
       switch (action) {
-        case UpdateAction.none:
+        case UpdateAction.none || UpdateAction.required:
           break;
         case UpdateAction.offer:
           _offerPending = true;
@@ -109,6 +149,46 @@ class AppUpdateController extends Notifier<UpdateState> {
     }
   }
 
+  Future<ReleaseStatus> _releaseStatus() async {
+    try {
+      final platform = _store.releasePlatform!;
+      final release = await ref.read(appReleaseProvider)(platform).timeout(checkTimeout);
+      final version = await ref.read(appVersionProvider.future).timeout(checkTimeout);
+      _release = release;
+      return releaseStatus(release, version);
+    } on Object catch (e) {
+      debugPrint('updates: release check failed: $e');
+      return ReleaseStatus.unknown;
+    }
+  }
+
+  /// iOS: the dashboard's answer in Play's terms, so one policy decides both.
+  /// Switched off on the dashboard: known, but not offered.
+  UpdateCheck _storeCheck(ReleaseStatus status) => switch (status) {
+    ReleaseStatus.newer => UpdateCheck(state: UpdateState.available, immediateAllowed: _release!.enabled),
+    ReleaseStatus.upToDate => const UpdateCheck(state: UpdateState.upToDate),
+    _ => UpdateCheck.unknown,
+  };
+
+  /// "Update now" on the required dialog. False when neither Play's update
+  /// nor the store page could be opened.
+  Future<bool> runRequiredUpdate() async {
+    _log('accepted');
+    if (_store.supportsUpdates) {
+      final r = await _store.startImmediateUpdate();
+      _log('immediate_result', result: _flowResult(r));
+      if (r == UpdateFlowResult.accepted || r == UpdateFlowResult.declined) return true;
+    }
+    return _openStorePage();
+  }
+
+  Future<bool> _openStorePage() async {
+    final release = _release;
+    final ok = release != null && await _store.openUpdatePage(release.storeUrl);
+    _log('store_opened', result: ok ? 'opened' : 'failed');
+    return ok;
+  }
+
   /// Home's dialog is on screen. Logged here, not at decision time, so
   /// `offered` counts players who actually saw it.
   void markOfferShown() {
@@ -117,11 +197,14 @@ class AppUpdateController extends Notifier<UpdateState> {
   }
 
   /// "Update now": Play's full-screen update. On success Play installs and
-  /// restarts, so this usually never returns.
-  Future<void> acceptOffer() async {
+  /// restarts, so this usually never returns. iOS: the App Store page.
+  /// False when nothing opened.
+  Future<bool> acceptOffer() async {
     _offerPending = false;
     _log('accepted');
+    if (!_store.supportsUpdates) return _openStorePage();
     await _runImmediate();
+    return true;
   }
 
   /// "Later", back, or a tap outside the dialog.
@@ -150,6 +233,7 @@ class AppUpdateController extends Notifier<UpdateState> {
 
   /// Settings → App updates: check now and act on the answer.
   Future<ManualUpdateResult> checkFromSettings() async {
+    if (!_store.supportsUpdates && _store.releasePlatform != null) return _checkStoreFromSettings();
     if (!_store.supportsUpdates) {
       _log('manual_check', result: 'unavailable');
       return ManualUpdateResult.unavailable;
@@ -195,6 +279,21 @@ class AppUpdateController extends Notifier<UpdateState> {
         }
         return ManualUpdateResult.unavailable;
     }
+  }
+
+  /// iOS: compares with the dashboard, also when its prompt is switched off
+  /// or snoozed (the player asked), and opens the App Store.
+  Future<ManualUpdateResult> _checkStoreFromSettings() async {
+    final status = await _releaseStatus();
+    if (!ref.mounted) return ManualUpdateResult.unavailable;
+    final behind = status == ReleaseStatus.newer || status == ReleaseStatus.required;
+    state = behind ? UpdateState.available : _storeCheck(status).state;
+    _log('manual_check', result: behind ? 'available' : status == ReleaseStatus.upToDate ? 'up_to_date' : 'unavailable');
+    if (!behind) {
+      return status == ReleaseStatus.upToDate ? ManualUpdateResult.upToDate : ManualUpdateResult.unavailable;
+    }
+    _offerPending = false;
+    return await _openStorePage() ? ManualUpdateResult.started : ManualUpdateResult.storeFailed;
   }
 
   /// Restarts into a downloaded update.

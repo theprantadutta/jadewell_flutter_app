@@ -2,24 +2,36 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jadewell_flutter_app/data/api/app_release_api.dart';
 import 'package:jadewell_flutter_app/data/models/progress.dart';
 import 'package:jadewell_flutter_app/platform/analytics/analytics_service.dart';
 import 'package:jadewell_flutter_app/platform/store_listing/store_listing_service.dart';
 import 'package:jadewell_flutter_app/state/app_providers.dart';
 import 'package:jadewell_flutter_app/state/platform_providers.dart';
+import 'package:jadewell_flutter_app/state/social_providers.dart' show appVersionProvider;
 import 'package:jadewell_flutter_app/state/store_listing_controller.dart';
 import 'package:jadewell_flutter_app/state/update_policy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeStore implements StoreListingService {
-  FakeStore(this.check, {this.flow = UpdateFlowResult.accepted, this.shareLink});
+  FakeStore(this.check, {this.flow = UpdateFlowResult.accepted, this.shareLink, this.releasePlatform = 'android'});
+
+  @override
+  final String? releasePlatform;
+  bool storeOpens = true;
+
+  @override
+  Future<bool> openUpdatePage(Uri url) async {
+    calls.add('store $url');
+    return storeOpens;
+  }
 
   UpdateCheck check;
   UpdateFlowResult flow;
   final calls = <String>[];
 
   @override
-  bool get supportsUpdates => true;
+  bool get supportsUpdates => releasePlatform == 'android';
   @override
   bool get canOpenStoreListing => true;
   @override
@@ -79,16 +91,91 @@ void main() {
       analytics = _Analytics();
     });
 
-    ProviderContainer containerFor(FakeStore store, {bool enabled = true}) {
+    ProviderContainer containerFor(FakeStore store, {bool enabled = true, AppRelease? release}) {
       final c = ProviderContainer(overrides: [
         storeListingProvider.overrideWithValue(store),
         sharedPreferencesProvider.overrideWithValue(prefs),
         analyticsProvider.overrideWithValue(analytics),
         updateChecksEnabledProvider.overrideWithValue(enabled),
+        appReleaseProvider.overrideWithValue((_) async => release),
+        appVersionProvider.overrideWith((_) => '2.1.0 (13)'),
       ]);
       addTearDown(c.dispose);
       return c;
     }
+
+    group('dashboard versions', () {
+      AppRelease release(String latest, String minimum, {bool enabled = true}) => AppRelease(
+        latestVersion: latest,
+        minimumVersion: minimum,
+        storeUrl: Uri.parse('https://apps.apple.com/app/id1'),
+        enabled: enabled,
+      );
+      AppUpdateController of(ProviderContainer c) => c.read(appUpdateProvider.notifier);
+
+      test('below the minimum: required on both platforms, whatever Play says', () async {
+        for (final platform in ['android', 'ios']) {
+          final c = containerFor(
+            FakeStore(const UpdateCheck(state: UpdateState.upToDate), releasePlatform: platform),
+            release: release('2.2.0', '2.2.0'),
+          );
+          expect(await of(c).checkOnHome(), UpdateAction.required);
+          expect(of(c).updateRequired, isTrue);
+          expect(of(c).promptedThisSession, isTrue);
+        }
+      });
+
+      test('the required update runs in Play, or opens the store when Play cannot', () async {
+        final play = FakeStore(_available);
+        var c = containerFor(play, release: release('2.2.0', '2.2.0'));
+        await of(c).checkOnHome();
+        expect(await of(c).runRequiredUpdate(), isTrue);
+        expect(play.calls, containsAll(['immediate']));
+        expect(play.calls.where((x) => x.startsWith('store')), isEmpty);
+
+        final broken = FakeStore(_available, flow: UpdateFlowResult.failed);
+        c = containerFor(broken, release: release('2.2.0', '2.2.0'));
+        await of(c).checkOnHome();
+        expect(await of(c).runRequiredUpdate(), isTrue);
+        expect(broken.calls.last, 'store https://apps.apple.com/app/id1');
+        broken.storeOpens = false;
+        expect(await of(c).runRequiredUpdate(), isFalse);
+      });
+
+      test('Android leaves a newer version to Play', () async {
+        final c = containerFor(
+          FakeStore(const UpdateCheck(state: UpdateState.upToDate)),
+          release: release('2.2.0', '1.0.0'),
+        );
+        expect(await of(c).checkOnHome(), UpdateAction.none);
+      });
+
+      test('iOS: offers a newer version, Later snoozes, Update now opens the App Store', () async {
+        final store = FakeStore(UpdateCheck.unknown, releasePlatform: 'ios');
+        var c = containerFor(store, release: release('2.2.0', '1.0.0'));
+        expect(await of(c).checkOnHome(), UpdateAction.offer);
+        expect(of(c).opensStore, isTrue);
+        expect(await of(c).acceptOffer(), isTrue);
+        expect(store.calls, ['store https://apps.apple.com/app/id1']);
+        await of(c).snoozeOffer();
+
+        c = containerFor(store, release: release('2.2.0', '1.0.0'));
+        expect(await of(c).checkOnHome(), UpdateAction.none);
+        expect(await of(c).checkFromSettings(), ManualUpdateResult.started, reason: 'the player asked');
+      });
+
+      test('iOS: nothing to offer when current, switched off or unreadable', () async {
+        for (final (rel, manual) in [
+          (release('2.1.0', '1.0.0'), ManualUpdateResult.upToDate),
+          (release('2.2.0', '2.2.0', enabled: false), ManualUpdateResult.started),
+          (null, ManualUpdateResult.unavailable),
+        ]) {
+          final c = containerFor(FakeStore(UpdateCheck.unknown, releasePlatform: 'ios'), release: rel);
+          expect(await of(c).checkOnHome(), UpdateAction.none);
+          expect(await of(c).checkFromSettings(), manual);
+        }
+      });
+    });
 
     test('a routine release is an offer, checked once per session, nothing started', () async {
       final store = FakeStore(_available);

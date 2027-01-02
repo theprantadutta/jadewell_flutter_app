@@ -10,6 +10,7 @@ import 'package:jadewell_flutter_app/platform/ads/ad_service.dart';
 import 'package:jadewell_flutter_app/platform/analytics/analytics_service.dart';
 import 'package:jadewell_flutter_app/platform/display/display_service.dart';
 import 'package:jadewell_flutter_app/platform/notifications/notification_service.dart';
+import 'package:jadewell_flutter_app/platform/push/push_service.dart';
 import 'package:jadewell_flutter_app/platform/store_listing/store_listing_service.dart';
 import 'package:jadewell_flutter_app/state/app_providers.dart';
 import 'package:jadewell_flutter_app/state/cross_promo_providers.dart';
@@ -25,6 +26,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../iap/fakes.dart' show FakePurchaseService;
 import '../../state/fake_notifications.dart';
+import '../../state/push_controller_test.dart' show FakePush;
 import '../../state/store_listing_controller_test.dart' show FakeStore;
 import '../../ui/golden_helpers.dart' show loadJwFonts;
 import '../meta_checks.dart';
@@ -38,7 +40,11 @@ void main() {
 
   setUpAll(loadJwFonts);
 
-  setUp(() {
+  late SharedPreferences emptyPrefs;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    emptyPrefs = await SharedPreferences.getInstance();
     repo = MemorySettingsRepository();
     analytics = RecordingAnalytics();
     audio = RecordingAudio();
@@ -53,6 +59,7 @@ void main() {
     DisplayService display = const NoOpDisplay(),
     StoreListingService store = const NoOpStoreListing(),
     NotificationService notifications = const NoOpNotifications(),
+    PushService push = const NoOpPush(),
     SharedPreferences? prefs,
     TargetPlatform? storePlatform = TargetPlatform.android,
   }) => pumpScreen(
@@ -72,7 +79,8 @@ void main() {
       displayServiceProvider.overrideWithValue(display),
       storeListingProvider.overrideWithValue(store),
       notificationServiceProvider.overrideWithValue(notifications),
-      if (prefs != null) sharedPreferencesProvider.overrideWithValue(prefs),
+      pushServiceProvider.overrideWithValue(push),
+      sharedPreferencesProvider.overrideWithValue(prefs ?? emptyPrefs),
       storePlatformProvider.overrideWithValue(storePlatform),
     ],
   );
@@ -217,6 +225,36 @@ void main() {
     await pump(tester); // NoOpDisplay: iOS, web, tests
     await tester.pumpAndSettle();
     expect(refreshRow, findsNothing);
+  });
+
+  testWidgets('friends and news switches: off without the permission, and a yes turns on only the one tapped', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final notifications = FakeNotifications(grantOnRequest: false);
+    await pump(tester, notifications: notifications, prefs: prefs, push: FakePush());
+    bool on(String label) => tester.widget<JwToggle>(toggleFor(label)).value;
+    Future<void> set(String label, bool v) async {
+      tester.widget<JwToggle>(toggleFor(label)).onChanged!(v);
+      await tester.pumpAndSettle();
+    }
+
+    expect([on('Daily reminder'), on('Friends'), on('News')], [false, false, false]);
+
+    await set('News', true); // the OS says no
+    expect(notifications.requests, 1);
+    expect(on('News'), isFalse);
+    expect(find.textContaining('Notifications are off for Jadewell'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    notifications.grantOnRequest = true;
+    await set('News', true);
+    expect([on('Daily reminder'), on('Friends'), on('News')], [false, false, true]);
+    await set('Friends', true);
+    await set('News', false);
+    expect(notifications.requests, 2, reason: 'asked only without the permission');
+    expect([prefs.getBool('push.friends'), prefs.getBool('push.news')], [true, false]);
   });
 
   testWidgets('daily reminder: switching on without permission opens the primer; Turn on asks the OS; off persists', (

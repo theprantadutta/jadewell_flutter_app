@@ -33,6 +33,19 @@ class FakeNotifications implements NotificationService {
     pending.addAll(reminders);
   }
 
+  final List<String> shown = [];
+
+  @override
+  Future<void> showQuietly({
+    required int id,
+    required String title,
+    required String body,
+    required String payload,
+  }) async => shown.add(payload);
+
+  @override
+  Future<void> preparePushChannel() async {}
+
   @override
   Future<void> cancel(Iterable<int> ids) async {
     final list = ids.toList();

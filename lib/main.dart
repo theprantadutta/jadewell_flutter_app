@@ -30,6 +30,7 @@ import 'platform/iap/openiap_store_adapter_impl.dart';
 import 'platform/iap/pending_verifications.dart';
 import 'platform/iap/purchase_service_impl.dart';
 import 'platform/notifications/notification_service_impl.dart';
+import 'platform/push/push_service_impl.dart';
 import 'platform/store_listing/store_listing_service_impl.dart';
 import 'state/app_providers.dart';
 import 'state/data_providers.dart';
@@ -37,6 +38,7 @@ import 'state/diagnostics_bridge.dart';
 import 'state/entitlement_providers.dart';
 import 'state/platform_bridge.dart';
 import 'state/platform_providers.dart';
+import 'state/push_controller.dart';
 import 'state/reminder_controller.dart';
 import 'state/reminder_policy.dart';
 import 'state/session_controller.dart';
@@ -116,20 +118,25 @@ Future<void> _start(CrashReporter crash) async {
       audioProvider.overrideWithValue(AudioServiceImpl(SoLoudAudioEngine())),
       hapticsProvider.overrideWithValue(HapticServiceImpl()),
       displayServiceProvider.overrideWithValue(RefreshRateDisplayService()),
-      // Play in-app updates and reviews. The iOS App Store id goes here once
-      // the iOS app is listed (Rate Jadewell is hidden on iOS until then).
+      // App updates, reviews and the store link.
       if (!kDemoMode)
-        storeListingProvider.overrideWithValue(PlayStoreListingService(packageName: 'com.pranta.jadewell')),
-      // Daily-board reminder (local notifications; never in demo mode).
+        storeListingProvider.overrideWithValue(
+          PlayStoreListingService(packageName: 'com.pranta.jadewell', appStoreId: '6837629101'),
+        ),
+      // Daily-board reminder and server pushes (never in demo mode).
       if (!kDemoMode) ...[
         notificationServiceProvider.overrideWith(
           (ref) => LocalNotificationService(
             channelName: () => _l10n(ref).reminderChannelName,
             channelDescription: () => _l10n(ref).reminderChannelDescription,
+            pushChannelName: () => _l10n(ref).pushChannelName,
+            pushChannelDescription: () => _l10n(ref).pushChannelDescription,
             accent: JwColors.light.accent,
             errors: crash,
           ),
         ),
+        pushServiceProvider.overrideWithValue(FirebasePushService(errors: crash)),
+        appLanguageCodeProvider.overrideWith((ref) => () => _l10n(ref).localeName),
         reminderTextsProvider.overrideWith(
           (ref) =>
               (message, streak) => _reminderTexts(_l10n(ref), message, streak),

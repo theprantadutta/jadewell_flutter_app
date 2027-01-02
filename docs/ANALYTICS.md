@@ -314,6 +314,8 @@ Settings → Daily reminder also logs the existing `settings_changed` with `sett
 
 Skip any that are already registered for another event: GA4 custom definitions are per parameter name, not per event.
 
+| `push_open` | `type` (`friend_request` / `friend_accepted` / `win_back` / `announcement`) | A server push was tapped (also one shown while the app was open) |
+
 Mark `reminder_open` as a key event if reminder-driven sessions should show up in the acquisition reports.
 
 ## In-app updates (Play, Android)
@@ -337,6 +339,8 @@ primer waits for another session. Settings → App updates checks on demand.
 
 `stage` values:
 
+- `required`: this version is below the minimum on the dashboard (App releases); the dialog without Later is due.
+- `store_opened`: the store page was opened for the update (iOS, or Android when Play's update failed); `result` = `opened` / `failed`.
 - `offered`: the "Update available" dialog is on screen (logged when shown, not when decided).
 - `accepted`: Update now tapped.
 - `snoozed`: Later, back or a tap outside.

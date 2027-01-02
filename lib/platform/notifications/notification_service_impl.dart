@@ -27,6 +27,8 @@ class LocalNotificationService implements NotificationService {
   LocalNotificationService({
     required this.channelName,
     required this.channelDescription,
+    required this.pushChannelName,
+    required this.pushChannelDescription,
     this.accent,
     this.errors = const NoOpErrorSink(),
   });
@@ -38,11 +40,16 @@ class LocalNotificationService implements NotificationService {
   /// each schedule, so they follow Settings → Language.
   final String Function() channelName;
   final String Function() channelDescription;
+  final String Function() pushChannelName;
+  final String Function() pushChannelDescription;
 
   /// Android accent for the small icon.
   final Color? accent;
 
   static const _channelId = 'daily_reminder';
+
+  /// Also in AndroidManifest.xml and the backend's FirebaseMessagingService.
+  static const pushChannelId = 'jadewell_notifications';
   static const _smallIcon = 'ic_stat_jadewell';
   static const _group = 'jadewell.daily_reminder';
 
@@ -165,6 +172,59 @@ class LocalNotificationService implements NotificationService {
         debugPrint('notifications: schedule ${r.id} failed: $e');
         errors.recordNonFatal(e, st, reason: 'notifications_schedule');
       }
+    }
+  }
+
+  @override
+  Future<void> preparePushChannel() async {
+    if (!_android) return;
+    await init();
+    try {
+      await _androidPlugin?.createNotificationChannel(
+        AndroidNotificationChannel(pushChannelId, pushChannelName(), description: pushChannelDescription()),
+      );
+    } catch (e, st) {
+      debugPrint('notifications: channel failed: $e');
+      errors.recordNonFatal(e, st, reason: 'notifications_channel');
+    }
+  }
+
+  @override
+  Future<void> showQuietly({
+    required int id,
+    required String title,
+    required String body,
+    required String payload,
+  }) async {
+    if (!isSupported) return;
+    await preparePushChannel();
+    try {
+      await _plugin.show(
+        id: id,
+        title: title,
+        body: body,
+        payload: payload,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            pushChannelId,
+            pushChannelName(),
+            channelDescription: pushChannelDescription(),
+            icon: _smallIcon,
+            color: accent,
+            silent: true,
+          ),
+          iOS: const DarwinNotificationDetails(
+            presentAlert: false,
+            presentBanner: false,
+            presentList: true,
+            presentSound: false,
+            presentBadge: false,
+          ),
+        ),
+      );
+    } catch (e, st) {
+      debugPrint('notifications: show failed: $e');
+      errors.recordNonFatal(e, st, reason: 'notifications_show');
     }
   }
 

@@ -2,18 +2,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jadewell_flutter_app/app.dart';
 import 'package:jadewell_flutter_app/data/repositories/memory_repositories.dart';
+import 'package:jadewell_flutter_app/state/app_providers.dart' show sharedPreferencesProvider;
 import 'package:jadewell_flutter_app/state/data_providers.dart';
 import 'package:jadewell_flutter_app/ui/theme/jw_theme.dart';
 import 'package:jadewell_flutter_app/ui/widgets/ad_tap_guard.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('switching to a joined script and back keeps the app, instead of rebuilding it from scratch', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [settingsRepositoryProvider.overrideWithValue(MemorySettingsRepository())],
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(MemorySettingsRepository()),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+        ],
         child: const JadewellApp(),
       ),
     );

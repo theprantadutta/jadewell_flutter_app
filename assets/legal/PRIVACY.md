@@ -1,9 +1,9 @@
 # Privacy Policy for Jadewell: Mahjong Solitaire
 
 **Legal Version: 1.0**  
-**Policy Version: 1.2**  
+**Policy Version: 1.3**  
 **Effective Date: November 18, 2026**  
-**Last Updated: December 15, 2026**
+**Last Updated: January 2, 2027**
 
 Jadewell ("we," "our," or "us") is a mahjong solitaire game made by Pranta Dutta, an independent developer based in Bangladesh. This policy explains what Jadewell collects, why, who else handles it, how long it is kept, and how to delete it.
 
@@ -15,7 +15,7 @@ The short version: you can play Jadewell without giving us your name or email. I
 
 Your settings, layouts cleared, best times and stars, the board you are playing, your daily results and streak, and a list of results waiting to be sent to our server are stored on your device.
 
-**Daily reminders (optional).** If you turn on the daily reminder, your phone schedules a local notification about the day's board. It is created and shown by your device alone, uses your streak and today's daily result already stored on the device to choose the message, and nothing about it is sent to our server or anyone else. Jadewell asks for notification permission only after you choose to turn reminders on, and you can turn them off at any time in Settings or in your phone's notification settings.
+**Daily reminders (optional).** If you turn on the daily reminder, your phone schedules a local notification about the day's board. It is created and shown by your device alone, and uses your streak and today's daily result already stored on the device to choose the message. Our server learns only whether the reminder is switched on. Jadewell asks for notification permission only after you choose to turn notifications on, and you can turn them off at any time in Settings or in your phone's notification settings.
 
 ### Information sent to our server
 
@@ -27,6 +27,7 @@ Your settings, layouts cleared, best times and stars, the board you are playing,
 - **Daily results.** Your time and stars on each daily board, with the list of moves you made and when you made them. We use the moves only to check that the result is a real clear before it is ranked.
 - **Friends.** The friend requests you send, receive, accept or decline.
 - **Timezone offset.** The number of minutes between your local time and UTC (for example, +360), used to work out which day's daily board is yours. It is not your location.
+- **Push notifications (optional).** Only if you allow notifications: a Firebase installation ID that lets us reach your device, its platform, your app language and timezone offset, and which notifications you have switched on in Settings (daily reminder, friends, news). We use them to tell you about friend requests, to send an occasional reminder if you have not played for a while, and, if you agreed to news, to tell you about new boards and features. We also keep a record of which of these we sent you and when, so you don't get too many.
 - **Purchase records.** If you buy Remove ads or Jadewell Plus, the store's receipt or purchase token, order ID and the store's verification response, which we check with Google Play or the Apple App Store, and the resulting entitlement.
 - **App details.** Each request includes a random install ID, the app version and the platform (Android or iOS), so we can tell builds apart when fixing problems. Our server does not store them.
 
@@ -38,7 +39,7 @@ Your settings, layouts cleared, best times and stars, the board you are playing,
 
 ### What we do not collect
 
-We do not collect your real name, phone number, contacts, photos, precise location, or payment card details. We collect your email address only if you choose to sign in. Jadewell does not send push notifications from a server; the optional daily reminder is a local notification created on your device. Payments are handled entirely by Google Play or the Apple App Store.
+We do not collect your real name, phone number, contacts, photos, precise location, or payment card details. We collect your email address only if you choose to sign in. Payments are handled entirely by Google Play or the Apple App Store.
 
 ## 2. How we use it
 
@@ -46,6 +47,7 @@ We do not collect your real name, phone number, contacts, photos, precise locati
 - To check daily results by replaying your moves, so the leaderboard stays fair.
 - To send account emails you ask for, such as resetting your password. We do not send marketing email.
 - To understand which layouts are too hard or too easy and to fix problems (analytics and crash reports).
+- To send the notifications you have allowed.
 - To show ads that keep the game free, and to respect a Remove ads or Jadewell Plus purchase.
 - To prevent cheating and abuse of leaderboards and purchases, and to answer your support requests.
 
@@ -61,7 +63,7 @@ We do not sell your personal information.
 
 - **Contract:** online features you choose to use, such as leaderboards, friends, signing in and purchases.
 - **Legitimate interests:** keeping the game working and improving it (analytics and crash reports), checking daily results, and preventing cheating and fraud. You can object by emailing us.
-- **Consent:** personalized ads, and on iOS the App Tracking Transparency permission. You can change your choice at any time in **Settings > Ad privacy choices** (shown where this applies).
+- **Consent:** push notifications, which you can switch off in **Settings > Notifications** or in your phone's settings; personalized ads, and on iOS the App Tracking Transparency permission. You can change your ad choice at any time in **Settings > Ad privacy choices** (shown where this applies).
 
 ## 5. Your ad and tracking choices
 
@@ -76,10 +78,10 @@ We do not sell your personal information.
 
 | Service | Purpose | Their policy |
 |---|---|---|
-| Google Firebase (Authentication, Analytics, Crashlytics) | Guest and optional Google, Apple or email sign-in, analytics, crash reports | https://firebase.google.com/support/privacy |
+| Google Firebase (Authentication, Cloud Messaging, Analytics, Crashlytics) | Guest and optional Google, Apple or email sign-in, push notifications, analytics, crash reports | https://firebase.google.com/support/privacy |
 | Google AdMob | Ads and ad consent | https://policies.google.com/technologies/ads |
 | Google Play | Purchases and their verification | https://policies.google.com/privacy |
-| Apple (App Store, Sign in with Apple) | Purchases and their verification, optional sign-in | https://www.apple.com/legal/privacy/ |
+| Apple (App Store, Sign in with Apple, push notifications) | Purchases and their verification, optional sign-in, delivering notifications on iPhone and iPad | https://www.apple.com/legal/privacy/ |
 | Cloudflare | Secures and delivers traffic between the app and our server | https://www.cloudflare.com/privacypolicy/ |
 | Hetzner Online GmbH | Hosts our server and database in Helsinki, Finland (EU) | https://www.hetzner.com/legal/privacy-policy |
 
@@ -93,6 +95,8 @@ Our server is located in the European Union (Finland). Google, Apple and Cloudfl
 |---|---|
 | Data on your device | Until you reset your progress in Settings, delete your account, or uninstall the app |
 | Server account (guest ID, email address if you signed in, profile, timezone offset, results, progress, friends, purchase records) | Until you delete your account |
+| Push notification ID and settings | Until you delete your account, or 120 days after your device last used the app |
+| Record of notifications sent to you | 180 days, or until you delete your account |
 | Firebase Analytics | Up to 14 months |
 | Crashlytics crash reports | 90 days |
 | Server application logs | 30 days. These record requests and errors, not your IP address. |

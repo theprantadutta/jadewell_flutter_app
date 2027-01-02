@@ -10,6 +10,7 @@ import '../platform/analytics/analytics_service.dart';
 import 'data_providers.dart';
 import 'entitlement_providers.dart';
 import 'platform_providers.dart';
+import 'push_controller.dart';
 import 'refresh_rate_controller.dart';
 import 'reminder_controller.dart';
 import 'session_controller.dart';
@@ -37,6 +38,8 @@ final analyticsRouteObserverProvider =
 /// * Daily reminder: scheduled when the app goes to the background,
 ///   cancelled after the first frame and on every resume
 ///   (`ReminderController`, `ReminderPolicy`).
+/// * Server pushes: registration and taps start after the first frame
+///   (`PushController`).
 ///
 /// Created once in main.dart; [dispose] undoes everything.
 class PlatformBridge {
@@ -115,6 +118,7 @@ class PlatformBridge {
       if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) audio.onBackground();
       unawaited(audio.init());
       unawaited(reminders.start());
+      unawaited(_container.read(pushControllerProvider).start());
     });
   }
 

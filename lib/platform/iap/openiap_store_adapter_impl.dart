@@ -113,6 +113,8 @@ class OpenIapStoreAdapter implements StoreAdapter {
           purchasedAt: at,
           native: p,
         ),
+      // Web and desktop checkout: Jadewell sells on phones only.
+      _ => throw UnsupportedError('${p.runtimeType}'),
     };
   }
 

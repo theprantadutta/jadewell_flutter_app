@@ -24,6 +24,24 @@ class PlayStoreListingService implements StoreListingService {
   bool get supportsUpdates => _android;
 
   @override
+  String? get releasePlatform => switch (defaultTargetPlatform) {
+    _ when kIsWeb => null,
+    TargetPlatform.android => 'android',
+    TargetPlatform.iOS => 'ios',
+    _ => null,
+  };
+
+  @override
+  Future<bool> openUpdatePage(Uri url) async {
+    try {
+      return await launchUrl(url, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      debugPrint('updates: store page failed: $e');
+      return false;
+    }
+  }
+
+  @override
   Future<UpdateCheck> checkForUpdate() async {
     if (!_android) return UpdateCheck.unknown;
     try {

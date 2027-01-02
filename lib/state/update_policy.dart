@@ -17,6 +17,10 @@ enum UpdateAction {
   /// A background download from an earlier session has finished: install it
   /// now, on Home before a board starts (the app restarts).
   installDownloaded,
+
+  /// This version is below the dashboard's minimum: a dialog without a way
+  /// past it until the player has updated.
+  required,
 }
 
 /// The update decision, kept pure so it can be tested.

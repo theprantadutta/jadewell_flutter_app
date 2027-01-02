@@ -16,7 +16,9 @@ import 'update_offer_dialog.dart';
 /// Home appears and only while Home is the current route (nothing pushed or
 /// open on top).
 ///
-/// 0. **App update** (Android, Play installs). The session's one check
+/// 0. **App update.** Below the dashboard's minimum version:
+///    [showUpdateRequiredDialog], on every Home. Otherwise (iOS: the
+///    dashboard's latest version; Android: Play). The session's one check
 ///    starts after Home's first frame (`AppUpdateController.checkOnHome`, 5 s
 ///    timeout, skipped in debug). A finished download installs there and
 ///    then; an urgent release opens Play's full-screen update; a routine one
@@ -67,6 +69,11 @@ class _HomePromptQueueState extends ConsumerState<HomePromptQueue> {
     if (!_homeIsCurrent) return;
     final updates = ref.read(appUpdateProvider.notifier);
     final action = await updates.checkOnHome();
+    if (action == UpdateAction.required) {
+      // Every Home of this session, so a rebuilt one is no way around it.
+      if (mounted && _homeIsCurrent) await showUpdateRequiredDialog(context, updates);
+      return;
+    }
     if (!mounted || !_homeIsCurrent) return; // an offer stays pending for the next visit
     if (action == UpdateAction.offer && updates.offerPending) {
       await showUpdateOfferDialog(context, updates);

@@ -89,7 +89,7 @@ needed in Firebase for deletion to work.
 - iOS app: App Store ID 6837629101 and Team ID set.
 - Auth > Apple: OAuth code flow config left empty (needs a Services ID). Optional: account deletion still works
   without it since build 8; filling it in only makes the Apple token revocation succeed.
-- Cloud Messaging: upload the team-wide APNs key `D3QR552KKZ` when push notifications are added (not used today).
+- Cloud Messaging: upload the team-wide APNs key `D3QR552KKZ` before the first version with push notifications (`../IOS_HANDOFF.md`, last section).
 
 ## Signing and keys
 

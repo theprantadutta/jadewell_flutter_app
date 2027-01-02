@@ -64,6 +64,9 @@ abstract final class AnalyticsEvents {
   static const reminderScheduled = 'reminder_scheduled'; // hours_ahead, variant
   static const reminderOpen = 'reminder_open'; // day, variant
 
+  /// A server push was tapped. `type`: friend_request, friend_accepted, win_back, announcement.
+  static const pushOpen = 'push_open';
+
   // Remove ads and Plus (IAP, docs/IAP.md). `product` is `remove_ads` / `plus`;
   // iap_error carries a short `code`; no tokens or ids.
   static const iapView = 'iap_view'; // source, state (ready / unavailable / owned)

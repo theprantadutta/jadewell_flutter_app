@@ -11,6 +11,7 @@ import '../platform/notifications/notification_service.dart';
 import 'app_providers.dart';
 import 'data_providers.dart';
 import 'platform_providers.dart';
+import 'push_controller.dart';
 import 'reminder_policy.dart';
 import 'store_listing_controller.dart';
 
@@ -49,6 +50,8 @@ final reminderControllerProvider = Provider<ReminderController>((ref) {
     // a later open.
     otherPromptThisSession: () =>
         ref.read(reviewPrompterProvider).askedThisSession || ref.read(appUpdateProvider.notifier).promptedThisSession,
+    onPrimerAccepted: () => ref.read(pushSwitchesProvider.notifier).set(friends: true, news: true),
+    onOtherLaunch: (payload) => ref.read(pushControllerProvider).openPayload(payload),
     debugDelay: kReminderDebugDelaySeconds > 0 ? Duration(seconds: kReminderDebugDelaySeconds) : null,
   );
   ref.onDispose(c.dispose);
@@ -77,6 +80,8 @@ class ReminderController {
     required this.stats,
     required this.daily,
     this.otherPromptThisSession,
+    this.onPrimerAccepted,
+    this.onOtherLaunch,
     this.policy = const ReminderPolicy(),
     this.promptPolicy = const ReminderPromptPolicy(),
     this.debugDelay,
@@ -109,6 +114,12 @@ class ReminderController {
   final Future<PlayerStats> Function() stats;
   final Future<DailyStatus> Function() daily;
   final bool Function()? otherPromptThisSession;
+
+  /// The player said yes to the primer, which also names friends and news.
+  final void Function()? onPrimerAccepted;
+
+  /// The app was started by a tapped notification that is not a reminder.
+  final void Function(String payload)? onOtherLaunch;
   final ReminderPolicy policy;
   final ReminderPromptPolicy promptPolicy;
   final Duration? debugDelay;
@@ -127,7 +138,7 @@ class ReminderController {
     await service.init();
     _tapSub ??= service.taps.listen(_logOpen);
     final launch = await service.takeLaunchPayload();
-    if (launch != null) _logOpen(launch);
+    if (launch != null) ReminderPayload.parse(launch) == null ? onOtherLaunch?.call(launch) : _logOpen(launch);
     await onForeground();
   }
 
@@ -286,6 +297,7 @@ class ReminderController {
             ? ReminderPromptResult.accepted
             : ReminderPromptResult.osDenied;
     await _recordOutcome(result);
+    if (result == ReminderPromptResult.accepted) onPrimerAccepted?.call();
     _logPrompt(result, source, attempt);
     return result;
   }

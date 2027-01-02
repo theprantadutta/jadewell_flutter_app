@@ -10,8 +10,10 @@ import 'package:material_ui/material_ui.dart' as material_ui show GlobalMaterial
 import 'data/models/settings.dart';
 import 'state/data_providers.dart';
 import 'state/platform_bridge.dart';
+import 'state/push_controller.dart';
 import 'state/reminder_controller.dart';
 import 'state/reminder_policy.dart';
+import 'state/store_listing_controller.dart';
 import 'ui/demo/demo_driver.dart';
 import 'ui/l10n/app_languages.dart';
 import 'ui/l10n/generated/app_localizations.dart';
@@ -27,6 +29,21 @@ import 'ui/widgets/reduce_motion.dart';
 @visibleForTesting
 bool isHomeOnTop(RouteMatchList matches) => matches.lastOrNull?.matchedLocation == AppRoutes.home;
 
+enum PushTapAction { open, wait, drop }
+
+/// What a tapped push does, given the screen on top: wait for Home while the
+/// app starts (splash, first tutorial), never leave a board, else open
+/// [target] unless it is already there.
+@visibleForTesting
+PushTapAction pushTapAction(RouteMatchList matches, String target) {
+  final top = matches.lastOrNull?.matchedLocation;
+  if (top == null || top == AppRoutes.splash || top == AppRoutes.howToPlay) return PushTapAction.wait;
+  if (top == target || top == AppRoutes.dailyPlay || top.startsWith('/game/') || top.startsWith('/cleared/')) {
+    return PushTapAction.drop;
+  }
+  return PushTapAction.open;
+}
+
 /// Composition root widget: theme mode, reduce motion, text-scale clamp and router.
 class JadewellApp extends ConsumerStatefulWidget {
   const JadewellApp({super.key});
@@ -38,6 +55,10 @@ class JadewellApp extends ConsumerStatefulWidget {
 class _JadewellAppState extends ConsumerState<JadewellApp> {
   late final GoRouter _router = createAppRouter(observers: [ref.read(analyticsRouteObserverProvider)]);
   StreamSubscription<ReminderPayload>? _reminderTaps;
+  StreamSubscription<String>? _pushOpens;
+
+  /// Screen a tapped push asked for while the app was still starting.
+  String? _pendingPush;
 
   @override
   void initState() {
@@ -50,11 +71,39 @@ class _JadewellAppState extends ConsumerState<JadewellApp> {
         unawaited(_router.push(AppRoutes.daily));
       }
     });
+    _pushOpens = ref.read(pushControllerProvider).opens.listen((route) {
+      _pendingPush = switch (route) {
+        'friends' => AppRoutes.friends,
+        'daily' => AppRoutes.daily,
+        _ => null,
+      };
+      _openPush();
+    });
+    _router.routerDelegate.addListener(_openPush);
+  }
+
+  void _openPush() {
+    final target = _pendingPush;
+    if (target == null) return;
+    final action = ref.read(appUpdateProvider.notifier).updateRequired
+        ? PushTapAction.drop
+        : pushTapAction(_router.routerDelegate.currentConfiguration, target);
+    if (action == PushTapAction.wait) return;
+    _pendingPush = null;
+    if (action == PushTapAction.open) {
+      // Not while the router is still telling its listeners about Home.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_router.push(target));
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    }
   }
 
   @override
   void dispose() {
     _reminderTaps?.cancel();
+    _pushOpens?.cancel();
+    _router.routerDelegate.removeListener(_openPush);
     _router.dispose();
     super.dispose();
   }
