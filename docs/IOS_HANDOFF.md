@@ -7,7 +7,8 @@ All iOS code and config is written on Windows; building, signing and testing hap
 ## Next Mac session: release 2.2.0 (14) on iOS
 
 Written 2027-01-02. The App Store has 2.0.0; 2.1.0 (13) was sent for review on 2027-01-01, check how that ended first.
-The Android side of 2.2.0 is built. Nothing below has run on an iPhone yet. Do it in this order:
+Android 2.1.0 (13) is live on Google Play, and 2.2.0 (14) was sent for review there on 2027-01-02 with its release
+notes, the new description in 16 languages and an updated Data safety form. Nothing below has run on an iPhone yet. Do it in this order:
 
 1. `git pull` here and in `jadewell-dotnet-api`. Use Flutter 3.50.3 or newer, then `flutter clean && flutter pub get`.
    Every package moved to its newest version (Firebase iOS SDK 13.3, flutter_inapp_purchase 11.9), so let Xcode
@@ -27,7 +28,9 @@ The Android side of 2.2.0 is built. Nothing below has run on an iPhone yet. Do i
    says `development`; the export is expected to change it with the store profile, so look, don't assume.
 9. App Store Connect: new version 2.2.0, texts from `docs/store/app_store_listing.json` (already 2.2.0), including the
    **description**: it no longer says offered videos are "always your choice". Add the notification data to the App
-   Privacy labels. Send for review only with the owner's OK.
+   Privacy labels: Device ID, used for App Functionality (friend pushes) and Developer's Advertising or Marketing (news),
+   linked to the player. In Play's Data safety form the same ID got "App functionality" and "Developer communications".
+   Check first that legal.pranta.dev/jadewell/privacy shows policy 1.3; on 2027-01-02 it still showed 1.2. Send for review only with the owner's OK.
 10. Once 2.2.0 is **live in the App Store**, set iOS "Latest version" to 2.2.0 on the dashboard (App releases). Players
     from 2.2.0 on then hear about later versions. Leave "Minimum version" alone: it locks people out. 2.0.0 and 2.1.0
     have no such check, so they never show the prompt.

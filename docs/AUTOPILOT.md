@@ -140,7 +140,8 @@ Done this way for 2.0.0, all in the owner's Chrome.
 
 **Texts.** Store listings, Default store listing, "Import a file". It takes a JSON of
 `{"de-DE": {"app_name", "short_description", "full_description"}}` for all languages at once. The import is done by AI
-and can change text: it swapped one Bengali full stop. Compare every language with `play_listing.json` afterwards.
+and can change text: it swaps some Bengali full stops (U+0964) for Chinese ones (U+3002), in 2.0.0 and again in
+2.2.0. Compare every language with `play_listing.json` afterwards.
 
 **Pictures.**
 

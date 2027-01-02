@@ -1,4 +1,6 @@
-# Play listing, English (en-US), live text
+# Play listing, English (en-US), old text
+
+Replaced by the Koi Garden text in `play_listing.json` (2.0.0, changed again in 2.2.0). Kept for reference only.
 
 Copied from Play Console > Store listings > Default listing on 2026-12-15. This is the
 source for every translated listing in `../STORE_LISTING_TRANSLATIONS.md`.
