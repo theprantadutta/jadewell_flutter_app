@@ -1,0 +1,112 @@
+<en-US>
+• Get a notification when a friend adds you or accepts your request
+• Turn on News in Settings to hear about new boards and features
+• You choose: daily reminder, friends and news each have their own switch
+• The game now tells you clearly when your version needs an update
+• Newer technology under the hood, plus small fixes
+</en-US>
+<es-419>
+• Recibe una notificación cuando alguien te agrega o acepta tu solicitud de amistad
+• Activa Novedades en Ajustes para enterarte de nuevos tableros y funciones
+• Tú eliges: recordatorio diario, amigos y novedades tienen su propio interruptor
+• El juego te avisa con claridad cuando tu versión necesita actualizarse
+• Tecnología más reciente y pequeñas correcciones
+</es-419>
+<es-ES>
+• Recibe una notificación cuando alguien te agrega o acepta tu solicitud de amistad
+• Activa Novedades en Ajustes para enterarte de nuevos tableros y funciones
+• Tú eliges: recordatorio diario, amigos y novedades tienen su propio interruptor
+• El juego te avisa con claridad cuando tu versión necesita actualizarse
+• Tecnología más reciente y pequeñas correcciones
+</es-ES>
+<pt-BR>
+• Receba uma notificação quando alguém adicionar você ou aceitar seu pedido de amizade
+• Ative Novidades em Configurações para saber de novos tabuleiros e recursos
+• Você escolhe: lembrete diário, amigos e novidades têm cada um seu botão
+• O jogo avisa com clareza quando sua versão precisa ser atualizada
+• Tecnologia mais recente e pequenas correções
+</pt-BR>
+<de-DE>
+• Erhalte eine Mitteilung, wenn dich jemand hinzufügt oder deine Anfrage annimmt
+• Schalte in den Einstellungen Neuigkeiten ein und erfahre von neuen Brettern und Funktionen
+• Du entscheidest: Tägliche Erinnerung, Freunde und Neuigkeiten haben je einen Schalter
+• Das Spiel sagt dir klar, wenn deine Version ein Update braucht
+• Neuere Technik und kleine Korrekturen
+</de-DE>
+<fr-FR>
+• Recevez une notification quand un ami vous ajoute ou accepte votre demande
+• Activez Nouveautés dans les réglages pour connaître les nouveaux plateaux et fonctions
+• À vous de choisir : rappel quotidien, amis et nouveautés ont chacun leur interrupteur
+• Le jeu vous prévient clairement quand votre version doit être mise à jour
+• Technologie plus récente et petites corrections
+</fr-FR>
+<it-IT>
+• Ricevi una notifica quando qualcuno ti aggiunge o accetta la tua richiesta di amicizia
+• Attiva le novità nelle impostazioni per sapere di nuovi tabelloni e funzioni
+• Scegli tu: promemoria quotidiano, amici e novità hanno ciascuno il proprio interruttore
+• Il gioco ti avvisa chiaramente quando la tua versione va aggiornata
+• Tecnologia più recente e piccole correzioni
+</it-IT>
+<id>
+• Dapatkan notifikasi saat teman menambahkanmu atau menerima permintaanmu
+• Aktifkan Kabar baru di Pengaturan untuk info papan dan fitur baru
+• Kamu yang pilih: pengingat harian, teman, dan kabar baru punya tombolnya masing-masing
+• Game memberi tahu dengan jelas saat versimu perlu diperbarui
+• Teknologi lebih baru dan perbaikan kecil
+</id>
+<pl-PL>
+• Otrzymuj powiadomienie, gdy ktoś Cię doda lub przyjmie Twoje zaproszenie
+• Włącz nowości w ustawieniach, aby wiedzieć o nowych planszach i funkcjach
+• Ty wybierasz: codzienne przypomnienie, znajomi i nowości mają osobne przełączniki
+• Gra jasno informuje, gdy Twoja wersja wymaga aktualizacji
+• Nowsza technologia i drobne poprawki
+</pl-PL>
+<tr-TR>
+• Bir arkadaşın seni eklediğinde ya da isteğini kabul ettiğinde bildirim al
+• Yeni tahtalardan ve özelliklerden haberdar olmak için Ayarlar'dan Yenilikler'i aç
+• Seçim senin: günlük hatırlatıcı, arkadaşlar ve yeniliklerin ayrı birer düğmesi var
+• Sürümünün güncellenmesi gerektiğinde oyun bunu açıkça söyler
+• Daha yeni altyapı ve küçük düzeltmeler
+</tr-TR>
+<ru-RU>
+• Получайте уведомление, когда вас добавляют в друзья или принимают ваш запрос
+• Включите новости в настройках, чтобы узнавать о новых раскладах и функциях
+• Выбираете вы: у ежедневного напоминания, друзей и новостей свои переключатели
+• Игра понятно сообщит, если вашу версию нужно обновить
+• Более новые технологии и мелкие исправления
+</ru-RU>
+<ar>
+• استلم إشعارًا عندما يضيفك صديق أو يقبل طلبك
+• فعّل الأخبار من الإعدادات لتعرف اللوحات والميزات الجديدة
+• الخيار لك: للتذكير اليومي والأصدقاء والأخبار مفتاح مستقل لكل منها
+• تخبرك اللعبة بوضوح عندما يحتاج إصدارك إلى تحديث
+• تقنيات أحدث وإصلاحات صغيرة
+</ar>
+<hi-IN>
+• जब कोई आपको दोस्त बनाना चाहे या आपका अनुरोध स्वीकार करे, तो सूचना पाएँ
+• नए बोर्ड और सुविधाओं की जानकारी के लिए सेटिंग में समाचार चालू करें
+• चुनाव आपका: रोज़ का रिमाइंडर, दोस्त और समाचार, तीनों के अलग स्विच
+• आपके वर्शन को अपडेट की ज़रूरत हो, तो गेम साफ़ बताता है
+• नई तकनीक और छोटे सुधार
+</hi-IN>
+<bn-BD>
+• কেউ আপনাকে বন্ধু করতে চাইলে বা আপনার অনুরোধ গ্রহণ করলে নোটিফিকেশন পান
+• নতুন বোর্ড ও ফিচারের খবর পেতে সেটিংসে খবর চালু করুন
+• পছন্দ আপনার: দৈনিক রিমাইন্ডার, বন্ধু ও খবরের আলাদা সুইচ আছে
+• আপনার ভার্সন আপডেট করা দরকার হলে গেম স্পষ্ট জানাবে
+• নতুন প্রযুক্তি আর ছোটখাটো সংশোধন
+</bn-BD>
+<ja-JP>
+• フレンド申請が届いたときや承認されたときに通知でお知らせします
+• 設定でお知らせをオンにすると、新しい盤面や機能の情報が届きます
+• デイリーの通知、フレンド、お知らせは、それぞれ個別に切り替えられます
+• アップデートが必要なときは、ゲーム内でわかりやすくお知らせします
+• 内部の技術を更新し、細かな不具合を修正しました
+</ja-JP>
+<ko-KR>
+• 친구가 나를 추가하거나 내 요청을 수락하면 알림을 받아요
+• 설정에서 ‘새 소식’을 켜면 새 보드와 기능을 알려 드려요
+• 일일 알림, 친구, 새 소식을 각각 따로 켜고 끌 수 있어요
+• 업데이트가 필요하면 게임이 분명하게 알려 줘요
+• 최신 기술 적용 및 자잘한 오류 수정
+</ko-KR>

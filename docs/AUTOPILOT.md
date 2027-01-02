@@ -44,6 +44,7 @@ python3 tool/shots/language_tour.py <serial> <folder>   # needs a JW_LANGUAGE_TO
   screen opens are normal. Compare with the table in `docs/PERFORMANCE.md`.
 - Check the log for "overflowed", "No Material" and "Exception" after every run.
 - One interrupted run says nothing: if another app came to the front, repeat it.
+- 2.2.0 (14), 2027-01-02: `profile.sh` on A24 7 / 16,694 slow frames in play, 1.4% on the other screens; splash 0 to 1 dropped. Tablet not measured.
 - 2.1.0 (13), 2026-12-31: `perf_test` on A24 2 / 983 slow builds and 0 slow rasters, tablet 4 / 932 and 0; splash 0 dropped once warm (6 to 8 on the first start after installing).
 - 2.0.0 (12), 2026-12-29: A24 5 / 16,706 slow frames in play, tablet 1 / 7,923, splash 0 dropped on both.
 

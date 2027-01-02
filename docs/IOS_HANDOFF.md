@@ -4,6 +4,38 @@ Demo mode, store screenshots, keyword research and the owner's rules are in `doc
 
 All iOS code and config is written on Windows; building, signing and testing happen on the Mac. This file collects everything the Mac session needs. It grows as phases land.
 
+## Next Mac session: release 2.2.0 (14) on iOS
+
+Written 2027-01-02. The App Store has 2.0.0; 2.1.0 (13) was sent for review on 2027-01-01, check how that ended first.
+The Android side of 2.2.0 is built. Nothing below has run on an iPhone yet. Do it in this order:
+
+1. `git pull` here and in `jadewell-dotnet-api`. Use Flutter 3.50.3 or newer, then `flutter clean && flutter pub get`.
+   Every package moved to its newest version (Firebase iOS SDK 13.3, flutter_inapp_purchase 11.9), so let Xcode
+   resolve the Swift packages again. Deployment target stays iOS 15.0.
+2. Check the gitignored files are there (table below): `config.env`, `lib/firebase_options.dart`,
+   `ios/Runner/GoogleService-Info.plist`, `ios/Flutter/Ads.xcconfig`, `lib/platform/ads/ad_ids.dart`.
+3. `flutter gen-l10n`, `flutter analyze`, `flutter test`.
+4. Apple push key: Firebase Console > Project settings > Cloud Messaging > the iOS app > upload the team key
+   `D3QR552KKZ` (where it is: `docs/store/APP_STORE.md`, "Signing and keys"). Ask the owner before uploading.
+5. Apple Developer > Identifiers > `com.pranta.jadewell`: Push Notifications on. If it was off, regenerate and
+   download the "Jadewell App Store" profile; the old one does not contain `aps-environment`.
+6. Run on a real iPhone (pushes need one) and go through "Push notifications and app updates" at the end of this file.
+7. **60 fps first** (owner's rule): `flutter run --profile --dart-define=JW_DEMO=true -d <device>`, splash included.
+   Also still open from 2.0.0 and 2.1.0. No upload before it passes.
+8. Build the IPA (`docs/store/APP_STORE.md`, "Building the IPA"). In the built app check
+   `codesign -d --entitlements - Payload/Runner.app`: `aps-environment` must be `production`. The file in the repo
+   says `development`; the export is expected to change it with the store profile, so look, don't assume.
+9. App Store Connect: new version 2.2.0, texts from `docs/store/app_store_listing.json` (already 2.2.0), including the
+   **description**: it no longer says offered videos are "always your choice". Add the notification data to the App
+   Privacy labels. Send for review only with the owner's OK.
+10. Once 2.2.0 is **live in the App Store**, set iOS "Latest version" to 2.2.0 on the dashboard (App releases). Players
+    from 2.2.0 on then hear about later versions. Leave "Minimum version" alone: it locks people out. 2.0.0 and 2.1.0
+    have no such check, so they never show the prompt.
+
+How a push reaches a phone: the app registers with its Firebase **installation ID** (not the old FCM token) and sends it
+to `POST /api/v1/notifications/token`. Code: `lib/platform/push/`, `lib/state/push_controller.dart`,
+`lib/state/app_release_policy.dart`, `pushTapAction` in `lib/app.dart`.
+
 ## Secrets and IDs that are NOT in this public repo
 
 | What | Where to get it | Where it goes |

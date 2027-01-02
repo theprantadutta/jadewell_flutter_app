@@ -84,6 +84,14 @@ needed in Firebase for deletion to work.
 - The notes leave out the refresh rate line: that setting is Android only (`ANDROID_ONLY` in `tool/store/app_store.py`).
 - Still to do: the 60 fps check on a real iPhone or iPad.
 
+## Version 2.2.0 (build 14, not built for iOS yet)
+
+- Steps in order: `../IOS_HANDOFF.md`, "Next Mac session".
+- New "What's New" and description in all 16 listings (`app_store_listing.json`). Names, subtitles, keywords and promo
+  texts are unchanged.
+- App Privacy labels: notifications add data linked to the user (device ID, app functionality).
+- Review notes: pushes are optional and asked for only after the player turns them on. News is off by default.
+
 ## Firebase (iOS)
 
 - iOS app: App Store ID 6837629101 and Team ID set.
