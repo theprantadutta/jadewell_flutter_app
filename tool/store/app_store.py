@@ -21,6 +21,9 @@ STORE = ROOT / "docs" / "store"
 SITE = "https://legal.pranta.dev/jadewell"
 # Release notes lines that are only true on Android, by version (counted from 0).
 ANDROID_ONLY = {"2.1.0": {3}}  # the refresh rate setting
+# Versions that never went live on the App Store: their news joins the next one's.
+# Both end in a "small fixes" line, so the older one drops its own.
+SKIPPED = {"2.2.0": ["2.1.0"]}
 LATIN = "Mahjong Solitaire: Jadewell"
 
 # App Store locale: (Play locale, app language, name, subtitle, keywords)
@@ -63,13 +66,23 @@ TEXTS = {
 def main():
     play = json.loads((STORE / "play_listing.json").read_text(encoding="utf8"))
     version = re.search(r"^version: ([\d.]+)", (ROOT / "pubspec.yaml").read_text(encoding="utf8"), re.M)[1]
-    notes = dict(re.findall(r"<([\w-]+)>\n(.*?)\n</", (STORE / f"release_notes_{version}.txt").read_text(encoding="utf8"), re.S))
+
+    def release_notes(v: str) -> dict[str, list[str]]:
+        """The App Store lines of version [v] by language."""
+        text = (STORE / f"release_notes_{v}.txt").read_text(encoding="utf8")
+        return {
+            lang: [n for i, n in enumerate(body.split("\n")) if i not in ANDROID_ONLY.get(v, ())]
+            for lang, body in re.findall(r"<([\w-]+)>\n(.*?)\n</", text, re.S)
+        }
+
+    notes = release_notes(version)
+    skipped = [release_notes(v) for v in SKIPPED.get(version, [])]
     # "Jadewell has a whole new look!", already translated.
     looks = dict(re.findall(r"<([\w-]+)>\n(.*?)\n</", (STORE / "release_notes_2.0.0.txt").read_text(encoding="utf8"), re.S))
     out, bad = {}, []
     for locale, (source, language, name, subtitle, keywords) in TEXTS.items():
         app = json.loads((ROOT / f"lib/ui/l10n/app_{language}.arb").read_text(encoding="utf8"))
-        news = [n for i, n in enumerate(notes[source].split("\n")) if i not in ANDROID_ONLY.get(version, ())]
+        news = [*notes[source][:-1], *(line for old in skipped for line in old[source][:-1]), notes[source][-1]]
         full = "\n\n".join([
             play[source]["full"].strip(),
             f"{app['plusTrialButton'].rstrip('.')}. {app['plusTrialNote']}",

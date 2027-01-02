@@ -6,6 +6,12 @@ All iOS code and config is written on Windows; building, signing and testing hap
 
 ## Next Mac session: release 2.2.0 (14) on iOS
 
+**Result, 2027-01-02 (Mac, no real iPhone or iPad available):** steps 1 to 5, 8 and 9 are done. 2.1.0 was still waiting
+for review and was replaced by 2.2.0. On the iPhone 17 simulator (iOS 27, debug) the tutorial, Settings, the permission
+alert, the update check and a board work, and a tapped test push (`xcrun simctl push`) opens Friends with the app closed
+or on Home and never leaves a board. iPad Pro 13": start and Home only. **Still open:** a real push from the server to a
+real iPhone, the 60 fps check (steps 6 and 7), and step 10 once 2.2.0 is live.
+
 Written 2027-01-02. The App Store has 2.0.0; 2.1.0 (13) was sent for review on 2027-01-01, check how that ended first.
 Android 2.1.0 (13) is live on Google Play, and 2.2.0 (14) was sent for review there on 2027-01-02 with its release
 notes, the new description in 16 languages and an updated Data safety form. Nothing below has run on an iPhone yet. Do it in this order:
@@ -161,9 +167,9 @@ Written on Windows, never run on a device with iOS. Server side: backend `docs/A
 
 Done: `aps-environment` in `Runner.entitlements`; `FirebaseMessagingAutoInitEnabled` = false and `FirebaseMessagingInstallationIdEnabled` = true in `Info.plist`; `FirebasePushService` switches messaging on only after the player allowed notifications, waits up to 5 s for Apple's token, registers, and the app sends the Firebase installation ID to the backend.
 
-- [ ] Firebase Console > Project settings > Cloud Messaging > iOS app: upload the team-wide APNs key `D3QR552KKZ` (`docs/store/APP_STORE.md`, "Signing and keys"). Nothing arrives on iOS without it
-- [ ] The App ID has Push Notifications on, and the "Jadewell App Store" provisioning profile contains `aps-environment` (download it again if not)
-- [ ] `pod install` / Swift packages resolve with firebase_messaging, and `flutter build ipa` passes
+- [x] Firebase Console > Project settings > Cloud Messaging > iOS app: upload the team-wide APNs key `D3QR552KKZ` (`docs/store/APP_STORE.md`, "Signing and keys"). Nothing arrives on iOS without it
+- [x] The App ID has Push Notifications on, and the "Jadewell App Store" provisioning profile contains `aps-environment` (download it again if not)
+- [x] `pod install` / Swift packages resolve with firebase_messaging, and `flutter build ipa` passes
 - [ ] Fresh install: no permission alert at launch. Turn on notifications through the primer, then from the dashboard (Notifications > a draft > Send test) send one to this player: it arrives with a sound, the right date and the Jadewell icon
 - [ ] Tap it with the app killed, in the background on Home, and on a board: Friends or Daily opens in the first two; a board is never left
 - [ ] App open: no banner and no sound; the notification is in Notification Center
@@ -171,4 +177,4 @@ Done: `aps-environment` in `Runner.entitlements`; `FirebaseMessagingAutoInitEnab
 - [ ] Settings > Notifications: three switches; News alone on leaves the other two off
 - [ ] App updates: on the dashboard raise iOS "latest" above the installed version (release build): Home offers the update and opens the App Store. Put it back. Never raise the minimum just to test: it blocks real players
 - [ ] Settings > Rate Jadewell and Share now show on iOS and open the right page (App Store id set in `main.dart`)
-- [ ] App Privacy labels: add notification data (device ID for app functionality, linked to the user) and publish with this version
+- [x] App Privacy labels: add notification data (device ID for app functionality, linked to the user) and publish with this version

@@ -77,19 +77,22 @@ needed in Firebase for deletion to work.
   the English pictures until it has its own.
 - Goes live by itself once Apple approves it. Still to do: the 60 fps check on a real iPhone or iPad.
 
-## Version 2.1.0 (build 13, sent for review 2027-01-01)
+## Version 2.1.0 (build 13, sent for review 2027-01-01, withdrawn 2027-01-02, never live)
 
 - New "What's New" and description in all 16 listings. Names, subtitles, keywords and promo texts are unchanged.
 - The pictures are still the 2.0.0 ones, by the owner's choice, so they show the old Home.
 - The notes leave out the refresh rate line: that setting is Android only (`ANDROID_ONLY` in `tool/store/app_store.py`).
 - Still to do: the 60 fps check on a real iPhone or iPad.
 
-## Version 2.2.0 (build 14, not built for iOS yet)
+## Version 2.2.0 (build 14, sent for review 2027-01-02)
 
-- Steps in order: `../IOS_HANDOFF.md`, "Next Mac session".
+- Took the place of 2.1.0 in App Store Connect, so iOS goes from 2.0.0 straight to 2.2.0. "What's New" therefore holds
+  the news of both (`SKIPPED` in `tool/store/app_store.py`).
+- Pictures still from 2.0.0, by the owner's choice.
 - New "What's New" and description in all 16 listings (`app_store_listing.json`). Names, subtitles, keywords and promo
   texts are unchanged.
-- App Privacy labels: notifications add data linked to the user (device ID, app functionality).
+- App Privacy labels published 2027-01-02: Device ID is now also used for App Functionality and Developer's Advertising
+  or Marketing, and linked to the user.
 - Review notes: pushes are optional and asked for only after the player turns them on. News is off by default.
 
 ## Firebase (iOS)
@@ -97,7 +100,7 @@ needed in Firebase for deletion to work.
 - iOS app: App Store ID 6837629101 and Team ID set.
 - Auth > Apple: OAuth code flow config left empty (needs a Services ID). Optional: account deletion still works
   without it since build 8; filling it in only makes the Apple token revocation succeed.
-- Cloud Messaging: upload the team-wide APNs key `D3QR552KKZ` before the first version with push notifications (`../IOS_HANDOFF.md`, last section).
+- Cloud Messaging: the team-wide APNs key `D3QR552KKZ` is uploaded, for development and production.
 
 ## Signing and keys
 
